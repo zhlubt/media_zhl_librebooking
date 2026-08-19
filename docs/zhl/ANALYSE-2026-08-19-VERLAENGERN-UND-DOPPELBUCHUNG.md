@@ -255,3 +255,97 @@ sichtbar: direkt in der Buchungsakte.
 gegenüber dem Repo **gedriftet**. Vor der Änderung muss der Live-Stand gezogen und dort gepatcht
 werden ([[zhl-media-staging-server]]: „download-live → Hunk patchen → upload"). Alle für Fall 1
 geänderten Dateien waren dagegen md5-gleich mit Live.
+
+---
+
+# Nachtrag 19.08.2026 — Live-Experimente auf Prod + zweite Codex-Runde
+
+Anlass: Meldung, Jonas habe „explizit die Meta Quest 3" gebucht; Paul konnte selbst eine Brille
+buchen, die belegt sein müsste, und bekam „Pico 4_2"; Anja meint, sie habe „alle" VR-Brillen.
+
+## Was ich getestet habe (echte Buchungen auf Prod, danach wieder entfernt)
+
+| Test | Eingabe | Ergebnis |
+|---|---|---|
+| 1 | `resourceId=40` (Meta Quest 3_3, von Anja belegt), 20.10. | gebucht — auf **Pico 4_2** |
+| 2 | dasselbe, 21.10. | gebucht — auf **Pico 4_2** |
+| 3 | dasselbe, 21.10. | gebucht — auf **Pico 4_3** |
+| 4 | dasselbe, 21.10. | **abgelehnt**: „Im gewählten Zeitraum ist aktuell kein Gerät dieses Typs frei." |
+| 5 | dasselbe, 21.10. | **abgelehnt**, gleiche Meldung |
+| 6 | Bundle „VR-Lehrveranstaltung" (5× VR-Brille), 21.10. (alle 12 belegt) | **abgelehnt**: „Nicht genügend freie Einheiten vom Typ ‚VR-Brille'" |
+
+Danach SQL-Kontrolle über alle VR-Geräte, gesamte Historie: **0 Überlappungen**. Die drei
+Testbuchungen wurden über den nativen Lösch-Endpunkt wieder entfernt (Serien 1477–1479 auf
+`status_id=2`, keine Handover-Reste); die Geräte sind wieder frei.
+
+**Damit ist belegt:** Es gibt keine Doppelbuchung, und die Konfliktprüfung greift — sowohl im
+Einzel- als auch im Bundle-Pfad. Was fehlt, ist Ehrlichkeit in der Anzeige.
+
+## Der sichtbare Kern: der Kalender lügt
+
+Auf der Buchungsseite von **Meta Quest 3_3** (`zhl-book.php?rid=40`) sind im Oktober
+**31 von 31 Tagen** als `zhl-mg-cell s-free` markiert — obwohl genau dieses Gerät vom 09. bis
+29.10. reserviert ist. Grund: `monthGrid()` färbt einen Tag grün, sobald **irgendeine** Einheit des
+Pools frei ist (`ZhlBookPresenter.php:1594` → `poolWindowFree()` `:1153`). Für das Wochenraster
+gilt dasselbe (`:1476`).
+
+Codex hat dabei einen weiteren Anzeigefehler gefunden: **mehrere grüne Tage müssen nicht von
+derselben Einheit stammen.** Einheit A kann Montag frei sein, Einheit B Dienstag — eine
+durchgehend grün aussehende Auswahl kann beim Speichern trotzdem abgelehnt werden.
+
+Und der **Bundle-Kalender** prüft nicht einmal den Pool, sondern nur ein Leitgerät
+(`ZhlBundleBookPresenter.php:1406`; das Template nennt es immerhin „frei (Leitgerät)").
+
+## Warum Anja denkt, sie habe „alle" Brillen
+
+Das Bundle „VR-Lehrveranstaltung" enthält genau **eine Position: 5× VR-Brille**
+(`zhl_bundle_item.quantity = 5`). Anja hat es **zweimal** gebucht → 10 von 12 Einheiten.
+Pico 4_2 und Pico 4_3 blieben frei — genau die beiden, die Jonas, Paul und meine Tests bekommen
+haben. Nirgends im Bundle-Flow steht, **welche** Einheiten zugeteilt wurden oder wie viele es
+insgesamt gibt.
+
+Dazu: beide Buchungen stehen seit dem 20.07. auf **Pending** und wurden nie genehmigt.
+
+## Echte Restrisiken (von Codex belegt, unabhängig von diesem Vorfall)
+
+1. **Reservierungen ohne Owner-Zeile sind für die Konfliktprüfung unsichtbar.** Die Belegungs-Query
+   hat einen `INNER JOIN reservation_users` + Filter `reservation_user_level = 1`
+   (`Queries.php:744`/`:1306`). Fehlt die Zeile, existiert die Buchung für die Prüfung nicht.
+   **Betroffen sind aktuell 2 Instanzen:** 1518 (Videostudio, Leni Flügel, 14.07.) und 1525
+   (Flipchart 1, Tom Rüther, 21.–23.07.). Diese beiden Geräte können also überbucht werden.
+   Entstehungsweg u. a.: Ownerwechsel löscht die alte Zeile und fügt die neue erst danach ein
+   (`ReservationRepository.php:891`), ohne Transaktion; kollidiert der Insert (PK ist
+   `(instance, user)` ohne Level, `create-schema.sql:323`), bleibt die Instanz ownerlos.
+2. **TOCTOU:** Prüfen und Speichern sind nicht serialisiert (`ReservationHandler.php:89`). Zwei
+   wirklich gleichzeitige Requests können dieselbe Einheit belegen. Serielles Klicken testet das
+   nicht.
+3. **`maxConcurrentReservations` wird bei Mehrgeräte-Buchungen als Maximum über alle Geräte
+   angewandt** (`ReservationConflictIdentifier.php:59`/`:246`) — heute nicht auslösbar (alle = 1).
+4. **Admin-Importe** (CSV `UnsafeAdd`, ICS, Quartzy) umgehen jede Validierung.
+
+## Korrigierter Fix-Plan (Reihenfolge zählt)
+
+> **Wichtige Korrektur gegenüber dem ersten Bericht:** Den Geräte-Typ „VR-Brille" einfach in
+> Modelle aufzusplitten, wäre **schädlich**. `ZhlBundleResolver` matcht `zhl_bundle_item.type_label`
+> exakt gegen den Geräte-Typ (`ZhlBundleResolver.php:345`); nach einem Split fände das Bundle-Item
+> „VR-Brille, Menge 5" **kein einziges Gerät** mehr — und jeder Modell-Pool hätte ohnehin nur 3
+> Einheiten, könnte die Menge 5 also nie erfüllen. Zusätzlich ist „VR-Brille" in
+> `ZhlDashboardPresenter.php:175` hart verdrahtet.
+
+1. **Live/Repo-Abgleich** für `ZhlBookPresenter.php` (live 2553 vs. Repo 2460 Zeilen) und
+   `zhl-book.tpl` — die 93 Zusatzzeilen können überall liegen.
+2. **Owner-Zeilen reparieren** (nicht nur die 2 bekannten: alle Instanzen gegen
+   `reservation_series.owner_id` prüfen; bei bestehender Teilnehmerzeile das Level ändern statt
+   INSERT) + danach Überlappungsprüfung erneut laufen lassen.
+3. **Kalender ehrlich machen:** dritter Zustand statt binär —
+   *dieses Gerät frei* / *dieses Gerät belegt, gleichwertige Einheit frei* / *Pool komplett belegt*.
+   Dazu eine Gesamtfenster-Prüfung, damit eine durchgehende Auswahl auch von EINER Einheit
+   abgedeckt ist. Bundle-Kalender kapazitätsbasiert statt „Leitgerät".
+4. **Zuteilung transparent:** vor dem Absenden die konkrete Einheit nennen und bestätigen lassen,
+   beim finalen Submit erneut auflösen (die Voranzeige ist keine Reservierung), Gerätename auf
+   Erfolgsseite, in der Mail und in der Buchungsakte.
+5. **Pool-Modell entkoppeln,** bevor Labels migriert werden: stabile Pool-/Modell-Zuordnung
+   getrennt von Anzeige-Label, Ersatz-Pool und Bundle-Beschaffung. Erst danach A3/A4
+   (Modell-Typen, wählbare Bundle-Menge mit „X von Y frei").
+6. Kern-Härtung: `maxConcurrent` pro Ressource statt global; Serialisierung gegen das TOCTOU-Race;
+   Admin-Importe validieren oder deutlich kennzeichnen.
