@@ -279,6 +279,10 @@
 .zhl-dash .zhl-wg-cell.s-free:hover { background: #c6f6d5; }
 .zhl-dash .zhl-wg-cell.s-alt { background: #fff7e6; cursor: pointer; }
 .zhl-dash .zhl-wg-cell.s-alt:hover { background: #ffe8bf; }
+/* altx = nur noch ein ANDERES MODELL desselben Typs frei (Migration 022). Kräftigeres Orange als
+   s-alt, damit „andere Quest 3" und „stattdessen eine Pico" auf einen Blick unterscheidbar sind. */
+.zhl-dash .zhl-wg-cell.s-altx { background: #ffe3c2; cursor: pointer; }
+.zhl-dash .zhl-wg-cell.s-altx:hover { background: #ffd29e; }
 .zhl-dash .zhl-wg-cell.s-busy { background: #fee2e2; }
 .zhl-dash .zhl-wg-cell.s-past { background: #fafbfc; background-image: repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(45,55,72,.04) 6px, rgba(45,55,72,.04) 7px); }
 .zhl-dash .zhl-wg-cell.s-closed { background: #f1f3f5; cursor: not-allowed; }
@@ -287,7 +291,7 @@
 .zhl-dash .zhl-wg-tp { font-size: .85em; }
 .zhl-dash .zhl-wg-legend { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
 .zhl-dash .zhl-wg-legend .lg { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid rgba(0,0,0,.06); }
-.zhl-dash .lg-free { background: #f0fff4; } .zhl-dash .lg-alt { background: #fff7e6; } .zhl-dash .lg-busy { background: #fee2e2; }
+.zhl-dash .lg-free { background: #f0fff4; } .zhl-dash .lg-alt { background: #fff7e6; } .zhl-dash .lg-altx { background: #ffe3c2; } .zhl-dash .lg-busy { background: #fee2e2; }
 .zhl-dash .lg-past { background: #eef1f4; } .zhl-dash .lg-sel { background: #009260; }
 
 /* Monats-Kalender (Tagesmodus) — Studio-Look wie das Wochen-Raster. */
@@ -306,7 +310,10 @@
 .zhl-dash .zhl-mg-cell.s-closed { background: #f1f3f5; color: #cbd5e0; cursor: not-allowed; }
 .zhl-dash .zhl-mg-cell.out { color: #cbd5e0; }
 .zhl-dash .zhl-mg-cell.out.s-free { background: #f8fdfa; }
+.zhl-dash .zhl-mg-cell.s-altx { background: #ffe3c2; color: #7c2d12; cursor: pointer; }
+.zhl-dash .zhl-mg-cell.s-altx:hover { background: #ffd29e; }
 .zhl-dash .zhl-mg-cell.out.s-alt { background: #fffdf7; }
+.zhl-dash .zhl-mg-cell.out.s-altx { background: #fff8f0; }
 .zhl-dash .zhl-mg-cell.wknd:not(.sel) { color: #007a50; }
 .zhl-dash .zhl-mg-cell.sel { background: #009260 !important; color: #fff !important; font-weight: 600; }
 

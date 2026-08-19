@@ -32,25 +32,32 @@
 		<div class="zhl-dash-head">
 			<div>
 				<div class="zhl-uplabel">Medienausleihe ZHL</div>
-				<h1 class="zhl-h1">Anderes Gerät verfügbar</h1>
-				<p class="zhl-sub">Dein Wunschgerät ist in diesem Zeitraum belegt. Ein gleichwertiges Gerät desselben Typs ist frei.</p>
+				<h1 class="zhl-h1">{if $GleichesModell}Anderes Exemplar verfügbar{else}Anderes Modell verfügbar{/if}</h1>
+				<p class="zhl-sub">Dein Wunschgerät ist in diesem Zeitraum belegt.
+					{if $GleichesModell}Ein weiteres Exemplar <strong>desselben Modells</strong> ist frei.{else}Frei ist nur ein <strong>anderes Modell</strong> desselben Geräte-Typs.{/if}</p>
 			</div>
 		</div>
 
 		<div class="zhl-book-card" style="max-width:620px;">
 			<div class="zhl-ueb-item req" style="margin-bottom:14px;">
-				<strong>Bitte prüfen — du bekommst ein anderes Gerät als angeklickt.</strong>
+				<strong>{if $GleichesModell}Bitte prüfen — du bekommst ein anderes Exemplar als angeklickt.{else}Achtung — du bekommst ein ANDERES MODELL als angeklickt.{/if}</strong>
 			</div>
 			<table style="width:100%;margin-bottom:14px;border-collapse:collapse;">
-				<tr><td class="zhl-muted" style="width:190px;">Angeklickt</td><td><s>{$WunschName|escape}</s></td></tr>
-				<tr><td class="zhl-muted">Du bekommst</td><td><strong>{$ErsatzName|escape}</strong></td></tr>
+				<tr><td class="zhl-muted" style="width:190px;">Angeklickt</td><td><s>{$WunschName|escape}</s>{if $WunschModell != ''} <span class="zhl-muted">({$WunschModell|escape})</span>{/if}</td></tr>
+				<tr><td class="zhl-muted">Du bekommst</td><td><strong>{$ErsatzName|escape}</strong>{if $ErsatzModell != ''} <span class="zhl-muted">({$ErsatzModell|escape})</span>{/if}</td></tr>
 				<tr><td class="zhl-muted">Zeitraum</td><td>{$Zeitraum|escape}</td></tr>
 				{if $ProjectTitle != ''}<tr><td class="zhl-muted">Vorhaben</td><td>{$ProjectTitle|escape}</td></tr>{/if}
 			</table>
 			<p class="zhl-muted zhl-small">
-				Beide Geräte gehören zum selben Geräte-Typ und haben dieselben Ausleih-, Übergabe- und
-				Einführungsregeln. Modell und Zubehör können sich unterscheiden — wenn du genau das
-				angeklickte Gerät brauchst, wähle bitte einen anderen Zeitraum.
+				{if $GleichesModell}
+					Gleiches Modell, andere Einheit — Bedienung und Zubehör sind identisch. Beide Geräte haben
+					dieselben Ausleih-, Übergabe- und Einführungsregeln.
+				{else}
+					<strong>{$WunschModell|escape}</strong> und <strong>{$ErsatzModell|escape}</strong> sind
+					verschiedene Modelle: Bedienung, Controller und Zubehör können sich deutlich unterscheiden.
+					Die Ausleih-, Übergabe- und Einführungsregeln sind gleich. Wenn du auf das angeklickte Modell
+					angewiesen bist, wähle bitte einen anderen Zeitraum.
+				{/if}
 			</p>
 			<form method="post" action="zhl-book.php" style="margin-top:14px;">
 				{csrf_token}
@@ -134,7 +141,7 @@
 									<tr{if $d.weekend} class="zhl-wg-weekend"{/if}>
 										<th class="zhl-wg-day">{$d.label}{if $d.weekend} <span class="zhl-wg-tp" title="Zugang nur mit freigeschaltetem Transponder"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span>{/if}<br><span>{$d.dm}</span></th>
 										{foreach from=$d.cells item=c}
-											<td class="zhl-wg-cell s-{$c.state}" {if $c.state == 'free' || $c.state == 'alt'}data-day="{$d.date}" data-b="{$c.h}" data-e="{$c.he}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist in dieser Stunde belegt — du bekommst ein gleichwertiges Ersatzgerät desselben Typs."{/if}></td>
+											<td class="zhl-wg-cell s-{$c.state}" {if $c.state == 'free' || $c.state == 'alt' || $c.state == 'altx'}data-day="{$d.date}" data-b="{$c.h}" data-e="{$c.he}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist in dieser Stunde belegt — du bekommst ein anderes Exemplar desselben Modells."{elseif $c.state == 'altx'} title="{$ResourceName|escape} ist in dieser Stunde belegt. Frei ist nur ein ANDERES MODELL desselben Geräte-Typs — welches, siehst du vor dem Buchen."{/if}></td>
 										{/foreach}
 									</tr>
 								{/foreach}
@@ -143,7 +150,8 @@
 					</div>
 					<div class="zhl-wg-legend zhl-muted zhl-small">
 						<span><i class="lg lg-free"></i> dieses Gerät frei</span>
-						<span><i class="lg lg-alt"></i> dieses Gerät belegt — Ersatzgerät frei</span>
+						<span><i class="lg lg-alt"></i> belegt — anderes Exemplar desselben Modells frei</span>
+						<span><i class="lg lg-altx"></i> belegt — nur ein <em>anderes Modell</em> frei</span>
 						<span><i class="lg lg-busy"></i> alle Geräte dieses Typs belegt</span>
 						<span><i class="lg lg-past"></i> nicht buchbar</span>
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
@@ -166,7 +174,7 @@
 							{foreach from=$Picker.cal.weeks item=week}
 								<tr>
 									{foreach from=$week item=c}
-										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free' || $c.state == 'alt'}data-day="{$c.date}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist an diesem Tag belegt — du bekommst ein gleichwertiges Ersatzgerät desselben Typs."{/if}>{$c.dom}</td>
+										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free' || $c.state == 'alt' || $c.state == 'altx'}data-day="{$c.date}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist an diesem Tag belegt — du bekommst ein anderes Exemplar desselben Modells."{elseif $c.state == 'altx'} title="{$ResourceName|escape} ist an diesem Tag belegt. Frei ist nur ein ANDERES MODELL desselben Geräte-Typs — welches, siehst du vor dem Buchen."{/if}>{$c.dom}</td>
 									{/foreach}
 								</tr>
 							{/foreach}
@@ -174,7 +182,8 @@
 					</table>
 					<div class="zhl-wg-legend zhl-muted zhl-small">
 						<span><i class="lg lg-free"></i> dieses Gerät frei</span>
-						<span><i class="lg lg-alt"></i> dieses Gerät belegt — Ersatzgerät frei</span>
+						<span><i class="lg lg-alt"></i> belegt — anderes Exemplar desselben Modells frei</span>
+						<span><i class="lg lg-altx"></i> belegt — nur ein <em>anderes Modell</em> frei</span>
 						<span><i class="lg lg-busy"></i> alle Geräte dieses Typs belegt</span>
 						<span><i class="lg lg-past"></i> nicht buchbar</span>
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
@@ -632,7 +641,7 @@
 		var dStart = document.getElementById('dayStart'), dEnd = document.getElementById('dayEnd');
 		var dLabel = document.getElementById('zhl-day-label'), dWknd = document.getElementById('zhl-day-wknd');
 		var anchorDay = null;
-		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free, td.s-alt'));
+		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free, td.s-alt, td.s-altx'));
 		function clearDaySel() { mgrid.querySelectorAll('td.zhl-mg-cell.sel').forEach(function (c) { c.classList.remove('sel'); }); }
 		function applyRange(a, b) {
 			var lo = (a <= b) ? a : b, hi = (a <= b) ? b : a;
@@ -646,7 +655,7 @@
 		}
 		function setOneDay(td) { anchorDay = td.getAttribute('data-day'); applyRange(anchorDay, anchorDay); }
 		mgrid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free, td.s-alt'); if (!td) { return; }
+			var td = ev.target.closest('td.s-free, td.s-alt, td.s-altx'); if (!td) { return; }
 			var day = td.getAttribute('data-day');
 			if (!anchorDay) { setOneDay(td); return; }
 			var lo = (anchorDay <= day) ? anchorDay : day, hi = (anchorDay <= day) ? day : anchorDay;
@@ -756,12 +765,12 @@
 			loadSlots(sD.value, sB.value, sD.value); checkDurationLimit();
 		}
 		grid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free, td.s-alt'); if (!td) { return; }
+			var td = ev.target.closest('td.s-free, td.s-alt, td.s-altx'); if (!td) { return; }
 			if (!anchor || anchor.row !== td.parentElement) { setOne(td); return; }
 			var cells = Array.prototype.slice.call(td.parentElement.querySelectorAll('td.zhl-wg-cell'));
 			var lo = Math.min(cells.indexOf(anchor.td), cells.indexOf(td));
 			var hi = Math.max(cells.indexOf(anchor.td), cells.indexOf(td));
-			for (var i = lo; i <= hi; i++) { if (!cells[i].classList.contains('s-free') && !cells[i].classList.contains('s-alt')) { setOne(td); return; } }
+			for (var i = lo; i <= hi; i++) { if (!cells[i].classList.contains('s-free') && !cells[i].classList.contains('s-alt') && !cells[i].classList.contains('s-altx')) { setOne(td); return; } }
 			clearSel();
 			for (var j = lo; j <= hi; j++) { cells[j].classList.add('sel'); }
 			sD.value = cells[lo].getAttribute('data-day'); sB.value = cells[lo].getAttribute('data-b'); sE.value = cells[hi].getAttribute('data-e');

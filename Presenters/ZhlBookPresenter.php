@@ -497,10 +497,19 @@ class ZhlBookPresenter
                 //     Die Bestätigung ist KEINE Reservierung: nach dem zweiten Absenden wird erneut
                 //     zugeteilt, und die native Konfliktprüfung bleibt die letzte Instanz.
                 if ((string)$this->post('ersatz_ok') !== (string)$assignedRid) {
+                    // Seit Migration 022 wissen wir, ob der Ersatz DASSELBE Modell ist. Das ist der
+                    // Unterschied zwischen „andere Quest 3" (harmlos) und „statt Quest 3 eine Pico"
+                    // (andere Bedienung, anderes Zubehör) — und genau darüber ist zuletzt Ärger entstanden.
+                    $ersatzModels = $this->lookupModels($db, [$rid, $assignedRid]);
+                    $wunschModell = $ersatzModels[$rid] ?? '';
+                    $ersatzModell = $ersatzModels[$assignedRid] ?? '';
                     $this->page->BindErsatzConfirm([
                         'wunschName' => (string)$resource->GetName(),
+                        'wunschModell' => $wunschModell,
                         'ersatzId' => $assignedRid,
                         'ersatzName' => $this->resourceName($assignedRid),
+                        'ersatzModell' => $ersatzModell,
+                        'gleichesModell' => ($wunschModell !== '' && $wunschModell === $ersatzModell),
                         'zeitraum' => $this->windowLabel($reservBeginDate, $reservBeginTime, $reservEndDate, $reservEndTime, $tz),
                         'projectTitle' => $projectTitle,
                         'resourceId' => $origRid,
@@ -1200,7 +1209,26 @@ class ZhlBookPresenter
             }
             $others[] = $id;
         }
+        // Reihenfolge = Zuteilungs-Präferenz. Das angeklickte Gerät steht vorn, danach — seit
+        // Migration 022 — die Einheiten DESSELBEN MODELLS, erst dann modellfremde. Wer eine Meta
+        // Quest 3 anklickt, bekommt als Ersatz zuerst eine andere Quest 3 und nicht eine Pico.
+        // Modellfremde bleiben im Pool (sonst wären an solchen Tagen gar keine Buchungen mehr
+        // möglich) — sie sind nur nachrangig und werden dem Nutzer ohnehin zur Bestätigung vorgelegt.
         sort($others);
+        $models = $this->lookupModels($db, array_merge([$rid], $others));
+        $refModel = $models[$rid] ?? '';
+        if ($refModel !== '') {
+            $same = [];
+            $foreign = [];
+            foreach ($others as $id) {
+                if (($models[$id] ?? '') === $refModel) {
+                    $same[] = $id;
+                } else {
+                    $foreign[] = $id;
+                }
+            }
+            $others = array_merge($same, $foreign);
+        }
         return $this->poolCache[$rid] = array_merge([$rid], $others);
     }
 
@@ -1287,6 +1315,33 @@ class ZhlBookPresenter
     private function poolWindowFree(array $byResource, array $poolIds, Date $begin, Date $end): bool
     {
         foreach ($poolIds as $pid) {
+            if (!$this->unitBusy($byResource[$pid] ?? [], $begin, $end)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Ist im Fenster mindestens eine Einheit DESSELBEN MODELLS frei?
+     *
+     * Unterscheidet „am 12. bekommst du eine andere Meta Quest 3" von „am 12. bekommst du eine Pico".
+     * Ohne gepflegtes Modell (Attribut aus Migration 022) fällt das auf die alte Pool-Sicht zurück.
+     *
+     * @param array<int,object[]> $byResource
+     * @param int[] $poolIds
+     * @param array<int,string> $models resource_id => Modell
+     */
+    private function poolWindowFreeSameModel(array $byResource, array $poolIds, array $models, int $rid, Date $begin, Date $end): bool
+    {
+        $refModel = $models[$rid] ?? '';
+        if ($refModel === '') {
+            return $this->poolWindowFree($byResource, $poolIds, $begin, $end);
+        }
+        foreach ($poolIds as $pid) {
+            if (($models[$pid] ?? '') !== $refModel) {
+                continue;
+            }
             if (!$this->unitBusy($byResource[$pid] ?? [], $begin, $end)) {
                 return true;
             }
@@ -1662,6 +1717,7 @@ class ZhlBookPresenter
         // (max_concurrent > 1), sagt eine vorhandene Reservierung nichts über die Buchbarkeit aus —
         // dann bleibt es beim bisherigen Pool-Verhalten.
         $unitAware = ((int)$resource->GetMaxConcurrentReservations() <= 1);
+        $poolModels = $this->lookupModels(ServiceLocator::GetDatabase(), $poolIds);
         for ($dn = 0; $dn < 7; $dn++) {
             $day = $weekStart->AddDays($dn);
             $periods = $layout->GetLayout($day, false);
@@ -1679,8 +1735,10 @@ class ZhlBookPresenter
                     $state = 'past';
                 } elseif (!$unitAware || !$this->unitBusy($byResource[$rid] ?? [], $b, $e)) {
                     $state = 'free';   // DIESES Gerät ist in der Stunde frei
+                } elseif ($this->poolWindowFreeSameModel($byResource, $poolIds, $poolModels, $rid, $b, $e)) {
+                    $state = 'alt';    // belegt, aber ein anderes Exemplar DESSELBEN Modells ist frei
                 } elseif ($this->poolWindowFree($byResource, $poolIds, $b, $e)) {
-                    $state = 'alt';    // belegt, aber eine gleichwertige Einheit ist frei
+                    $state = 'altx';   // nur noch ein ANDERES Modell desselben Typs ist frei
                 } else {
                     $state = 'busy';   // ganzer Pool belegt
                 }
@@ -1776,6 +1834,7 @@ class ZhlBookPresenter
         $poolIds = $this->poolResourceIds($user, $resource);
         // Siehe weekGrid(): einheiten-genaue Zustände nur bei Einzelbelegung.
         $unitAware = ((int)$resource->GetMaxConcurrentReservations() <= 1);
+        $poolModels = $this->lookupModels(ServiceLocator::GetDatabase(), $poolIds);
         $byResource = $this->splitItemsByResource(
             (new ResourceAvailability(new ReservationViewRepository()))->GetItemsBetween($gridStart, $gridStart->AddDays(42), $poolIds)
         );
@@ -1810,8 +1869,10 @@ class ZhlBookPresenter
                     //   busy = der ganze Pool ist belegt
                     if (!$unitAware || !$this->unitBusy($byResource[$rid] ?? [], $dayStart, $dayEnd)) {
                         $state = 'free';
-                    } elseif ($this->poolWindowFree($byResource, $poolIds, $dayStart, $dayEnd)) {
+                    } elseif ($this->poolWindowFreeSameModel($byResource, $poolIds, $poolModels, $rid, $dayStart, $dayEnd)) {
                         $state = 'alt';
+                    } elseif ($this->poolWindowFree($byResource, $poolIds, $dayStart, $dayEnd)) {
+                        $state = 'altx';
                     } else {
                         $state = 'busy';
                     }
@@ -2528,6 +2589,49 @@ class ZhlBookPresenter
         $reader->Free();
         $t = $row ? trim((string)$row['t']) : '';
         return $t !== '' ? $t : null;
+    }
+
+    /**
+     * Modellfamilie eines Geräts (Ressourcen-Attribut „Modell", Migration 022). Leer = nicht gepflegt.
+     *
+     * Trennt die MODELLFAMILIE vom Pool-Schlüssel „Geräte-Typ": „VR-Brille" umfasst Meta Quest 2/3/Pro
+     * und Pico 4. Ohne diese Unterscheidung tauscht der Ersatz-Fallback eine Quest 3 gegen eine Pico.
+     *
+     * @param  int[] $rids
+     * @return array<int,string> resource_id => Modell (nur gepflegte)
+     */
+    private function lookupModels($db, array $rids): array
+    {
+        $rids = array_values(array_unique(array_map('intval', $rids)));
+        if (empty($rids)) {
+            return [];
+        }
+        $names = [];
+        $params = [];
+        foreach ($rids as $i => $rid) {
+            $names[] = '@m' . $i;
+            $params['@m' . $i] = $rid;
+        }
+        $cmd = new AdHocCommand(
+            'SELECT v.entity_id AS rid, v.attribute_value AS m FROM custom_attribute_values v '
+            . 'JOIN custom_attributes a ON a.custom_attribute_id = v.custom_attribute_id '
+            . 'WHERE a.display_label = @l AND a.attribute_category = 4 '
+            . 'AND v.entity_id IN (' . implode(', ', $names) . ')'
+        );
+        $cmd->AddParameter(new Parameter('@l', 'Modell'));
+        foreach ($params as $k => $v) {
+            $cmd->AddParameter(new Parameter($k, $v));
+        }
+        $out = [];
+        $reader = $db->Query($cmd);
+        while ($row = $reader->GetRow()) {
+            $m = trim((string)$row['m']);
+            if ($m !== '') {
+                $out[(int)$row['rid']] = $m;
+            }
+        }
+        $reader->Free();
+        return $out;
     }
 
     private function lookupScheduleName($db, int $scheduleId): string
