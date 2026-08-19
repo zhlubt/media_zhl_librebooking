@@ -47,6 +47,9 @@ class ZhlBookPresenter
                 'referenceNumber' => $booked,
                 'warning' => isset($_GET['warn']) ? trim((string)$_GET['warn']) : '',
                 'mediaInfos' => ZhlTypeInfo::ForReference(ServiceLocator::GetDatabase(), $booked),
+                // Die TATSÄCHLICH reservierten Einheiten benennen (nicht nur den Geräte-Typ): bei einer
+                // Pool-Ersatzzuteilung ist das ein anderes Gerät als das angeklickte.
+                'bookedDevices' => $this->reservedResourceNames($booked, (int)$user->UserId),
             ]);
             return;
         }
@@ -486,6 +489,26 @@ class ZhlBookPresenter
                 return;
             }
             if ($assignedRid !== $rid) {
+                // --- ERSATZGERÄT: NICHT mehr still zuteilen (Fix 08-2026). Bisher bekam der Nutzer
+                //     wortlos eine andere Einheit — er glaubte, sein Wunschgerät gebucht zu haben, und
+                //     das Team las das als Doppelvergabe. Jetzt wird die Zuteilung EINMAL bestätigt:
+                //     Die Seite zeigt Wunsch- und Ersatzgerät, der Nutzer bestätigt (verstecktes Feld
+                //     ersatz_ok trägt die zugeteilte ID). Ohne passende Bestätigung wird nicht gebucht.
+                //     Die Bestätigung ist KEINE Reservierung: nach dem zweiten Absenden wird erneut
+                //     zugeteilt, und die native Konfliktprüfung bleibt die letzte Instanz.
+                if ((string)$this->post('ersatz_ok') !== (string)$assignedRid) {
+                    $this->page->BindErsatzConfirm([
+                        'wunschName' => (string)$resource->GetName(),
+                        'ersatzId' => $assignedRid,
+                        'ersatzName' => $this->resourceName($assignedRid),
+                        'zeitraum' => $this->windowLabel($reservBeginDate, $reservBeginTime, $reservEndDate, $reservEndTime, $tz),
+                        'projectTitle' => $projectTitle,
+                        'resourceId' => $origRid,
+                        'scheduleId' => (int)$resource->ScheduleId,
+                        'carry' => $this->carryPostFields(),
+                    ]);
+                    return;
+                }
                 $desc .= ' · Einheit automatisch zugewiesen (gleicher Geräte-Typ)';
                 if ($einfPlan !== null) {
                     $einfPlan['resourceId'] = $assignedRid;
@@ -1035,6 +1058,90 @@ class ZhlBookPresenter
      * → nur diese eine Einheit (Verhalten exakt wie vorher). Pro Request memoisiert.
      * @return int[]
      */
+    /**
+     * Namen der Geräte, die zu einer Buchung TATSÄCHLICH reserviert sind (Primär + Zusatz).
+     * @return string[]
+     */
+    private function reservedResourceNames(string $ref, ?int $ownerId = null): array
+    {
+        if ($ref === '') {
+            return [];
+        }
+        try {
+            // Nur die EIGENE Buchung: ?booked=<fremde Referenz> darf keine Gerätenamen preisgeben.
+            $ownerFilter = $ownerId !== null ? ' AND rs.owner_id = @owner' : '';
+            $cmd = new AdHocCommand(
+                'SELECT r.name FROM reservation_instances ri
+                 JOIN reservation_series rs ON rs.series_id = ri.series_id
+                 JOIN reservation_resources rr ON rr.series_id = ri.series_id
+                 JOIN resources r ON r.resource_id = rr.resource_id
+                 WHERE ri.reference_number = @ref' . $ownerFilter . '
+                 ORDER BY rr.resource_level_id, r.name'
+            );
+            $cmd->AddParameter(new Parameter('@ref', $ref));
+            if ($ownerId !== null) {
+                $cmd->AddParameter(new Parameter('@owner', $ownerId));
+            }
+            $reader = ServiceLocator::GetDatabase()->Query($cmd);
+            $out = [];
+            while ($row = $reader->GetRow()) {
+                $out[] = (string)$row['name'];
+            }
+            $reader->Free();
+            return $out;
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    /** Anzeigename einer Ressource (für die Ersatzgerät-Bestätigung). */
+    private function resourceName(int $rid): string
+    {
+        try {
+            $cmd = new AdHocCommand('SELECT name FROM resources WHERE resource_id = @rid');
+            $cmd->AddParameter(new Parameter('@rid', $rid));
+            $reader = ServiceLocator::GetDatabase()->Query($cmd);
+            $row = $reader->GetRow();
+            $reader->Free();
+            return is_array($row) ? (string)$row['name'] : ('Gerät #' . $rid);
+        } catch (Throwable $e) {
+            return 'Gerät #' . $rid;
+        }
+    }
+
+    /** „Mi 21.10.2026, 08:00 – Do 22.10.2026, 20:00" für die Bestätigungsseite. */
+    private function windowLabel(string $bDate, string $bTime, string $eDate, string $eTime, $tz): string
+    {
+        try {
+            $b = Date::Parse($bDate . ' ' . $bTime, $tz);
+            $e = Date::Parse($eDate . ' ' . $eTime, $tz);
+            return $b->Format('d.m.Y, H:i') . ' – ' . $e->Format('d.m.Y, H:i') . ' Uhr';
+        } catch (Throwable $x) {
+            return $bDate . ' – ' . $eDate;
+        }
+    }
+
+    /**
+     * Alle skalaren POST-Felder für die Ersatzgerät-Bestätigung durchreichen, damit beim zweiten
+     * Absenden exakt dieselbe Buchung entsteht (Kalenderauswahl, Slots, Attribute, Hauspost …).
+     * CSRF wird von der Seite frisch gesetzt; ersatz_ok kommt aus dem Bestätigungs-Formular.
+     * @return array<string,string> name => value
+     */
+    private function carryPostFields(): array
+    {
+        $out = [];
+        foreach ($_POST as $k => $v) {
+            if (!is_string($k) || !is_scalar($v)) {
+                continue;
+            }
+            if ($k === 'ersatz_ok' || strcasecmp($k, 'CSRF_TOKEN') === 0) {
+                continue;
+            }
+            $out[$k] = (string)$v;
+        }
+        return $out;
+    }
+
     private function poolResourceIds(UserSession $user, $resource): array
     {
         $rid = (int)$resource->GetId();
@@ -1455,7 +1562,7 @@ class ZhlBookPresenter
             }
             $blocks[] = ['begin' => $p->BeginDate(), 'end' => $p->EndDate()];
         }
-        usort($blocks, fn($a, $b) => $a['begin']->Compare($b['begin']));
+        usort($blocks, fn ($a, $b) => $a['begin']->Compare($b['begin']));
 
         // Je 2 aufeinanderfolgende Stunden-Perioden zu einem 2h-Slot bündeln (nicht überlappend).
         $slots = [];
@@ -1549,7 +1656,12 @@ class ZhlBookPresenter
         // ausgerichtet bleibt, und füllen fehlende Stunden je Tag als 'closed' (nicht buchbar).
         $rawDays = [];
         $hourSet = [];
+        $rid = (int)$resource->GetId();
         $poolIds = $this->poolResourceIds($user, $resource);
+        // Einheiten-genaue Anzeige nur bei Einzelbelegung: erlaubt das Gerät Mehrfachbuchungen
+        // (max_concurrent > 1), sagt eine vorhandene Reservierung nichts über die Buchbarkeit aus —
+        // dann bleibt es beim bisherigen Pool-Verhalten.
+        $unitAware = ((int)$resource->GetMaxConcurrentReservations() <= 1);
         for ($dn = 0; $dn < 7; $dn++) {
             $day = $weekStart->AddDays($dn);
             $periods = $layout->GetLayout($day, false);
@@ -1565,9 +1677,12 @@ class ZhlBookPresenter
                 $e = $p->EndDate();
                 if ($b->LessThan($earliest)) {
                     $state = 'past';
+                } elseif (!$unitAware || !$this->unitBusy($byResource[$rid] ?? [], $b, $e)) {
+                    $state = 'free';   // DIESES Gerät ist in der Stunde frei
+                } elseif ($this->poolWindowFree($byResource, $poolIds, $b, $e)) {
+                    $state = 'alt';    // belegt, aber eine gleichwertige Einheit ist frei
                 } else {
-                    // Slot frei, sobald irgendeine Pool-Einheit in dieser Periode frei ist.
-                    $state = $this->poolWindowFree($byResource, $poolIds, $b, $e) ? 'free' : 'busy';
+                    $state = 'busy';   // ganzer Pool belegt
                 }
                 $h = $b->ToTimezone($tz)->Format('H:i');
                 $cellMap[$h] = ['h' => $h, 'he' => $e->ToTimezone($tz)->Format('H:i'), 'state' => $state];
@@ -1588,7 +1703,7 @@ class ZhlBookPresenter
             foreach ($hours as $h) {
                 if (isset($rd['cellMap'][$h])) {
                     $cells[] = $rd['cellMap'][$h];
-                    if ($rd['cellMap'][$h]['state'] === 'free' || $rd['cellMap'][$h]['state'] === 'busy') {
+                    if (in_array($rd['cellMap'][$h]['state'], ['free', 'alt', 'busy'], true)) {
                         $open = true;
                     }
                 } else {
@@ -1659,6 +1774,8 @@ class ZhlBookPresenter
 
         // Sichtbares Fenster (42 Tage) einmal abfragen, je Einheit gruppieren, je Tag pool-weise testen.
         $poolIds = $this->poolResourceIds($user, $resource);
+        // Siehe weekGrid(): einheiten-genaue Zustände nur bei Einzelbelegung.
+        $unitAware = ((int)$resource->GetMaxConcurrentReservations() <= 1);
         $byResource = $this->splitItemsByResource(
             (new ResourceAvailability(new ReservationViewRepository()))->GetItemsBetween($gridStart, $gridStart->AddDays(42), $poolIds)
         );
@@ -1684,8 +1801,20 @@ class ZhlBookPresenter
                 } else {
                     $dayStart = $day;
                     $dayEnd = $day->AddDays(1);
-                    // Tag frei, sobald irgendeine Pool-Einheit frei ist.
-                    $state = $this->poolWindowFree($byResource, $poolIds, $dayStart, $dayEnd) ? 'free' : 'busy';
+                    // DREI Zustände statt zwei (Fix 08-2026): vorher galt ein Tag als „frei", sobald
+                    // IRGENDEINE Einheit des Typ-Pools frei war — auf der Seite eines belegten Geräts
+                    // sah damit der ganze Monat frei aus, und der Nutzer bekam beim Buchen wortlos eine
+                    // andere Einheit. Jetzt wird unterschieden:
+                    //   free = DIESES Gerät ist frei
+                    //   alt  = dieses Gerät ist belegt, aber eine gleichwertige Einheit ist frei
+                    //   busy = der ganze Pool ist belegt
+                    if (!$unitAware || !$this->unitBusy($byResource[$rid] ?? [], $dayStart, $dayEnd)) {
+                        $state = 'free';
+                    } elseif ($this->poolWindowFree($byResource, $poolIds, $dayStart, $dayEnd)) {
+                        $state = 'alt';
+                    } else {
+                        $state = 'busy';
+                    }
                 }
                 $row[] = ['date' => $ymd, 'dom' => (int)$local->Format('j'), 'inMonth' => $inMonth, 'state' => $state, 'weekend' => $weekend];
             }
@@ -1761,7 +1890,7 @@ class ZhlBookPresenter
     {
         $c = $this->tpConfig();
         if (!empty($c['handover_type_labels']) && is_array($c['handover_type_labels'])) {
-            $labels = array_values(array_filter(array_map('strval', $c['handover_type_labels']), fn($l) => $l !== ''));
+            $labels = array_values(array_filter(array_map('strval', $c['handover_type_labels']), fn ($l) => $l !== ''));
             if ($labels) {
                 return $labels;
             }
@@ -1853,6 +1982,13 @@ class ZhlBookPresenter
             }
             $name = trim($user->FirstName . ' ' . $user->LastName);
             $intro = 'vielen Dank für deine Buchung! Hier sind die passenden Anleitungen zu deinen Medien.';
+            // Konkret reservierte Einheit(en) benennen — bei einer Pool-Ersatzzuteilung ist das ein
+            // anderes Gerät als das angeklickte, und der Geräte-TYP allein sagt das nicht.
+            $devices = $this->reservedResourceNames($ref);
+            if ($devices) {
+                $intro .= "\n\nFür dich reserviert: " . implode(', ', $devices)
+                    . '. Bitte genau dieses Gerät abholen — der Name steht auf dem Gerät.';
+            }
             $to = [new EmailAddress($user->Email, $name !== '' ? $name : $user->Email)];
             $lang = !empty($user->LanguageCode) ? $user->LanguageCode : null;
             ServiceLocator::GetEmailService()->Send(new ZhlMediaInfoEmail($to, $ref, $name, $intro, $infos, $lang));
@@ -2036,7 +2172,7 @@ class ZhlBookPresenter
     private function fetchHandoverSlots(array $typeLabels, ?int $memberId, ?string $loanStartUtc, $tz): array
     {
         $out = ['slots' => [], 'earliestLabel' => null, 'typeId' => null, 'memberId' => null];
-        $typeLabels = array_values(array_unique(array_filter(array_map('strval', $typeLabels), fn($l) => $l !== '')));
+        $typeLabels = array_values(array_unique(array_filter(array_map('strval', $typeLabels), fn ($l) => $l !== '')));
         if (!$typeLabels) {
             return $out;
         }
@@ -2098,7 +2234,7 @@ class ZhlBookPresenter
     private function fetchReturnSlots(array $typeLabels, ?int $memberId, ?string $floorUtc, $tz): array
     {
         $out = ['slots' => [], 'earliestLabel' => null, 'typeId' => null, 'memberId' => null];
-        $typeLabels = array_values(array_unique(array_filter(array_map('strval', $typeLabels), fn($l) => $l !== '')));
+        $typeLabels = array_values(array_unique(array_filter(array_map('strval', $typeLabels), fn ($l) => $l !== '')));
         if (!$typeLabels) {
             return $out;
         }

@@ -13,12 +13,56 @@
 		<div class="zhl-book-card" style="max-width:560px;">
 			<p class="zhl-sub">Deine Reservierung ist angelegt.</p>
 			{if $ReferenceNumber}<p>Buchungsnummer: <strong>{$ReferenceNumber|escape}</strong></p>{/if}
+			{if $BookedDevices}
+				<p style="margin:10px 0 0;">Reserviert{if $BookedDevices|@count > 1}e Geräte{/if}:
+					{foreach from=$BookedDevices item=dev name=bd}<strong>{$dev|escape}</strong>{if !$smarty.foreach.bd.last}, {/if}{/foreach}
+				</p>
+				<p class="zhl-muted zhl-small" style="margin:4px 0 0;">Bitte genau dieses Gerät abholen — der Name steht auf dem Gerät.</p>
+			{/if}
 			{if $Warning}<div class="zhl-ueb-item req" style="margin:10px 0;"><strong><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Bitte beachten</strong> <span class="zhl-muted zhl-small">{$Warning|escape}</span></div>{/if}
 			{include file='zhl-mediainfo.tpl' MediaInfos=$MediaInfos}
 			<div class="zhl-book-actions" style="display:flex; gap:10px; flex-wrap:wrap;">
 				<a class="zhl-btn" href="{$Path}zhl-bookings.php"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Meine Buchungen</a>
 				<a class="zhl-btn zhl-btn-ghost" href="{$Path}zhl-dashboard.php">Weiteres Gerät buchen</a>
 			</div>
+		</div>
+
+	{elseif $Mode == 'ersatz'}
+		{* Zwischenschritt: Wunschgerät belegt, gleichwertige Einheit frei — einmal bestätigen. *}
+		<div class="zhl-dash-head">
+			<div>
+				<div class="zhl-uplabel">Medienausleihe ZHL</div>
+				<h1 class="zhl-h1">Anderes Gerät verfügbar</h1>
+				<p class="zhl-sub">Dein Wunschgerät ist in diesem Zeitraum belegt. Ein gleichwertiges Gerät desselben Typs ist frei.</p>
+			</div>
+		</div>
+
+		<div class="zhl-book-card" style="max-width:620px;">
+			<div class="zhl-ueb-item req" style="margin-bottom:14px;">
+				<strong>Bitte prüfen — du bekommst ein anderes Gerät als angeklickt.</strong>
+			</div>
+			<table style="width:100%;margin-bottom:14px;border-collapse:collapse;">
+				<tr><td class="zhl-muted" style="width:190px;">Angeklickt</td><td><s>{$WunschName|escape}</s></td></tr>
+				<tr><td class="zhl-muted">Du bekommst</td><td><strong>{$ErsatzName|escape}</strong></td></tr>
+				<tr><td class="zhl-muted">Zeitraum</td><td>{$Zeitraum|escape}</td></tr>
+				{if $ProjectTitle != ''}<tr><td class="zhl-muted">Vorhaben</td><td>{$ProjectTitle|escape}</td></tr>{/if}
+			</table>
+			<p class="zhl-muted zhl-small">
+				Beide Geräte gehören zum selben Geräte-Typ und haben dieselben Ausleih-, Übergabe- und
+				Einführungsregeln. Modell und Zubehör können sich unterscheiden — wenn du genau das
+				angeklickte Gerät brauchst, wähle bitte einen anderen Zeitraum.
+			</p>
+			<form method="post" action="zhl-book.php" style="margin-top:14px;">
+				{csrf_token}
+				{foreach from=$Carry key=cKey item=cVal}
+					<input type="hidden" name="{$cKey|escape}" value="{$cVal|escape}">
+				{/foreach}
+				<input type="hidden" name="ersatz_ok" value="{$ErsatzId|escape}">
+				<div style="display:flex; gap:10px; flex-wrap:wrap;">
+					<button type="submit" class="zhl-btn">Ja, {$ErsatzName|escape} buchen</button>
+					<a class="zhl-btn zhl-btn-ghost" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}">Anderen Zeitraum wählen</a>
+				</div>
+			</form>
 		</div>
 
 	{else}
@@ -90,7 +134,7 @@
 									<tr{if $d.weekend} class="zhl-wg-weekend"{/if}>
 										<th class="zhl-wg-day">{$d.label}{if $d.weekend} <span class="zhl-wg-tp" title="Zugang nur mit freigeschaltetem Transponder"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span>{/if}<br><span>{$d.dm}</span></th>
 										{foreach from=$d.cells item=c}
-											<td class="zhl-wg-cell s-{$c.state}" {if $c.state == 'free'}data-day="{$d.date}" data-b="{$c.h}" data-e="{$c.he}"{/if}></td>
+											<td class="zhl-wg-cell s-{$c.state}" {if $c.state == 'free' || $c.state == 'alt'}data-day="{$d.date}" data-b="{$c.h}" data-e="{$c.he}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist in dieser Stunde belegt — du bekommst ein gleichwertiges Ersatzgerät desselben Typs."{/if}></td>
 										{/foreach}
 									</tr>
 								{/foreach}
@@ -98,8 +142,9 @@
 						</table>
 					</div>
 					<div class="zhl-wg-legend zhl-muted zhl-small">
-						<span><i class="lg lg-free"></i> frei</span>
-						<span><i class="lg lg-busy"></i> belegt</span>
+						<span><i class="lg lg-free"></i> dieses Gerät frei</span>
+						<span><i class="lg lg-alt"></i> dieses Gerät belegt — Ersatzgerät frei</span>
+						<span><i class="lg lg-busy"></i> alle Geräte dieses Typs belegt</span>
 						<span><i class="lg lg-past"></i> nicht buchbar</span>
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
 						<strong id="zhl-sel-label" style="margin-left:auto;">Klicke Start- und End-Feld an einem Tag.</strong>
@@ -121,15 +166,16 @@
 							{foreach from=$Picker.cal.weeks item=week}
 								<tr>
 									{foreach from=$week item=c}
-										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free'}data-day="{$c.date}"{/if}>{$c.dom}</td>
+										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free' || $c.state == 'alt'}data-day="{$c.date}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist an diesem Tag belegt — du bekommst ein gleichwertiges Ersatzgerät desselben Typs."{/if}>{$c.dom}</td>
 									{/foreach}
 								</tr>
 							{/foreach}
 						</tbody>
 					</table>
 					<div class="zhl-wg-legend zhl-muted zhl-small">
-						<span><i class="lg lg-free"></i> frei</span>
-						<span><i class="lg lg-busy"></i> belegt</span>
+						<span><i class="lg lg-free"></i> dieses Gerät frei</span>
+						<span><i class="lg lg-alt"></i> dieses Gerät belegt — Ersatzgerät frei</span>
+						<span><i class="lg lg-busy"></i> alle Geräte dieses Typs belegt</span>
 						<span><i class="lg lg-past"></i> nicht buchbar</span>
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
 						<strong id="zhl-day-label" style="margin-left:auto;">Klicke Start- und End-Tag an.</strong>
@@ -586,7 +632,7 @@
 		var dStart = document.getElementById('dayStart'), dEnd = document.getElementById('dayEnd');
 		var dLabel = document.getElementById('zhl-day-label'), dWknd = document.getElementById('zhl-day-wknd');
 		var anchorDay = null;
-		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free'));
+		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free, td.s-alt'));
 		function clearDaySel() { mgrid.querySelectorAll('td.zhl-mg-cell.sel').forEach(function (c) { c.classList.remove('sel'); }); }
 		function applyRange(a, b) {
 			var lo = (a <= b) ? a : b, hi = (a <= b) ? b : a;
@@ -600,7 +646,7 @@
 		}
 		function setOneDay(td) { anchorDay = td.getAttribute('data-day'); applyRange(anchorDay, anchorDay); }
 		mgrid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free'); if (!td) { return; }
+			var td = ev.target.closest('td.s-free, td.s-alt'); if (!td) { return; }
 			var day = td.getAttribute('data-day');
 			if (!anchorDay) { setOneDay(td); return; }
 			var lo = (anchorDay <= day) ? anchorDay : day, hi = (anchorDay <= day) ? day : anchorDay;
@@ -710,12 +756,12 @@
 			loadSlots(sD.value, sB.value, sD.value); checkDurationLimit();
 		}
 		grid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free'); if (!td) { return; }
+			var td = ev.target.closest('td.s-free, td.s-alt'); if (!td) { return; }
 			if (!anchor || anchor.row !== td.parentElement) { setOne(td); return; }
 			var cells = Array.prototype.slice.call(td.parentElement.querySelectorAll('td.zhl-wg-cell'));
 			var lo = Math.min(cells.indexOf(anchor.td), cells.indexOf(td));
 			var hi = Math.max(cells.indexOf(anchor.td), cells.indexOf(td));
-			for (var i = lo; i <= hi; i++) { if (!cells[i].classList.contains('s-free')) { setOne(td); return; } }
+			for (var i = lo; i <= hi; i++) { if (!cells[i].classList.contains('s-free') && !cells[i].classList.contains('s-alt')) { setOne(td); return; } }
 			clearSel();
 			for (var j = lo; j <= hi; j++) { cells[j].classList.add('sel'); }
 			sD.value = cells[lo].getAttribute('data-day'); sB.value = cells[lo].getAttribute('data-b'); sE.value = cells[hi].getAttribute('data-e');

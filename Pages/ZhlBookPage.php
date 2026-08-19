@@ -53,6 +53,20 @@ class ZhlBookPage extends SecurePage implements IZhlBookPage
         $this->Display('zhl-book.tpl');
     }
 
+    /**
+     * Zwischenschritt „Ersatzgerät": das angeklickte Gerät ist im gewählten Zeitraum belegt, eine
+     * gleichwertige Einheit ist frei. Der Nutzer sieht, WELCHES Gerät er bekäme, und bestätigt einmal.
+     */
+    public function BindErsatzConfirm(array $vm)
+    {
+        foreach ($vm as $key => $value) {
+            $this->Set(ucfirst($key), $value);
+        }
+        $this->Set('Mode', 'ersatz');
+        $this->Set('HideNavBar', false);
+        $this->Display('zhl-book.tpl');
+    }
+
     public function RedirectToSuccess($referenceNumber, $warning = '')
     {
         $q = 'zhl-book.php?booked=' . urlencode($referenceNumber);
@@ -72,6 +86,7 @@ interface IZhlBookPage
 {
     public function BindBooking(array $vm);
     public function BindSuccess(array $vm);
+    public function BindErsatzConfirm(array $vm);
     public function RedirectToSuccess($referenceNumber, $warning = '');
     public function RedirectToDashboard();
 }
