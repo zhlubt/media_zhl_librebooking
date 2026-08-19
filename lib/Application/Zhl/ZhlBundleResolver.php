@@ -251,6 +251,13 @@ class ZhlBundleResolver
             }
 
             $candidateIds = $this->candidateResourceIds($row, $allowed, $typeMap);
+            // Strategie „alle gleich": aus den Kandidaten die erste MODELLFAMILIE wählen, von der im
+            // Zeitraum genug Einheiten frei sind. Reicht keine Familie allein, bleibt die Liste LEER —
+            // die required-Prüfung meldet dann sauber „nicht genug", statt still einen gemischten Satz
+            // zu buchen (das war genau die Beschwerde: zweimal „5 VR-Brillen" ergab zwei Mischsätze).
+            if (($row['model_strategy'] ?? '') === 'same' && trim((string)($row['model_label'] ?? '')) === '') {
+                $candidateIds = $this->sameFamilyCandidates($candidateIds, $quantity, $used, $begin, $end);
+            }
             $picked = [];
             foreach ($candidateIds as $rid) {
                 if (count($picked) >= $quantity) {
@@ -293,10 +300,25 @@ class ZhlBundleResolver
                     // Mit Modellfilter das MODELL nennen — „nicht genug VR-Brillen" wäre irreführend,
                     // wenn andere Modelle desselben Typs sehr wohl frei sind.
                     $ml = trim((string)($row['model_label'] ?? ''));
-                    $was = $ml !== '' ? 'vom Modell „' . $ml . '"' : 'vom Typ „' . $typeLabel . '"';
-                    $phase->error = 'Nicht genügend freie Einheiten ' . $was . ' im gewählten Zeitraum'
-                        . ' (' . $quantity . ' ' . ($quantity === 1 ? 'Einheit' : 'Einheiten') . ' angefragt, '
-                        . count($picked) . ' frei).';
+                    if ($ml !== '') {
+                        $was = 'vom Modell „' . $ml . '"';
+                    } elseif (($row['model_strategy'] ?? '') === 'same') {
+                        $was = 'EINES EINZIGEN Modells vom Typ „' . $typeLabel . '" (gemischte Modelle wurden ausgeschlossen)';
+                    } else {
+                        $was = 'vom Typ „' . $typeLabel . '"';
+                    }
+                    // Bei der Strategie „alle gleich" ist $picked leer, weil gar keine Familie in Frage
+                    // kam — „0 frei" wäre irreführend, es sind ja Geräte des Typs frei, nur nicht
+                    // genug einer Familie.
+                    if ($ml === '' && ($row['model_strategy'] ?? '') === 'same') {
+                        $phase->error = 'Es gibt kein einzelnes Modell vom Typ „' . $typeLabel . '", von dem im '
+                            . 'gewählten Zeitraum ' . $quantity . ' Einheiten frei sind. Wähle einen anderen '
+                            . 'Zeitraum, eine kleinere Anzahl — oder erlaube gemischte Modelle.';
+                    } else {
+                        $phase->error = 'Nicht genügend freie Einheiten ' . $was . ' im gewählten Zeitraum'
+                            . ' (' . $quantity . ' ' . ($quantity === 1 ? 'Einheit' : 'Einheiten') . ' angefragt, '
+                            . count($picked) . ' frei).';
+                    }
                 }
             }
             $phase->items[] = $ri;
@@ -436,6 +458,50 @@ class ZhlBundleResolver
         }
         $reader->Free();
         return $map;
+    }
+
+    /**
+     * Kandidaten auf EINE Modellfamilie einschränken — die erste (alphabetisch), von der im Fenster
+     * mindestens $quantity Einheiten frei und noch nicht anderweitig vergeben sind.
+     *
+     * Leeres Ergebnis bedeutet: keine Familie reicht allein. Der Aufrufer meldet das als Fehler —
+     * ein Rückfall auf „irgendwelche Geräte des Typs" wäre genau der stille Modell-Mix, der
+     * vermieden werden soll.
+     *
+     * @param  int[]              $candidateIds
+     * @param  array<int,bool>    $used bereits in dieser Phase vergebene Ressourcen
+     * @return int[]
+     */
+    private function sameFamilyCandidates(array $candidateIds, int $quantity, array $used, Date $begin, Date $end): array
+    {
+        if ($quantity <= 1 || empty($candidateIds)) {
+            return $candidateIds;
+        }
+        $models = $this->cachedModelMap();
+        $byFamily = [];
+        foreach ($candidateIds as $rid) {
+            $fam = $models[$rid] ?? '';
+            if ($fam === '') {
+                continue; // ohne gepflegtes Modell nicht zuordenbar
+            }
+            $byFamily[$fam][] = $rid;
+        }
+        ksort($byFamily);
+        foreach ($byFamily as $ids) {
+            $frei = [];
+            foreach ($ids as $rid) {
+                if (isset($used[$rid])) {
+                    continue;
+                }
+                if ($this->isFree($rid, $begin, $end)) {
+                    $frei[] = $rid;
+                }
+            }
+            if (count($frei) >= $quantity) {
+                return $ids; // ganze Familie zurückgeben; die Auswahl-Schleife nimmt daraus die freien
+            }
+        }
+        return [];
     }
 
     /** Ist die Ressource im Zeitraum [$begin,$end) frei? (überlappende Reservierung = belegt) */

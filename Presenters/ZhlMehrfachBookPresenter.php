@@ -68,13 +68,11 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
         $anzahl = $this->chosenAnzahl();
         $modell = $this->chosenModell();
         $modelLabel = ($modell === 'gleich' || $modell === 'egal') ? '' : $modell;
-        if ($modell === 'gleich') {
-            // „alle gleich" ist eine Strategie, kein Label: die passende Familie hängt am Zeitraum.
-            // Sobald einer gewählt ist (AJAX/POST), suchen wir die erste Familie mit genug freien
-            // Einheiten und filtern darauf. Ohne Zeitraum (erster Aufruf) bleibt es typweit — der
-            // Kalender zeigt dann die Verfügbarkeit des Typs, die Familie fällt beim Absenden.
-            $modelLabel = $this->firstFamilyWithEnough($type, $anzahl);
-        }
+        // „alle gleich" ist eine Strategie, kein Label — die passende Familie hängt am Zeitraum und
+        // wird deshalb IM RESOLVER bestimmt (der kennt die Verfügbarkeit). Wichtig: findet er keine
+        // Familie mit genug freien Einheiten, bleibt die Auswahl leer und die Buchung wird abgelehnt.
+        // Ein Rückfall auf „irgendwelche Geräte des Typs" wäre genau der stille Modell-Mix.
+        $strategy = $modell === 'gleich' ? 'same' : '';
 
         $label = $anzahl . '× ' . $type . ($modelLabel !== '' ? ' (' . $modelLabel . ')' : '');
         return [
@@ -86,6 +84,7 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
                 'id' => 1,
                 'type_label' => $type,
                 'model_label' => $modelLabel,
+                'model_strategy' => $strategy,
                 'quantity' => $anzahl,
                 'required' => 1,
                 'alt_group' => null,
@@ -95,74 +94,6 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
                 'specific_resource_id' => null,
             ]],
         ];
-    }
-
-    /**
-     * Erste Modellfamilie des Typs, von der im angefragten Zeitraum genug Einheiten frei sind.
-     * Leerer String, wenn kein Zeitraum vorliegt oder keine Familie reicht (dann greift die
-     * normale Typ-Auflösung und die Fehlermeldung des Resolvers).
-     */
-    private function firstFamilyWithEnough(string $type, int $anzahl): string
-    {
-        $start = trim((string)($_REQUEST['start'] ?? $_REQUEST['dayStart'] ?? ''));
-        $end = trim((string)($_REQUEST['end'] ?? $_REQUEST['dayEnd'] ?? ''));
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) {
-            return '';
-        }
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $end) || strcmp($end, $start) < 0) {
-            $end = $start;
-        }
-        $user = ServiceLocator::GetServer()->GetUserSession();
-        $tz = $user->Timezone;
-        $begin = Date::Parse($start . ' 00:00:00', $tz);
-        $stop = Date::Parse($end . ' 00:00:00', $tz)->AddDays(1);
-
-        $typeMap = ZhlBundleResolver::TypeMap();
-        $modelMap = ZhlBundleResolver::ModelMap();
-        $families = [];
-        foreach ($typeMap as $rid => $t) {
-            if ($t !== $type) {
-                continue;
-            }
-            $m = $modelMap[$rid] ?? '';
-            if ($m !== '') {
-                $families[$m] = true;
-            }
-        }
-        ksort($families);
-
-        $resolver = $this->buildResolverForMehrfach($user);
-        foreach (array_keys($families) as $family) {
-            $probe = [[
-                'id' => 1, 'type_label' => $type, 'model_label' => $family, 'quantity' => $anzahl,
-                'required' => 1, 'alt_group' => null, 'alt_mode' => 'choice', 'phase' => 'main',
-                'meta' => null, 'specific_resource_id' => null,
-            ]];
-            try {
-                $phase = $resolver->ResolvePhase($probe, $begin, $stop, [], $user, 'main');
-            } catch (Exception $e) {
-                continue;
-            }
-            if ($phase->satisfiable && count($phase->AllResourceIds()) >= $anzahl) {
-                return $family;
-            }
-        }
-        return '';
-    }
-
-    /** Eigener Resolver (buildResolver der Elternklasse ist private). */
-    private function buildResolverForMehrfach(UserSession $user): ZhlBundleResolver
-    {
-        return new ZhlBundleResolver(
-            new ResourceService(
-                new ResourceRepository(),
-                new SchedulePermissionService(PluginManager::Instance()->LoadPermission()),
-                new AttributeService(new AttributeRepository()),
-                new UserRepository(),
-                new AccessoryRepository()
-            ),
-            new ResourceAvailability(new ReservationViewRepository())
-        );
     }
 
     // ------------------------------------------------------------------ Eingaben

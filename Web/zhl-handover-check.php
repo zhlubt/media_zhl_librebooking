@@ -60,6 +60,13 @@ class ZhlHandoverCheckPage extends SecurePage
         if ($resourceId === 0 && $handover && $handover['resource_id']) {
             $resourceId = (int)$handover['resource_id'];
         }
+        // Kontext auf die GEFUNDENE Zeile normalisieren. Die Suche akzeptiert „ref ODER token";
+        // blieben danach die rohen Eingaben in Gebrauch, könnte ein inkonsistentes Paar die Geräte
+        // von Buchung B protokollieren, Vorgang A abschließen und Reservierung B verkürzen.
+        if ($handover) {
+            $ref = (string)($handover['reference_number'] ?? '');
+            $token = (string)($handover['handover_token'] ?? '');
+        }
 
         $resourceName = '';
         if ($resourceId) {
@@ -97,8 +104,13 @@ class ZhlHandoverCheckPage extends SecurePage
                 $this->Save($pdo, $session, (int)$session->UserId, $ref, $token, $type, $resourceId, $devices, $accessoriesByDevice);
                 $saved = true;
             } catch (Throwable $e) {
-                Log::Error('ZhlHandoverCheck: %s', $e->getMessage());
-                $error = 'Speichern fehlgeschlagen. Bitte erneut versuchen.';
+                if ($e->getMessage() === 'ZHL_DUPLICATE_CHECK') {
+                    $error = 'Für diesen Vorgang wurde bereits ein Protokoll gespeichert — '
+                        . 'es wurde nichts doppelt angelegt.';
+                } else {
+                    Log::Error('ZhlHandoverCheck: %s', $e->getMessage());
+                    $error = 'Speichern fehlgeschlagen. Bitte erneut versuchen.';
+                }
             }
         }
 
@@ -141,6 +153,25 @@ class ZhlHandoverCheckPage extends SecurePage
 
         $pdo->beginTransaction();
         try {
+            // Doppel-Submit-Schutz: ein zweiter Klick (oder ein Browser-Resubmit) hätte sonst einen
+            // KOMPLETTEN zweiten Satz Protokolle geschrieben — bei sechs Geräten also zwölf Zeilen.
+            // Unter Sperre prüfen, ob für diesen Vorgang und Typ schon eines existiert.
+            if ($token !== '' || $ref !== '') {
+                $dup = $pdo->prepare(
+                    'SELECT id FROM zhl_handover_check
+                      WHERE type = ?
+                        AND ((? <> \'\' AND handover_token = ?) OR (? <> \'\' AND reference_number = ?))
+                      LIMIT 1 FOR UPDATE'
+                );
+                $dup->execute([$type, $token, $token, $ref, $ref]);
+                if ($dup->fetch()) {
+                    $dup->closeCursor();
+                    // Kein rollBack hier — das erledigt der catch-Block unten (sonst zweimal).
+                    throw new RuntimeException('ZHL_DUPLICATE_CHECK');
+                }
+                $dup->closeCursor();
+            }
+
             $stmt = $pdo->prepare(
                 'INSERT INTO zhl_handover_check
                     (handover_token, reference_number, resource_id, type, overall_condition,
@@ -159,7 +190,11 @@ class ZhlHandoverCheckPage extends SecurePage
             $adNotes = (array)$this->GetForm('adhoc_note');
             $adDevices = (array)$this->GetForm('adhoc_resource');
             $firstCheckId = 0;
+            $checkIdByResource = [];
+            // Aggregat fürs Audit-Log: schlechtester Zustand über alle Geräte (nicht nur minor/damaged —
+            // sonst stand bei „alles einwandfrei" nichts im Log).
             $worstOverall = null;
+            $rank = ['ok' => 1, 'minor' => 2, 'damaged' => 3];
 
             foreach ($devices as $d) {
                 $rid = (int)$d['id'];
@@ -186,7 +221,8 @@ class ZhlHandoverCheckPage extends SecurePage
                 if ($firstCheckId === 0) {
                     $firstCheckId = $checkId;
                 }
-                if ($overall === 'damaged' || ($overall === 'minor' && $worstOverall !== 'damaged')) {
+                $checkIdByResource[$rid] = $checkId;
+                if ($overall !== null && ($rank[$overall] ?? 0) > ($rank[$worstOverall] ?? 0)) {
                     $worstOverall = $overall;
                 }
 
@@ -253,7 +289,15 @@ class ZhlHandoverCheckPage extends SecurePage
             // Selbst-Rückgabe-Meldungen (SPEC-SELBSTRUECKGABE) zu dieser Rückgabe als bestätigt
             // markieren — best effort, nur bei type='return'. Kippt den Abschluss nie.
             if ($type === 'return') {
-                zhl_return_confirm_for_handover_keys($token, $ref, $resourceId ?: null, $checkId);
+                // Je Gerät auf SEIN Protokoll zeigen — vorher trugen alle Selbst-Rückgaben die
+                // check_id des ersten Geräts, die Rückgabe von Brille 6 verwies also auf Brille 1.
+                if (!empty($checkIdByResource)) {
+                    foreach ($checkIdByResource as $rid => $cid) {
+                        zhl_return_confirm_for_handover_keys($token, $ref, $rid ?: null, $cid);
+                    }
+                } else {
+                    zhl_return_confirm_for_handover_keys($token, $ref, $resourceId ?: null, $checkId);
+                }
             }
 
             zhl_audit_log(array_merge(zhl_audit_actor($session), [
