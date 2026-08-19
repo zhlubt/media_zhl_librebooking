@@ -7,12 +7,12 @@
 		<div class="zhl-dash-head">
 			<div>
 				<div class="zhl-uplabel">Medienausleihe ZHL</div>
-				<h1 class="zhl-h1"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Bundle gebucht</h1>
+				<h1 class="zhl-h1"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> {$SuccessTitle|default:"Bundle gebucht"}</h1>
 			</div>
 		</div>
 		<div class="zhl-book-card" style="max-width:620px;">
-			<p class="zhl-sub">Deine Aufnahme-Reservierung ist angelegt.</p>
-			{if $MainReference}<p>Buchungsnummer (Aufnahme): <strong>{$MainReference|escape}</strong></p>{/if}
+			<p class="zhl-sub">{$SuccessSub|default:"Deine Aufnahme-Reservierung ist angelegt."}</p>
+			{if $MainReference}<p>Buchungsnummer{if !$SuccessTitle} (Aufnahme){/if}: <strong>{$MainReference|escape}</strong></p>{/if}
 			{if $MainDevices}
 				<div class="zhl-devpreview">
 					<div class="zhl-uplabel">Für dich reserviert — bitte genau diese Geräte abholen</div>
@@ -33,7 +33,7 @@
 			{include file='zhl-mediainfo.tpl' MediaInfos=$MediaInfos}
 			<div class="zhl-book-actions" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
 				<a class="zhl-btn" href="{$Path}zhl-bookings.php"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Meine Buchungen</a>
-				<a class="zhl-btn zhl-btn-ghost" href="{$Path}zhl-assistant.php">Weiteres Bundle buchen</a>
+				<a class="zhl-btn zhl-btn-ghost" href="{$SuccessMoreLink|default:"`$Path`zhl-assistant.php"}">{$SuccessMoreLabel|default:"Weiteres Bundle buchen"}</a>
 			</div>
 		</div>
 

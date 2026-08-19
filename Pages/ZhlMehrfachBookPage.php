@@ -57,6 +57,15 @@ class ZhlMehrfachBookPage extends ZhlBundleBookPage implements IZhlMehrfachBookP
         parent::BindBundle($vm);
     }
 
+    public function BindSuccess(array $vm)
+    {
+        $vm['successTitle'] = 'Geräte gebucht';
+        $vm['successSub'] = 'Alle Geräte stehen in EINER Reservierung — ein Abholtermin, eine Rückgabe.';
+        $vm['successMoreLink'] = 'zhl-mehrfach-book.php';
+        $vm['successMoreLabel'] = 'Weitere Geräte buchen';
+        parent::BindSuccess($vm);
+    }
+
     public function BindChooser(array $vm)
     {
         foreach ($vm as $key => $value) {
