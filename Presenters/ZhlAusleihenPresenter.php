@@ -6,6 +6,7 @@ require_once(ROOT_DIR . 'lib/Database/namespace.php');
 require_once(ROOT_DIR . 'Domain/namespace.php');
 require_once(ROOT_DIR . 'Domain/Access/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlLoanOverview.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBookingAuthorization.php');
 require_once(ROOT_DIR . 'Web/zhl-handover-lib.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
@@ -36,7 +37,9 @@ class ZhlAusleihenPresenter
             // Diese Woche: Montag bis Sonntag
             $daysToMonday = (int)$todayLocal->Format('N') - 1;
             $mondayLocal = $todayLocal->AddDays(-$daysToMonday);
-            $sundayLocal = $mondayLocal->AddDays(6)->AddHours(23)->AddMinutes(59)->AddSeconds(59);
+            // Date kennt kein AddSeconds() — der Aufruf ließ den Filter „Diese Woche" in einen
+            // Fatal Error laufen. 23:59 statt 23:59:59 ist fachlich identisch (Tagesgranularität).
+            $sundayLocal = $mondayLocal->AddDays(6)->AddHours(23)->AddMinutes(59);
             $rows = ZhlLoanOverview::Load($mondayLocal, $sundayLocal, ZhlLoanOverview::EDGE_START, $pdo, $tz);
             $rangeLabel = $mondayLocal->Format('d.m.') . '–' . $sundayLocal->Format('d.m.Y');
         } elseif ($filter === 'active') {
@@ -106,6 +109,15 @@ class ZhlAusleihenPresenter
             $this->page->RedirectAfterEndLoan('error');
             return;
         }
+        // Objektbezogene Berechtigung: das Seiten-Gate lässt JEDE Admin-Rolle durch — zu grob für eine
+        // Mutation an einer fremden Buchung. Maßgeblich ist (wie in der Buchungsakte): Application-Admin,
+        // Admin für den Eigentümer oder Admin für ALLE Geräte dieser Buchung.
+        if (!$this->mayModify($user, $ref)) {
+            Log::Error('ZHL-Ausleihen: Beenden ohne Berechtigung abgelehnt (ref=%s, user=%s)', $ref, $user->UserId);
+            $this->page->RedirectAfterEndLoan('error');
+            return;
+        }
+
         try {
             // Nur LAUFENDE Ausleihen sind beendbar (Codex-Finding: sonst markiert ein
             // manipulierter POST bei einer erst künftigen Buchung die Rückgabe als done).
@@ -133,6 +145,12 @@ class ZhlAusleihenPresenter
             Log::Error('ZHL-Ausleihe beenden fehlgeschlagen (ref=%s): %s', $ref, $e->getMessage());
             $this->page->RedirectAfterEndLoan('error');
         }
+    }
+
+    /** Darf $user diese Buchung verändern? Zentrale Regel in [[ZhlBookingAuthorization]]. */
+    private function mayModify(UserSession $user, string $ref): bool
+    {
+        return ZhlBookingAuthorization::MayModify($user, $ref);
     }
 }
 

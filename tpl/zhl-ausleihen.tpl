@@ -26,6 +26,19 @@
       <span class="cnt" style="margin-left:auto;padding:6px 14px">{$RangeLabel|escape} · {$Total} Ausleihe{if $Total != 1}n{/if}</span>
     </div>
 
+    {if $CancelledFlash != ''}
+      <div class="info-box" style="border-color:#bfe3d2">
+        <span class="ib-ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="16 10 10.5 15.5 8 13"/></svg></span>
+        <span>
+          {if $CancelledFlash == 'abgelehnt' || $CancelledFlash == 'abgelehnt_hinweis'}Buchungsanfrage abgelehnt{else}Buchung storniert{/if}
+          — die Geräte sind wieder frei.
+          {if $CancelledFlash == 'storniert_hinweis' || $CancelledFlash == 'abgelehnt_hinweis'}
+            <strong>Mindestens ein Termin konnte nicht automatisch abgesagt werden</strong> — bitte im Terminplaner prüfen.
+          {/if}
+          Die Buchungsakte konnte nicht als Storno-Schnappschuss gesichert werden, deshalb geht es hier weiter.
+        </span>
+      </div>
+    {/if}
     {if $EndedFlash}
       <div class="info-box" style="border-color:#bfe3d2">
         <span class="ib-ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="16 10 10.5 15.5 8 13"/></svg></span>

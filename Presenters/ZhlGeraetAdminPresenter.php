@@ -5,6 +5,7 @@ require_once(ROOT_DIR . 'lib/Common/namespace.php');
 require_once(ROOT_DIR . 'lib/Database/namespace.php');
 require_once(ROOT_DIR . 'Domain/namespace.php');
 require_once(ROOT_DIR . 'Domain/Access/namespace.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBookingAuthorization.php');
 require_once(ROOT_DIR . 'Web/zhl-handover-lib.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
@@ -296,6 +297,13 @@ class ZhlGeraetAdminPresenter
     {
         $ref = isset($_POST['ref']) ? trim((string)$_POST['ref']) : '';
         if ($ref === '' || $rid <= 0) {
+            $this->page->RedirectAfterEndLoan($rid, 'error');
+            return;
+        }
+        // Objektbezogene Berechtigung: das Seiten-Gate lässt JEDE Admin-Rolle durch — für eine Mutation
+        // an einer fremden Buchung zu grob (zentrale Regel in [[ZhlBookingAuthorization]]).
+        if (!ZhlBookingAuthorization::MayModify($user, $ref)) {
+            Log::Error('ZHL-Geräteakte: Beenden ohne Berechtigung abgelehnt (ref=%s, user=%s)', $ref, $user->UserId);
             $this->page->RedirectAfterEndLoan($rid, 'error');
             return;
         }
