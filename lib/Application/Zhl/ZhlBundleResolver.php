@@ -7,7 +7,7 @@
  * Read-only. Die native Konfliktprüfung beim Speichern bleibt der Backstop (TOCTOU-Restfenster ist
  * akzeptiert = natives Verhalten). Regeln (Codex):
  *  - Pro Item: specific_resource_id → genau dieses Gerät; sonst alle Ressourcen mit Geräte-Typ
- *    (Custom-Attribut „Geräte-Typ", attr_id 15) == type_label, die im Zeitraum FREI sind UND die der
+ *    (Custom-Attribut „Geräte-Typ" — IMMER per display_label auflösen, die ID ist je Installation anders) == type_label, die im Zeitraum FREI sind UND die der
  *    User buchen darf (ResourceService::GetAllResources-Filter), die ersten `quantity` Einheiten.
  *  - Packlisten-Items (quantity = 0) werden NICHT gebucht (keine synthetischen IDs).
  *  - Alternativen (alt_group): nur die gewählte Option auflösen.

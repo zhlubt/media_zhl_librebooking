@@ -8,7 +8,8 @@ Auto-Transportplanung). Staging `media.zhl-ubt.de`. Plan + Code von Codex geprü
 ## Bestand (verifiziert)
 - `zhl_bundle` (id,name,use_case,difficulty,description,hint,einweisung_*,offer_schnitt,active,sort_order).
 - `zhl_bundle_item` (bundle_id, **type_label**, quantity, required, note, sort_order). Items referenzieren
-  einen Geräte-TYP über das Label des Custom-Attributs „Geräte-Typ" (`custom_attributes.custom_attribute_id=15`).
+  einen Geräte-TYP über das Label des Custom-Attributs „Geräte-Typ" (Kategorie 4). **Die numerische ID ist
+  je Installation verschieden** (auf Prod 10) — immer per `display_label` auflösen, nie hart verdrahten.
 - Geräte tragen ihren Typ in `custom_attribute_values` (entity_id=resource_id, custom_attribute_id=15).
   Beispiele: Pocket 6K = res 22 (Typ „Kamera"); Gimbals res 68/69 („Gimbal"); Stativ res 70 („Stativ");
   DJI-Funkmics res 45/46/47/52/57/58/59/60/61 („Funkmikrofon").

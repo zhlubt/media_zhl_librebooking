@@ -36,13 +36,24 @@ class ZhlTypeInfoAdminPage extends SecurePage
         $pdo = zhl_handover_db();
         $h = fn(?string $s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 
+        // Ohne das Attribut „Geräte-Typ" ist diese Seite sinnlos (leere Liste, nichts speicherbar).
+        // Früher fiel genau das lautlos aus — deshalb hier eine klare Ansage statt „0/0".
+        $typAttrId = zhl_geraete_typ_attr_id($pdo);
+        if ($typAttrId <= 0) {
+            http_response_code(500);
+            echo '<p>Das Ressourcen-Attribut <strong>„Geräte-Typ"</strong> (Kategorie „Ressource") existiert '
+                . 'in dieser Installation nicht. Ohne dieses Attribut lässt sich kein Info-Material pflegen. '
+                . 'Bitte das Attribut unter <em>Anwendungsverwaltung → Benutzerdefinierte Attribute</em> anlegen.</p>';
+            return;
+        }
+
         // Gültige Geräte-Typen (aus dem Attribut), gegen die gespeichert werden darf.
         $validTypes = [];
         $stmt = $pdo->prepare(
             'SELECT DISTINCT TRIM(attribute_value) AS typ FROM custom_attribute_values
              WHERE custom_attribute_id = ? AND TRIM(attribute_value) <> ? ORDER BY typ'
         );
-        $stmt->execute([zhl_geraete_typ_attr_id($pdo), '']);
+        $stmt->execute([$typAttrId, '']);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $validTypes[(string)$r['typ']] = true;
         }

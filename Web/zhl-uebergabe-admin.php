@@ -117,7 +117,14 @@ class ZhlUebergabeAdminPage extends SecurePage
             }
         }
 
+        // Fehlt das Attribut, landen unten ALLE Geräte in der Sammelgruppe „(ohne Geräte-Typ)". Das
+        // sah früher wie ein Datenfehler aus — deshalb sagen wir jetzt, woran es liegt.
         $typAttrId = zhl_geraete_typ_attr_id($pdo);
+        if ($typAttrId <= 0 && $flashErr === null) {
+            $flashErr = 'Das Ressourcen-Attribut „Geräte-Typ" existiert in dieser Installation nicht — '
+                . 'deshalb steht unten jedes Gerät unter „(ohne Geräte-Typ)". Die Einstellungen je Gerät '
+                . 'funktionieren trotzdem.';
+        }
         $rows = $pdo->query(
             "SELECT r.resource_id AS rid, r.name AS name,
                     COALESCE(cav.attribute_value, '(ohne Geräte-Typ)') AS typ,

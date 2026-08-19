@@ -64,11 +64,16 @@ function zhl_geraete_typ_attr_id(PDO $pdo): int
     }
     $stmt = $pdo->prepare(
         'SELECT custom_attribute_id FROM custom_attributes
-         WHERE display_label = ? AND attribute_category = 4 LIMIT 1'
+         WHERE display_label = ? AND attribute_category = 4 ORDER BY custom_attribute_id'
     );
     $stmt->execute(['Geräte-Typ']);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    $id = $row ? (int)$row['custom_attribute_id'] : 0;
+    $ids = array_map('intval', array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'custom_attribute_id'));
+    // Auf display_label liegt kein UNIQUE — bei versehentlichen Duplikaten würde LIMIT 1 stillschweigend
+    // irgendeine ID nehmen. Wir nehmen die kleinste und machen den Fall im Log sichtbar.
+    if (count($ids) > 1) {
+        error_log('zhl_geraete_typ_attr_id: „Geräte-Typ" existiert mehrfach (IDs ' . implode(',', $ids) . ') — nutze ' . $ids[0]);
+    }
+    $id = $ids[0] ?? 0;
     return $id;
 }
 
