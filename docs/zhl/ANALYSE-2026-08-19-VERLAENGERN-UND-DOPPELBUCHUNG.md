@@ -349,3 +349,46 @@ Dazu: beide Buchungen stehen seit dem 20.07. auf **Pending** und wurden nie gene
    (Modell-Typen, wählbare Bundle-Menge mit „X von Y frei").
 6. Kern-Härtung: `maxConcurrent` pro Ressource statt global; Serialisierung gegen das TOCTOU-Race;
    Admin-Importe validieren oder deutlich kennzeichnen.
+
+---
+
+## Prod-Änderungen am 19.08.2026 (alle vom Nutzer freigegeben)
+
+| # | Aktion | Ergebnis |
+|---|---|---|
+| 1 | Testbuchung „test Paul 19.8.26" (`6a85b0e6126ac105219628`, Pico 4_2, 17.10.) gelöscht | Serie 1476 → `status_id=2` |
+| 2 | Anjas beide WiNBat-Buchungen genehmigt (nativer Approve-Endpunkt) | `6a5dd92c…` und `6a5dd955…` → `status_id=1` |
+| 3 | Pico 4_3 (res 43) zu `6a5dd95515586671169547` hinzugefügt (nativer Update-Pfad) | Geräte jetzt 10, 38, 39, 40, 41, **43** — Anja hält 11 von 12 VR-Brillen |
+| 4 | Owner-Zeilen repariert | Instanzen 1518 + 1525 bekamen `reservation_users`-Zeilen mit Level 1; Instanzen ohne Owner-Zeile jetzt **0**, keine Überlappungen |
+
+**Pico 4_2 konnte NICHT zu Anja**: Jonas' „Testbuchung" (`6a842277058e9701680260`, 10.–11.10.) liegt
+in ihrem Zeitraum. Die Konfliktprüfung hat das korrekt verhindert. Sobald diese Buchung weg ist,
+kann Pico 4_2 mit demselben Skript nachgetragen werden
+(`docs/zhl/…` — Skript lag im Scratchpad, Vorgehen siehe unten).
+
+**Ursache der fehlenden Owner-Zeilen (jetzt belegt):** beide gehören den User-IDs 308/309 — genau
+die Nutzer aus dem Delta-Sync vom 15.07.2026, bei dem zwei Buchungen direkt in die DB importiert
+wurden. Der Import schrieb `reservation_instances`/`_series`/`_resources`, aber keine
+`reservation_users`-Zeile. **Lehre für jeden künftigen Direktimport:** die Owner-Zeile
+(`reservation_user_level = 1`) gehört zwingend dazu, sonst ist die Buchung für die Konfliktprüfung
+unsichtbar.
+
+Rollback-SQL für Schritt 4 (falls je nötig):
+
+```sql
+DELETE FROM reservation_users WHERE reservation_instance_id=1518 AND user_id=308 AND reservation_user_level=1;
+DELETE FROM reservation_users WHERE reservation_instance_id=1525 AND user_id=309 AND reservation_user_level=1;
+```
+
+## Code-Stand (Branch `feat/zhl-buchungsakte-aktionen`, NICHT deployt)
+
+- `9f53a6ccc` — Live-Stand von `ZhlBookPresenter.php`/`zhl-book.tpl` ins Repo geholt (Repo war 93
+  Zeilen hinter Live: Admin-Bypässe, Pool-TOCTOU-Hinweis, `filterPickupSlotsByResourceFree`).
+- `86e9094fb` — Kalender mit drei Zuständen + Ersatzgerät-Bestätigung + Gerätenamen auf
+  Erfolgsseite und in der Mail.
+- `f0775c6d2` — Buchungsakte mit Team-Aktionen (genehmigen/verlängern/stornieren) + geteilte
+  Storno-Pipeline + objektbezogene Berechtigung.
+
+Offen und bewusst nicht angefasst: Pool-Modell von den Anzeige-Labels entkoppeln (Voraussetzung für
+Modell-Typen und wählbare Bundle-Menge), Bundle-Kalender kapazitätsbasiert, TOCTOU-Serialisierung,
+`maxConcurrent` pro Ressource statt global, Validierung der Admin-Importe.
