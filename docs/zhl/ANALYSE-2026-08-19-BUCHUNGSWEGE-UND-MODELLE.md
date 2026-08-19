@@ -321,3 +321,61 @@ waren zu absolut oder falsch und sind korrigiert: Label-Auflösung (§1.1/§6.0)
 Drei Befunde kamen durch die Prüfung hinzu (§6.10–§6.12) und wurden anschließend an Live-Daten
 bestätigt. Nicht aus dem Repo prüfbare Angaben (Attribut-ID 10, `sort_order`, Bundle-Inhalte,
 `max_resources_per_reservation`, Nutzungszahlen) stammen aus direkten Read-only-Abfragen auf Prod.
+
+---
+
+## 10. Umsetzung (19.08.2026, alles auf Prod)
+
+Reihenfolge wie in §7, nach einem zweiten Codex-Gegenlauf vor Baubeginn und einem dritten danach.
+
+| Schritt | Ergebnis | Nachweis auf Prod |
+|---|---|---|
+| S0 Attribut-ID-Fix | „Info-Material je Geräte-Typ" **0/18 → 8/18**; „Persönliche Übergaben" gruppiert wieder nach 10 Typen statt einem Sammeltopf | Seiten geladen, Zähler gelesen |
+| S1 Geräte sichtbar | Bundle-Formular zeigt die voraussichtlich zugeteilten Einheiten (AJAX, gleiche Auflösung wie beim Buchen); Erfolgsseite und Begleitmail benennen sie | AJAX gibt für 24.–26.11. `Meta Quest 2_1/2_2/2_3, Quest Pro_1/Pro_2` |
+| S2 „Meine Buchungen" | Gerätenamen statt „Einzelgerät"/„2 Geräte", auch für Stornos; N+1 in `loadPickupTimes` beseitigt | Übersicht zeigt „DJI mic 1, All-in-One Video Kit …" |
+| S3 Texte | „Leitgerät"-Legende und -Hinweis ersetzt (der Kalender prüft längst alle Pflichtpositionen) | keine „Leitgerät"-Stelle mehr im Template |
+| S4 Attribut `Modell` | Migration 022, **59 von 59** Geräten gepflegt, keine Lücke; „VR-Brille" zerfällt in Quest 2 / Quest 3 / Quest Pro / Pico 4 (je 3) | Kontrollabfrage; zweiter Lauf idempotent (1 Attribut, 59 Werte, 0 Doppel) |
+| S5 Ersatz im Modell | `poolResourceIds` sortiert Modellgleiche vor Modellfremde; Kalender bekommt einen **vierten** Zustand | Quest 3_3 im Oktober: 25 frei, **4** „anderes Exemplar", **23** „nur anderes Modell", 2 belegt |
+| S6 Übergabe/Rückgabe | Protokoll je Gerät, Geräte-QR findet auch Nicht-Repräsentativgeräte, Selbst-Rückgabe je Gerät, Mahnung nennt alle | Checkliste zu Anjas Buchung zeigt **6** Geräteblöcke |
+| S7 Kalender | Team-Feed: Dauer + geplante Rückgabe + Rückgabe-Art im Abhol-Eintrag. Terminplaner-Notiz (= Kalender des Ausleihenden) trägt dieselben Angaben | Feed-Eintrag: „Ausleihdauer: 21 Tage", „Geplante Rückgabe: 29.10.2026 22:00 Uhr (terminiert)" |
+| S8 Weg 2 | Eigene Seite `zhl-mehrfach-book.php`: Typ, Anzahl, Modellwahl in drei Stufen → **eine** Reservierung, ein Abholtermin, eine Genehmigung | Testbuchung 2× Meta Quest 2 angelegt und wieder entfernt (Serie 1480) |
+
+### Wie Weg 2 gebaut ist
+
+`ZhlMehrfachBookPresenter` **erbt** von `ZhlBundleBookPresenter` und ersetzt nur die Herkunft der
+Positionen: statt aus `zhl_bundle` werden sie aus der Eingabe synthetisiert. Kalender, Abholung,
+Einführung, Rückgabe, Dauerlimits und die native Validierung kommen unverändert aus dem Elternpfad —
+kein Duplikat der 2500 Zeilen. Dafür wurde `loadBundle()` `protected` und das Bundle-Template an
+zehn Stellen parametrisiert, jeweils **mit Default**, sodass der Bundle-Weg unverändert bleibt.
+
+Modellwahl: *genau dieses Modell* (schlägt fehl statt auszuweichen) · *egal, aber alle gleich* ·
+*gemischt ok*. Die Familienwahl für „alle gleich" liegt im Resolver, weil nur der die Verfügbarkeit
+kennt.
+
+### Was der Codex-Gegenlauf danach fand (behoben)
+
+- **Blocker:** „alle gleich" fiel still auf gemischte Modelle zurück, sobald keine einzelne Familie
+  die Menge liefern konnte — bei 4× VR-Brille also genau der Mix, den die Option ausschließt.
+  Jetzt: Ablehnung mit Begründung. Geprüft: 4× „alle gleich" → abgelehnt, 3× → drei Quest 2,
+  4× „gemischt ok" → gemischter Satz.
+- Übergabe-Protokoll: `ref`/`token` werden auf die gefundene Zeile normalisiert; Selbst-Rückgaben
+  zeigen je Gerät auf ihr eigenes Protokoll; Doppel-Submit-Schutz; Audit-Aggregat war bei
+  „alles einwandfrei" leer.
+- Migration 022 löscht beim zweiten Lauf nur noch die hier gepflegten Ressourcen.
+
+### Eigener Fehler, gefunden und behoben
+
+`MySqlCommandAdapter` ersetzt Parameter per `str_replace` — nummerierte Namen (`@r0…@rN`) sind ab
+elf Werten kaputt, weil `@r1` auch in `@r10` trifft. Das riss den Buchungskalender in einen 500er
+und ließ zwei weitere Stellen still ausfallen. Alle vier Batch-Abfragen nutzen jetzt **einen**
+Array-Parameter; der Adapter baut die escapte `IN`-Liste selbst.
+
+### Weiterhin offen
+
+- **Bundle 6 „Podcast aufnehmen" hat keinen Yeti-Rückfall.** Migration 021 lief wegen derselben
+  ID-15-Falle als No-op; `alt_mode='auto'` existiert in der ganzen Datenbank nicht. Ist das Shure
+  belegt, ist das Bundle unbuchbar, obwohl das Yeti frei wäre. Datenkorrektur, wartet auf Freigabe.
+- Menge und Modell **je Bundle-Position** wählbar machen (§4, Weg 3) — der Hinweis bei Bundle 5
+  („im Assistenten wählbar") bleibt bis dahin unwahr.
+- Zuteilungs-Rotation statt kleinster ID (§6.5).
+- Zwei Geräte heißen beide „DJI mic 6" (res 59 und 60) — vermutlich ein Tippfehler im Bestand.
