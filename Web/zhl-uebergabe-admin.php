@@ -24,7 +24,6 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlUebergabeAdminPage extends SecurePage
 {
-    private const TYP_ATTR_ID = 15; // custom_attributes.display_label = 'Geräte-Typ'
 
     public function __construct()
     {
@@ -118,6 +117,7 @@ class ZhlUebergabeAdminPage extends SecurePage
             }
         }
 
+        $typAttrId = zhl_geraete_typ_attr_id($pdo);
         $rows = $pdo->query(
             "SELECT r.resource_id AS rid, r.name AS name,
                     COALESCE(cav.attribute_value, '(ohne Geräte-Typ)') AS typ,
@@ -125,7 +125,7 @@ class ZhlUebergabeAdminPage extends SecurePage
                     u.max_nutzung_tage, u.max_puffer_tage
              FROM resources r
              LEFT JOIN custom_attribute_values cav
-                    ON cav.entity_id = r.resource_id AND cav.custom_attribute_id = " . self::TYP_ATTR_ID . "
+                    ON cav.entity_id = r.resource_id AND cav.custom_attribute_id = " . $typAttrId . "
              LEFT JOIN zhl_uebergabe u ON u.resource_id = r.resource_id
              WHERE r.status_id = 1
              ORDER BY typ, r.name"

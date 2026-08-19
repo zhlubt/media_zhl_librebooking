@@ -49,6 +49,29 @@ function zhl_handover_db(): PDO
     return $pdo;
 }
 
+/**
+ * custom_attribute_id des Ressourcen-Attributs „Geräte-Typ" (Kategorie 4).
+ *
+ * Die ID ist NICHT stabil — sie hängt davon ab, in welcher Reihenfolge die Attribute in der
+ * jeweiligen Installation angelegt wurden (auf media.zhl-ubt.de ist es 10, in älteren Ständen 15).
+ * Deshalb wie im übrigen ZHL-Code über das LABEL auflösen, nie hart verdrahten. 0 = Attribut fehlt.
+ */
+function zhl_geraete_typ_attr_id(PDO $pdo): int
+{
+    static $id = null;
+    if ($id !== null) {
+        return $id;
+    }
+    $stmt = $pdo->prepare(
+        'SELECT custom_attribute_id FROM custom_attributes
+         WHERE display_label = ? AND attribute_category = 4 LIMIT 1'
+    );
+    $stmt->execute(['Geräte-Typ']);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    $id = $row ? (int)$row['custom_attribute_id'] : 0;
+    return $id;
+}
+
 /** GET an einen terminplaner-Endpunkt; gibt dekodiertes JSON oder null zurück. */
 function zhl_handover_get(string $path, array $query): ?array
 {

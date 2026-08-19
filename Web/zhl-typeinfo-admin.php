@@ -19,8 +19,6 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlTypeInfoAdminPage extends SecurePage
 {
-    private const TYP_ATTR_ID = 15; // custom_attributes.display_label = 'Geräte-Typ'
-
     public function __construct()
     {
         parent::__construct('');
@@ -44,7 +42,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
             'SELECT DISTINCT TRIM(attribute_value) AS typ FROM custom_attribute_values
              WHERE custom_attribute_id = ? AND TRIM(attribute_value) <> ? ORDER BY typ'
         );
-        $stmt->execute([self::TYP_ATTR_ID, '']);
+        $stmt->execute([zhl_geraete_typ_attr_id($pdo), '']);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $validTypes[(string)$r['typ']] = true;
         }
