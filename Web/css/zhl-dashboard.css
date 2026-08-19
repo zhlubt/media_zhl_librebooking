@@ -142,6 +142,13 @@
 .zhl-dash .zhl-keep input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--green-dark, #007a50); flex: none; cursor: pointer; }
 .zhl-dash .zhl-keep input[type=checkbox]:not(:checked) ~ .zhl-keep-label { opacity: .45; text-decoration: line-through; }
 .zhl-dash .zhl-keep-label { transition: opacity .12s; }
+
+/* Vorschau der konkret zugeteilten Einheiten im Bundle-Formular (S1, 08/2026). Bewusst abgesetzt,
+   damit klar ist: das ist keine weitere Auswahl, sondern das Ergebnis der bisherigen Eingaben. */
+.zhl-dash .zhl-devpreview { margin-top: 12px; padding: 10px 12px; border: 1px solid #d9e6dd; border-radius: 8px; background: #f4faf6; }
+.zhl-dash .zhl-devlist { list-style: none; margin: 4px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.zhl-dash .zhl-devlist li { font-size: 14px; font-weight: 600; padding-left: 16px; position: relative; }
+.zhl-dash .zhl-devlist li::before { content: '\2022'; position: absolute; left: 4px; color: #009260; }
 .zhl-dash .zhl-it-link { font-weight: 600; color: var(--text); }
 .zhl-dash .zhl-it-link:hover { color: var(--zg); }
 .zhl-dash .zhl-opt { font-size: 11px; color: var(--muted); background: var(--bg-soft); border-radius: 20px; padding: 1px 8px; }

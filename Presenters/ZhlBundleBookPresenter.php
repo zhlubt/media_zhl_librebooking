@@ -14,6 +14,7 @@ require_once(ROOT_DIR . 'Presenters/Reservation/ReservationPresenterFactory.php'
 require_once(ROOT_DIR . 'Presenters/ZhlReservationFacade.php');
 require_once(ROOT_DIR . 'Presenters/ZhlMediaInfoEmail.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTypeInfo.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBookingDevices.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
 /**
@@ -59,12 +60,16 @@ class ZhlBundleBookPresenter
             if ($afterRef !== '') {
                 $mediaInfos = array_merge($mediaInfos, ZhlTypeInfo::ForReference($db, $afterRef));
             }
+            // Welche EINHEITEN wurden tatsächlich reserviert? Bis 08/2026 stand hier nur die
+            // Buchungsnummer — wer ein Bundle buchte, erfuhr nie, welche Geräte er abholen soll.
             $this->page->BindSuccess([
                 'mainReference' => $mainRef,
                 'afterReference' => $afterRef,
                 'afterWarning' => isset($_GET['warn']) ? trim((string)$_GET['warn']) : '',
                 'pickupInfo' => isset($_GET['pickup']) ? trim((string)$_GET['pickup']) : '',
                 'mediaInfos' => $mediaInfos,
+                'mainDevices' => ZhlBookingDevices::NamesFor($db, $mainRef),
+                'afterDevices' => $afterRef !== '' ? ZhlBookingDevices::NamesFor($db, $afterRef) : [],
             ]);
             return;
         }
@@ -134,7 +139,77 @@ class ZhlBundleBookPresenter
             'pickup' => $this->buildPickupVm($db, $user, $mainItems, $start, $end, $tz, $altChoices),
             'einf' => $this->buildEinfVm($db, $user, $mainItems, $start, $end, $tz, $mode, $altChoices),
             'return' => $this->buildReturnVm($db, $user, $mainItems, $start, $end, $tz, $altChoices),
+            // Transparenz: welche EINHEITEN würde der Resolver für diesen Zeitraum zuteilen? Bis 08/2026
+            // stand im Formular nur „5× VR-Brille" — der Nutzer erfuhr erst nach der Buchung (bzw. gar
+            // nicht), ob er Quest 3 oder Pico bekommt.
+            'devices' => $this->previewDevices($user, $mainItems, $start, $end, $altChoices, $tz),
         ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Vorschau der konkret zugeteilten Einheiten für [start..end] — dieselbe Auflösung wie beim
+     * Buchen (Grobfenster über die ganzen Tage), nur ohne Nebenwirkungen.
+     *
+     * BEWUSST „voraussichtlich": zwischen Anzeige und Absenden kann eine konkurrierende Buchung die
+     * Zuteilung verschieben. Verbindlich ist erst die Prüfung im POST.
+     *
+     * @param  array[] $mainItems
+     * @return array{ok:bool,names:string[],note:string}
+     */
+    private function previewDevices(UserSession $user, array $mainItems, string $start, string $end, array $altChoices, $tz): array
+    {
+        try {
+            $begin = Date::Parse($start . ' 00:00:00', $tz);
+            $stop = Date::Parse($end . ' 00:00:00', $tz)->AddDays(1);
+            $phase = $this->buildResolver($user)->ResolvePhase($mainItems, $begin, $stop, $altChoices, $user, 'main');
+            if (!$phase->satisfiable) {
+                return ['ok' => false, 'names' => [], 'note' => (string)($phase->error ?? '')];
+            }
+            $ids = $phase->AllResourceIds();
+            if (empty($ids)) {
+                return ['ok' => false, 'names' => [], 'note' => ''];
+            }
+            return ['ok' => true, 'names' => $this->resourceNamesFor($ids), 'note' => ''];
+        } catch (Exception $e) {
+            // Die Vorschau ist Komfort — sie darf die Terminauswahl nie blockieren.
+            return ['ok' => false, 'names' => [], 'note' => ''];
+        }
+    }
+
+    /**
+     * Namen zu Ressourcen-IDs, in der übergebenen Reihenfolge. Eine Abfrage.
+     * @param  int[] $ids
+     * @return string[]
+     */
+    private function resourceNamesFor(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (empty($ids)) {
+            return [];
+        }
+        $names = [];
+        $params = [];
+        foreach ($ids as $i => $rid) {
+            $names[] = '@n' . $i;
+            $params['@n' . $i] = $rid;
+        }
+        $cmd = new AdHocCommand('SELECT resource_id, name FROM resources WHERE resource_id IN (' . implode(', ', $names) . ')');
+        foreach ($params as $k => $v) {
+            $cmd->AddParameter(new Parameter($k, $v));
+        }
+        $map = [];
+        $reader = ServiceLocator::GetDatabase()->Query($cmd);
+        while ($row = $reader->GetRow()) {
+            $map[(int)$row['resource_id']] = (string)$row['name'];
+        }
+        $reader->Free();
+        $out = [];
+        foreach ($ids as $rid) {
+            if (isset($map[$rid])) {
+                $out[] = $map[$rid];
+            }
+        }
+        return $out;
     }
 
     /** POST: Bundle verbindlich buchen (Main-Phase + optional After-Phase). */
@@ -770,6 +845,19 @@ class ZhlBundleBookPresenter
             }
             $name = trim($user->FirstName . ' ' . $user->LastName);
             $intro = 'vielen Dank für deine Bundle-Buchung! Hier sind die passenden Anleitungen zu deinen Medien.';
+            // Wie bei der Einzelbuchung: die KONKRET reservierten Einheiten benennen. Der Geräte-Typ
+            // allein („5× VR-Brille") sagt nicht, ob es Quest 3 oder Pico werden.
+            $devices = ZhlBookingDevices::NamesFor($db, $mainRef);
+            if ($devices) {
+                $intro .= "\n\nFür dich reserviert: " . implode(', ', $devices)
+                    . '. Bitte genau diese Geräte abholen — der Name steht auf dem Gerät.';
+            }
+            if (trim($afterRef) !== '') {
+                $afterDevices = ZhlBookingDevices::NamesFor($db, $afterRef);
+                if ($afterDevices) {
+                    $intro .= "\n\nFür den Schnitt danach: " . implode(', ', $afterDevices) . '.';
+                }
+            }
             $to = [new EmailAddress($user->Email, $name !== '' ? $name : $user->Email)];
             $lang = !empty($user->LanguageCode) ? $user->LanguageCode : null;
             ServiceLocator::GetEmailService()->Send(new ZhlMediaInfoEmail($to, $mainRef, $name, $intro, $infos, $lang));

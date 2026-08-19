@@ -13,7 +13,19 @@
 		<div class="zhl-book-card" style="max-width:620px;">
 			<p class="zhl-sub">Deine Aufnahme-Reservierung ist angelegt.</p>
 			{if $MainReference}<p>Buchungsnummer (Aufnahme): <strong>{$MainReference|escape}</strong></p>{/if}
-			{if $AfterReference}<p>Buchungsnummer (Schnitt-/VR-PC): <strong>{$AfterReference|escape}</strong></p>{/if}
+			{if $MainDevices}
+				<div class="zhl-devpreview">
+					<div class="zhl-uplabel">Für dich reserviert — bitte genau diese Geräte abholen</div>
+					<ul class="zhl-devlist">{foreach from=$MainDevices item=d}<li>{$d|escape}</li>{/foreach}</ul>
+				</div>
+			{/if}
+			{if $AfterReference}<p style="margin-top:12px;">Buchungsnummer (Schnitt-/VR-PC): <strong>{$AfterReference|escape}</strong></p>{/if}
+			{if $AfterDevices}
+				<div class="zhl-devpreview">
+					<div class="zhl-uplabel">Für den Schnitt reserviert</div>
+					<ul class="zhl-devlist">{foreach from=$AfterDevices item=d}<li>{$d|escape}</li>{/foreach}</ul>
+				</div>
+			{/if}
 			{if $PickupInfo}<p class="zhl-muted zhl-small">{$PickupInfo|escape}</p>{/if}
 			{if $AfterWarning}
 				<div class="zhl-book-errors" style="margin-top:12px;"><strong>Hinweis:</strong> {$AfterWarning|escape}</div>
@@ -68,6 +80,9 @@
 				</ul>
 				<p class="zhl-muted zhl-small" style="margin-top:2px;">Häkchen entfernen, um eine Position wegzulassen (z. B. wenn du sie nicht brauchst).</p>
 
+				{* Konkrete Einheiten zum gewählten Zeitraum — wird per AJAX gefüllt (siehe loadSlots). *}
+				<div id="zhl-devpreview" class="zhl-devpreview" style="display:none;"></div>
+
 				{if $Packlist}
 					<div class="zhl-uplabel" style="margin-top:14px;">Packliste (nicht buchbar)</div>
 					<ul class="zhl-bundle-items">
@@ -110,16 +125,16 @@
 						</tbody>
 					</table>
 					<div class="zhl-wg-legend zhl-muted zhl-small">
-						<span><i class="lg lg-free"></i> frei (Leitgerät)</span>
+						<span><i class="lg lg-free"></i> alle Positionen frei</span>
 						<span><i class="lg lg-busy"></i> belegt</span>
 						<span><i class="lg lg-past"></i> nicht buchbar</span>
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
 						<strong id="zhl-day-label" style="margin-left:auto;">Klicke Start- und End-Tag an.</strong>
 					</div>
-					<p class="zhl-muted zhl-small" style="margin-top:6px;">Der Kalender zeigt grob die Verfügbarkeit des Leitgeräts. Die vollständige Prüfung aller Bundle-Geräte erfolgt beim Buchen.</p>
+					<p class="zhl-muted zhl-small" style="margin-top:6px;">Grün heißt: An <em>diesem Tag</em> sind genug Geräte für alle angehakten Positionen frei. Über einen längeren Zeitraum können es unterschiedliche Einheiten sein — verbindlich geprüft wird beim Buchen.</p>
 					{if $MaxDays > 0}<p class="zhl-muted zhl-small" style="margin-top:2px;"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Maximale Ausleihdauer: <strong>{$MaxDays} Tage</strong>. <em>Wichtig:</em> Die Geräte sind <strong>ab dem Abholtag</strong> für dich reserviert (nicht erst ab Einsatzbeginn) — die Dauer zählt also ab der Übergabe.</p>{/if}
 				{else}
-					<div class="zhl-book-errors">Für dieses Bundle ist kein buchbares Leitgerät hinterlegt — bitte beim ZHL-Team melden.</div>
+					<div class="zhl-book-errors">Für dieses Bundle ist kein buchbares Gerät hinterlegt — bitte beim ZHL-Team melden.</div>
 				{/if}
 
 				{* Alternativen (Stativ ODER Gimbal …) *}
@@ -379,6 +394,23 @@
 		});
 		return qs;
 	}
+	// Zeigt die Einheiten, die der Server für den gewählten Zeitraum zuteilen WÜRDE. Bewusst
+	// „voraussichtlich": bis zum Absenden kann eine konkurrierende Buchung die Zuteilung verschieben.
+	function renderDevices(d) {
+		var box = document.getElementById('zhl-devpreview');
+		if (!box) { return; }
+		if (!d || !d.ok || !d.names || !d.names.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+		var items = d.names.map(function (n) {
+			var li = document.createElement('li');
+			li.textContent = n;
+			return li.outerHTML;
+		}).join('');
+		box.innerHTML = '<div class="zhl-uplabel">Diese Geräte bekommst du voraussichtlich</div>'
+			+ '<ul class="zhl-devlist">' + items + '</ul>'
+			+ '<p class="zhl-muted zhl-small">Zugeteilt wird verbindlich beim Buchen. Wird in der Zwischenzeit '
+			+ 'ein Gerät anderweitig gebucht, kann eine andere Einheit desselben Typs zugeteilt werden.</p>';
+		box.style.display = '';
+	}
 	function loadSlots(startYmd) {
 		if (!slotBox || !startYmd) { return; }
 		var bid = slotBox.getAttribute('data-bid');
@@ -392,6 +424,7 @@
 		if (einfWrap) { einfWrap.innerHTML = ''; }
 		if (returnWrap) { returnWrap.innerHTML = ''; }
 		if (needsSlot) { setSubmitBlocked(true, 'Termine werden geladen …'); }
+		renderDevices(null);
 		if (hint) { hint.innerHTML = '<svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Termine werden geladen …'; hint.style.display = ''; }
 		fetch(window.location.pathname + '?ajax=slots&bid=' + encodeURIComponent(bid) + '&start=' + encodeURIComponent(startYmd) + '&end=' + encodeURIComponent(endYmd) + '&mode=' + encodeURIComponent(curMode()) + keepQuery() + altQuery(), { headers: { 'X-Requested-With': 'fetch' } })
 			.then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
@@ -400,6 +433,7 @@
 				if (!j || j.error) { throw new Error(j && j.error ? j.error : 'data'); }
 				if (hint) { hint.style.display = 'none'; }
 				lastVm = j;
+				renderDevices(j.devices);
 				applyMode(); // rendert Abholung/Einführung je nach „zusammen/getrennt" + setzt Submit-Zustand
 			})
 			.catch(function () {
