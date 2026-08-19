@@ -187,16 +187,10 @@ class ZhlBundleBookPresenter
         if (empty($ids)) {
             return [];
         }
-        $names = [];
-        $params = [];
-        foreach ($ids as $i => $rid) {
-            $names[] = '@n' . $i;
-            $params['@n' . $i] = $rid;
-        }
-        $cmd = new AdHocCommand('SELECT resource_id, name FROM resources WHERE resource_id IN (' . implode(', ', $names) . ')');
-        foreach ($params as $k => $v) {
-            $cmd->AddParameter(new Parameter($k, $v));
-        }
+        // EIN Array-Parameter (der Adapter baut die IN-Liste). Nummerierte Namen wären hier ein
+        // Fehler: die Parameter-Ersetzung ist ein str_replace — @n1 trifft auch in @n10.
+        $cmd = new AdHocCommand('SELECT resource_id, name FROM resources WHERE resource_id IN (@rids)');
+        $cmd->AddParameter(new Parameter('@rids', $ids));
         $map = [];
         $reader = ServiceLocator::GetDatabase()->Query($cmd);
         while ($row = $reader->GetRow()) {

@@ -36,23 +36,18 @@ class ZhlBookingDevices
             return $out;
         }
         try {
-            $names = [];
-            $params = [];
-            foreach (array_keys($clean) as $i => $ref) {
-                $names[] = '@r' . $i;
-                $params['@r' . $i] = $ref;
-            }
+            // EIN Array-Parameter: der MySqlCommandAdapter baut daraus die IN-Liste. Nummerierte
+            // Namen (@r0…@rN) sind hier VERBOTEN — die Ersetzung läuft über str_replace, @r1 würde
+            // ab elf Werten auch in @r10 treffen.
             $cmd = new AdHocCommand(
                 'SELECT ri.reference_number AS ref, rr.resource_id, r.name '
                 . 'FROM reservation_instances ri '
                 . 'JOIN reservation_resources rr ON rr.series_id = ri.series_id '
                 . 'JOIN resources r ON r.resource_id = rr.resource_id '
-                . 'WHERE ri.reference_number IN (' . implode(', ', $names) . ') '
+                . 'WHERE ri.reference_number IN (@refs) '
                 . 'ORDER BY rr.resource_level_id, r.name'
             );
-            foreach ($params as $k => $v) {
-                $cmd->AddParameter(new Parameter($k, $v));
-            }
+            $cmd->AddParameter(new Parameter('@refs', array_keys($clean)));
             $reader = $db->Query($cmd);
             while ($row = $reader->GetRow()) {
                 $ref = (string)$row['ref'];

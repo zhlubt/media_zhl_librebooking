@@ -2606,22 +2606,17 @@ class ZhlBookPresenter
         if (empty($rids)) {
             return [];
         }
-        $names = [];
-        $params = [];
-        foreach ($rids as $i => $rid) {
-            $names[] = '@m' . $i;
-            $params['@m' . $i] = $rid;
-        }
+        // EIN Array-Parameter statt @m0…@mN: MySqlCommandAdapter ersetzt Parameter per str_replace,
+        // damit würde @m1 auch in @m10 treffen und die Query zerschießen. Array-Werte baut der
+        // Adapter selbst zur IN-Liste zusammen (und escaped sie).
         $cmd = new AdHocCommand(
             'SELECT v.entity_id AS rid, v.attribute_value AS m FROM custom_attribute_values v '
             . 'JOIN custom_attributes a ON a.custom_attribute_id = v.custom_attribute_id '
             . 'WHERE a.display_label = @l AND a.attribute_category = 4 '
-            . 'AND v.entity_id IN (' . implode(', ', $names) . ')'
+            . 'AND v.entity_id IN (@rids)'
         );
         $cmd->AddParameter(new Parameter('@l', 'Modell'));
-        foreach ($params as $k => $v) {
-            $cmd->AddParameter(new Parameter($k, $v));
-        }
+        $cmd->AddParameter(new Parameter('@rids', $rids));
         $out = [];
         $reader = $db->Query($cmd);
         while ($row = $reader->GetRow()) {

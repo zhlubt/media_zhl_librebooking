@@ -346,20 +346,14 @@ class ZhlBookingsPresenter
             $db = ServiceLocator::GetDatabase();
             // EINE Abfrage für alle Buchungen (vorher eine je Buchung — bei 50 Zeilen 50 Queries).
             // Je Buchung gewinnt die jüngste pickup-Zeile, deshalb aufsteigend lesen und überschreiben.
-            $names = [];
-            $params = [];
-            foreach (array_keys($refs) as $i => $ref) {
-                $names[] = '@r' . $i;
-                $params['@r' . $i] = $ref;
-            }
+            // EIN Array-Parameter — der Adapter baut die IN-Liste. Nummerierte Namen (@r0…@rN)
+            // gehen hier schief: die Ersetzung ist ein str_replace, @r1 trifft auch in @r10.
             $cmd = new AdHocCommand(
                 'SELECT reference_number, scheduled_start_utc FROM zhl_booking_handover '
-                . "WHERE type = 'pickup' AND reference_number IN (" . implode(', ', $names) . ') '
+                . "WHERE type = 'pickup' AND reference_number IN (@refs) "
                 . 'ORDER BY id ASC'
             );
-            foreach ($params as $k => $v) {
-                $cmd->AddParameter(new Parameter($k, $v));
-            }
+            $cmd->AddParameter(new Parameter('@refs', array_keys($refs)));
             $reader = $db->Query($cmd);
             while ($row = $reader->GetRow()) {
                 if (empty($row['scheduled_start_utc'])) {
