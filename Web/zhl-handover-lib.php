@@ -77,6 +77,38 @@ function zhl_geraete_typ_attr_id(PDO $pdo): int
     return $id;
 }
 
+/**
+ * Alle Geräte EINER Buchung (Reservierung), Primärgerät zuerst.
+ *
+ * Kanonische Quelle ist `reservation_resources` — NICHT `zhl_booking_handover.resource_id`.
+ * Dort steht bei Mehrgeräte-Buchungen nur ein Repräsentativgerät: Anjas Buchung über sechs
+ * VR-Brillen hatte genau eine Handover-Zeile, und entsprechend nannte auch die Mahnung nur
+ * eine Brille. Das PHP-seitige Pendant ist [[ZhlBookingDevices]] (Framework-DB statt PDO).
+ *
+ * @return array<int,array{id:int,name:string}>
+ */
+function zhl_booking_device_list(PDO $pdo, string $reference): array
+{
+    $reference = trim($reference);
+    if ($reference === '') {
+        return [];
+    }
+    $stmt = $pdo->prepare(
+        'SELECT rr.resource_id AS id, r.name
+           FROM reservation_instances ri
+           JOIN reservation_resources rr ON rr.series_id = ri.series_id
+           JOIN resources r ON r.resource_id = rr.resource_id
+          WHERE ri.reference_number = ?
+          ORDER BY rr.resource_level_id, r.name'
+    );
+    $stmt->execute([$reference]);
+    $out = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $out[] = ['id' => (int)$row['id'], 'name' => (string)$row['name']];
+    }
+    return $out;
+}
+
 /** GET an einen terminplaner-Endpunkt; gibt dekodiertes JSON oder null zurück. */
 function zhl_handover_get(string $path, array $query): ?array
 {
@@ -492,21 +524,37 @@ function zhl_handover_open_return_for_resource(int $resourceId): ?array
     if ($resourceId <= 0) {
         return null;
     }
+    // Bei Mehrgeräte-Buchungen trägt die EINE Rückgabe-Zeile nur ein Repräsentativgerät. Wer den
+    // QR-Code auf einer der anderen fünf Brillen scannte, fand deshalb „keine offene Rückgabe".
+    // Deshalb zusätzlich über die Reservierung suchen — die exakte Treffer-Zeile bleibt bevorzugt.
     $stmt = zhl_handover_db()->prepare(
         "SELECT h.id, h.handover_token, h.reference_number, h.resource_id, h.status,
                 h.scheduled_start_utc, h.scheduled_end_utc,
-                r.name AS resource_name,
-                u.rueckgabeort
+                -- Der Nutzer hält das GESCANNTE Gerät in der Hand — dessen Name und Ablageort
+                -- gehören auf den Bildschirm, nicht die des Repräsentativgeräts der Zeile.
+                COALESCE(rq.name, r.name) AS resource_name,
+                COALESCE(uq.rueckgabeort, u.rueckgabeort) AS rueckgabeort,
+                (h.resource_id = ?) AS exact_match
          FROM zhl_booking_handover h
          LEFT JOIN resources r ON r.resource_id = h.resource_id
          LEFT JOIN zhl_uebergabe u ON u.resource_id = h.resource_id
-         WHERE h.resource_id = ?
-           AND h.type = 'return'
+         LEFT JOIN resources rq ON rq.resource_id = ?
+         LEFT JOIN zhl_uebergabe uq ON uq.resource_id = ?
+         WHERE h.type = 'return'
            AND h.status IN ('requested','confirmed')
-         ORDER BY h.scheduled_end_utc IS NULL, h.scheduled_end_utc, h.id
+           AND (
+                 h.resource_id = ?
+                 OR EXISTS (
+                      SELECT 1 FROM reservation_instances ri
+                        JOIN reservation_resources rr ON rr.series_id = ri.series_id
+                       WHERE ri.reference_number = h.reference_number
+                         AND rr.resource_id = ?
+                    )
+               )
+         ORDER BY exact_match DESC, h.scheduled_end_utc IS NULL, h.scheduled_end_utc, h.id
          LIMIT 1"
     );
-    $stmt->execute([$resourceId]);
+    $stmt->execute([$resourceId, $resourceId, $resourceId, $resourceId, $resourceId]);
     $row = $stmt->fetch();
     return $row ?: null;
 }

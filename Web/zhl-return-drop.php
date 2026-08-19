@@ -150,14 +150,16 @@ if ($location !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $error = 'Sicherheitsprüfung fehlgeschlagen. Bitte die Seite neu laden.';
         } else {
             $openItems = zhl_return_open_items_for_user((int)$user['user_id']);
+            // Schlüssel = Vorgang UND Gerät: eine Rückgabe-Zeile kann mehrere Geräte abdecken,
+            // allein nach handover_id wären fünf von sechs Brillen unter den Tisch gefallen.
             $byId = [];
             foreach ($openItems as $it) {
                 if (!(int)$it['already_reported']) {
-                    $byId[(int)$it['handover_id']] = $it;
+                    $byId[(int)$it['handover_id'] . ':' . (int)$it['resource_id']] = $it;
                 }
             }
             $selRaw = $_POST['items'] ?? [];
-            $selIds = is_array($selRaw) ? array_map('intval', $selRaw) : [];
+            $selIds = is_array($selRaw) ? array_map('strval', $selRaw) : [];
             $chosen = [];
             foreach ($selIds as $id) {
                 if (isset($byId[$id])) {
@@ -329,11 +331,11 @@ if ($location !== null) {
               <p class="mb-2">Welche Medien legen Sie jetzt ab?</p>
               <?php foreach ($items as $it):
                   $reported = (int)$it['already_reported'];
-                  $hid = (int)$it['handover_id'];
+                  $hid = (int)$it['handover_id'] . ':' . (int)$it['resource_id'];
                   $rname = ($it['resource_name'] ?? '') !== '' ? (string)$it['resource_name'] : 'Gerät #' . (int)$it['resource_id'];
               ?>
                 <label class="item d-flex align-items-start gap-2 <?= $reported ? 'disabled' : '' ?>">
-                  <input class="form-check-input mt-1" type="checkbox" name="items[]" value="<?= $hid ?>"
+                  <input class="form-check-input mt-1" type="checkbox" name="items[]" value="<?= $h($hid) ?>"
                          <?= $reported ? 'disabled' : 'checked' ?>>
                   <span>
                     <strong><?= $h($rname) ?></strong>

@@ -173,23 +173,29 @@ function zhl_return_open_items_for_user(int $userId): array
     if ($userId <= 0) {
         return [];
     }
+    // EINE Zeile JE GERÄT der Buchung. Die Rückgabe-Zeile in zhl_booking_handover trägt bei
+    // Mehrgeräte-Buchungen nur ein Repräsentativgerät — vorher konnte der Ausleihende deshalb
+    // genau ein Gerät melden, die übrigen fünf tauchten gar nicht auf. Geräte kommen aus der
+    // Reservierung (kanonisch); Rückgabe-Modus und Ablageort je Gerät aus zhl_uebergabe.
     $stmt = zhl_handover_db()->prepare(
-        "SELECT h.id AS handover_id, h.reference_number, h.resource_id, h.scheduled_end_utc,
+        "SELECT h.id AS handover_id, h.reference_number, rr.resource_id, h.scheduled_end_utc,
                 r.name AS resource_name,
                 COALESCE(u.rueckgabe, 'abgeben') AS rueckgabe,
                 u.rueckgabeort,
                 EXISTS(SELECT 1 FROM zhl_self_return sr
-                       WHERE sr.handover_id = h.id AND sr.status = 'reported') AS already_reported
+                       WHERE sr.handover_id = h.id AND sr.status = 'reported'
+                         AND (sr.resource_id = rr.resource_id OR sr.resource_id IS NULL)) AS already_reported
          FROM zhl_booking_handover h
          JOIN reservation_instances ri ON ri.reference_number = h.reference_number
          JOIN reservation_series rs ON rs.series_id = ri.series_id
-         LEFT JOIN resources r ON r.resource_id = h.resource_id
-         LEFT JOIN zhl_uebergabe u ON u.resource_id = h.resource_id
+         JOIN reservation_resources rr ON rr.series_id = ri.series_id
+         LEFT JOIN resources r ON r.resource_id = rr.resource_id
+         LEFT JOIN zhl_uebergabe u ON u.resource_id = rr.resource_id
          WHERE h.type = 'return'
            AND h.status IN ('requested','confirmed')
            AND rs.owner_id = ?
            AND COALESCE(u.rueckgabe, 'abgeben') <> ?
-         ORDER BY h.scheduled_end_utc IS NULL, h.scheduled_end_utc, h.id"
+         ORDER BY h.scheduled_end_utc IS NULL, h.scheduled_end_utc, h.id, r.name"
     );
     $stmt->execute([$userId, ZHL_RETURN_EXCLUDED_MODE]);
     return $stmt->fetchAll();
@@ -354,8 +360,13 @@ function zhl_return_record(int $locationId, ?int $userId, ?string $email, array 
     try {
         // Pro Item zuerst unter Sperre prüfen, ob es bereits eine offene Meldung gibt
         // (Gap-Lock auf idx_handover unter REPEATABLE READ serialisiert parallele Submits → keine Doppel).
+        // Guard je (Vorgang, GERÄT): eine buchungsweite Rückgabe-Zeile deckt mehrere Geräte ab —
+        // die Sperre allein auf handover_id hätte ab dem zweiten Gerät alles verschluckt.
         $guard = $pdo->prepare(
-            "SELECT id FROM zhl_self_return WHERE handover_id = ? AND status = 'reported' FOR UPDATE"
+            "SELECT id FROM zhl_self_return
+              WHERE handover_id = ? AND status = 'reported'
+                AND (resource_id = ? OR (resource_id IS NULL AND ? IS NULL))
+              FOR UPDATE"
         );
         $stmt = $pdo->prepare(
             'INSERT INTO zhl_self_return
@@ -365,8 +376,9 @@ function zhl_return_record(int $locationId, ?int $userId, ?string $email, array 
         );
         foreach ($items as $it) {
             $hid = isset($it['handover_id']) ? (int)$it['handover_id'] : 0;
+            $ridGuard = isset($it['resource_id']) && (int)$it['resource_id'] > 0 ? (int)$it['resource_id'] : null;
             if ($hid > 0) {
-                $guard->execute([$hid]);
+                $guard->execute([$hid, $ridGuard, $ridGuard]);
                 if ($guard->fetch()) {
                     $guard->closeCursor();
                     continue; // schon gemeldet → nicht doppelt anlegen

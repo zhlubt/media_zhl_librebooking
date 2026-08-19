@@ -20,6 +20,7 @@ require_once(ROOT_DIR . 'Domain/Access/namespace.php');
 require_once(ROOT_DIR . 'Jobs/JobCop.php');
 require_once(ROOT_DIR . 'lib/Email/namespace.php');
 require_once(ROOT_DIR . 'Presenters/ZhlReturnMail.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBookingDevices.php');
 
 JobCop::EnsureCommandLine();
 
@@ -45,6 +46,35 @@ function zhl_return_recipient($db, $token)
     $row = $reader->GetRow() ?: null;
     $reader->Free();
     return ($row && !empty($row['email'])) ? $row : null;
+}
+
+/**
+ * Für die Mahnung: ALLE Geräte der Buchung benennen, nicht nur das Repräsentativgerät.
+ *
+ * `zhl_booking_handover` führt je Buchung nur EINE Rückgabe-Zeile mit EINEM `resource_id`. Bei
+ * Anjas Buchung über sechs VR-Brillen hätte die Mahnung deshalb genau eine Brille genannt — der
+ * Ausleihende hätte nicht erfahren, dass fünf weitere fällig sind. Quelle ist die Reservierung.
+ *
+ * Fällt die Auflösung leer aus (kein ref, gelöschte Serie), bleibt es beim bisherigen Namen.
+ */
+function zhl_overdue_device_label($db, string $reference, string $fallback): string
+{
+    $fallback = trim($fallback) !== '' ? trim($fallback) : 'Gerät';
+    if (trim($reference) === '') {
+        return $fallback;
+    }
+    try {
+        $names = ZhlBookingDevices::NamesFor($db, $reference);
+    } catch (Throwable $e) {
+        return $fallback;
+    }
+    if (empty($names)) {
+        return $fallback;
+    }
+    if (count($names) <= 3) {
+        return implode(', ', $names);
+    }
+    return implode(', ', array_slice($names, 0, 3)) . ' und ' . (count($names) - 3) . ' weitere';
 }
 
 Log::Debug('Running zhl_overdue.php (Rückgabe-Erinnerungen)');
@@ -87,7 +117,7 @@ try {
         if (!$user) {
             continue;
         }
-        $resourceName = $row['resource_name'] ?: 'Gerät';
+        $resourceName = zhl_overdue_device_label($db, (string)$row['reference_number'], (string)($row['resource_name'] ?? ''));
         $name = trim(($user['fname'] ?? '') . ' ' . ($user['lname'] ?? ''));
         $dueLabel = Date::Parse((string)$row['scheduled_end_utc'], 'UTC')->ToTimezone($tzName)->Format('d.m.Y');
 
@@ -153,7 +183,7 @@ try {
         if (!$user) {
             continue;
         }
-        $resourceName = $row['resource_name'] ?: 'Gerät';
+        $resourceName = zhl_overdue_device_label($db, (string)$row['reference_number'], (string)($row['resource_name'] ?? ''));
         // Als 'pending' einreihen (KEIN Versand) — Admin gibt frei.
         if (zhl_mahnung_claim($db, $handoverId, $targetStage, $row, $user, $resourceName, 'pending', $now)) {
             // „Höchste erreichte Stufe": eine bereits offene NIEDRIGERE Stufe (z. B. Stufe 2) wird durch die
