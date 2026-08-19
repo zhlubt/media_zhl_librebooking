@@ -90,6 +90,7 @@ $fmtLocal = static function (?string $utcStr) use ($utc, $berlin): string {
 
 $bookingInfo = [];     // ref => {start_date, end_date, title, phone, organization}
 $bookingDevices = [];  // ref => [{name, abholung, abholort, rueckgabe, rueckgabeort, einfuehrung}]
+$bookingReturn = [];   // ref => {scheduled_start_utc, scheduled_end_utc, status} des Rückgabe-Termins
 try {
     $refs = array_values(array_unique(array_filter(array_map(
         static fn ($r) => (string)($r['reference_number'] ?? ''),
@@ -125,6 +126,19 @@ try {
         $st->execute($refs);
         foreach ($st->fetchAll() as $d) {
             $bookingDevices[(string)$d['reference_number']][] = $d;
+        }
+
+        // Geplanter Rückgabe-Termin je Buchung — damit im ABHOL-Eintrag steht, wann und wie das
+        // Material zurückkommt. Wer den Abholtermin im Kalender hat, sieht damit den ganzen Vorgang.
+        $st = $pdo->prepare(
+            "SELECT reference_number, scheduled_start_utc, scheduled_end_utc, status
+             FROM zhl_booking_handover
+             WHERE type = 'return' AND reference_number IN ($in)
+             ORDER BY id ASC"
+        );
+        $st->execute($refs);
+        foreach ($st->fetchAll() as $rr) {
+            $bookingReturn[(string)$rr['reference_number']] = $rr;
         }
     }
 } catch (Throwable $e) {
@@ -312,6 +326,45 @@ foreach ($handovers as $r) {
         $bis = $fmtLocal((string)$info['end_date']);
         if ($von !== '' && $bis !== '') {
             $descParts[] = 'Ausleihzeitraum: ' . $von . ' – ' . $bis . ' Uhr';
+            // Explizite Dauer: aus zwei Datumsangaben rechnet im Kalender niemand im Kopf.
+            // Gezählt werden Kalendertage der RESERVIERUNG — die läuft ab dem Abholtag, weil das
+            // Gerät ab der Übergabe physisch vergeben ist.
+            try {
+                $d1 = new DateTime((string)$info['start_date'], new DateTimeZone('UTC'));
+                $d2 = new DateTime((string)$info['end_date'], new DateTimeZone('UTC'));
+                $tage = (int)ceil(max(0, $d2->getTimestamp() - $d1->getTimestamp()) / 86400);
+                if ($tage > 0) {
+                    $descParts[] = 'Ausleihdauer: ' . $tage . ' ' . ($tage === 1 ? 'Tag' : 'Tage');
+                }
+            } catch (Throwable $e) {
+                // Dauer ist Zusatzinfo — ohne sie bleibt der Eintrag vollständig nutzbar.
+            }
+        }
+    }
+
+    // Im ABHOL-Eintrag zusätzlich die geplante Rückgabe: Termin, Modus und Ort. Wer die Abholung
+    // im Kalender sieht, weiß damit sofort, was er ausgibt, wie lange und wie es zurückkommt.
+    if ($t === 'pickup' && $ref !== '') {
+        $ret = $bookingReturn[$ref] ?? null;
+        $retWhen = $ret ? $fmtLocal((string)($ret['scheduled_start_utc'] ?? '')) : '';
+        if ($retWhen !== '') {
+            $descParts[] = 'Geplante Rückgabe: ' . $retWhen . ' Uhr'
+                . (($ret['status'] ?? '') !== '' ? ' (' . ($statusLabel[(string)$ret['status']] ?? (string)$ret['status']) . ')' : '');
+        } elseif ($info) {
+            $descParts[] = 'Geplante Rückgabe: bis ' . $fmtLocal((string)$info['end_date']) . ' Uhr (kein gesonderter Termin)';
+        }
+        // Rückgabe-Art je Gerät — kann sich zwischen den Geräten einer Buchung unterscheiden.
+        $retModes = [];
+        foreach ($devices as $d) {
+            $art = $rueckArt[(string)($d['rueckgabe'] ?? '')] ?? '';
+            if ($art === '') {
+                continue;
+            }
+            $label = $art . (!empty($d['rueckgabeort']) ? ' (' . $d['rueckgabeort'] . ')' : '');
+            $retModes[$label] = true;
+        }
+        if ($retModes) {
+            $descParts[] = 'Rückgabe-Art: ' . implode(' · ', array_keys($retModes));
         }
     }
     if ($deviceLines) {

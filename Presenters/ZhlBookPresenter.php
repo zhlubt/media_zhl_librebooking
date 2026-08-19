@@ -648,6 +648,14 @@ class ZhlBookPresenter
         // Rückgabe-Slot (SPEC-RUECKGABE) ZUERST buchen, damit die Terminplaner-Buchungs-ID in die
         // (gemeinsame) return-Zeile der persistHandover-Aufrufe einfließt. Scheitert die Buchung,
         // bleibt $returnSlotData null → die return-Zeile fällt sauber auf das Ausleihende zurück.
+        // Für die Terminplaner-Notizen: das WIRKLICH reservierte Gerät (nach Pool-Ersatz) und der
+        // Rückgabe-Hinweis — damit im Kalender des Ausleihenden steht, was er bekommt und bis wann.
+        $slotDeviceNames = array_values(array_filter([$this->resourceName($rid)]));
+        $slotLoanEnd = Date::Parse($reservEndDate . ' ' . $reservEndTime, $tz);
+        $slotReturnHint = $returnPlan !== null
+            ? 'Termin am ' . Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i') . ' Uhr'
+            : 'ohne gesonderten Termin bis zum Ausleihende';
+
         $returnSlotData = null;
         if ($returnPlan !== null) {
             try {
@@ -657,7 +665,7 @@ class ZhlBookPresenter
                     'slot_id' => $returnPlan['slot_id'],
                     'name' => trim($user->FirstName . ' ' . $user->LastName),
                     'email' => $user->Email,
-                    'note' => 'ZHL Rückgabe — ' . $titel,
+                    'note' => $this->slotNote('ZHL Rückgabe', $titel, $slotDeviceNames, $slotLoanEnd, '', $tz),
                 ]);
                 if (!$rb || ($rb['status'] ?? '') !== 'ok') {
                     $warnings[] = 'Die Ausleihe ist gebucht, aber der Rückgabetermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -682,7 +690,7 @@ class ZhlBookPresenter
                     'slot_id' => $einfPlan['slot_id'],
                     'name' => trim($user->FirstName . ' ' . $user->LastName),
                     'email' => $user->Email,
-                    'note' => 'ZHL Medienausleihe — ' . $titel,
+                    'note' => $this->slotNote('ZHL Einführung', $titel, $slotDeviceNames, $slotLoanEnd, $slotReturnHint, $tz),
                 ]);
                 if (!$book || ($book['status'] ?? '') !== 'ok') {
                     $warnings[] = 'Die Ausleihe ist gebucht, aber der Einführungstermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -730,7 +738,7 @@ class ZhlBookPresenter
                     'slot_id' => $pickupPlan['slot_id'],
                     'name' => trim($user->FirstName . ' ' . $user->LastName),
                     'email' => $user->Email,
-                    'note' => 'ZHL Abholung — ' . $titel,
+                    'note' => $this->slotNote('ZHL Abholung', $titel, $slotDeviceNames, $slotLoanEnd, $slotReturnHint, $tz),
                 ]);
                 if (!$pb || ($pb['status'] ?? '') !== 'ok') {
                     $warnings[] = 'Die Ausleihe ist gebucht, aber der Abholtermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -1149,6 +1157,30 @@ class ZhlBookPresenter
             $out[$k] = (string)$v;
         }
         return $out;
+    }
+
+    /**
+     * Notiz für den Terminplaner-Slot — das ist der Text im Kalendereintrag des AUSLEIHENDEN
+     * (die iCal-Einladung verschickt der Terminplaner, nicht diese Anwendung).
+     *
+     * Nennt das TATSÄCHLICH reservierte Gerät (nach einem Pool-Ersatz ist das ein anderes als das
+     * angeklickte), die Ausleihdauer und die geplante Rückgabe. Auf 900 Zeichen begrenzt.
+     *
+     * @param string[] $deviceNames
+     */
+    private function slotNote(string $prefix, string $titel, array $deviceNames, ?Date $loanEnd, string $returnHint, $tz): string
+    {
+        $parts = [trim($prefix . ' — ' . $titel)];
+        if ($deviceNames) {
+            $parts[] = (count($deviceNames) === 1 ? 'Gerät: ' : 'Geräte: ') . implode(', ', $deviceNames);
+        }
+        if ($loanEnd !== null) {
+            $parts[] = 'Ausleihe bis ' . $loanEnd->ToTimezone($tz)->Format('d.m.Y, H:i') . ' Uhr';
+        }
+        if (trim($returnHint) !== '') {
+            $parts[] = 'Rückgabe: ' . trim($returnHint);
+        }
+        return mb_substr(implode(' | ', $parts), 0, 900);
     }
 
     private function poolResourceIds(UserSession $user, $resource): array

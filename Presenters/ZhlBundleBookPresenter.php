@@ -206,6 +206,33 @@ class ZhlBundleBookPresenter
         return $out;
     }
 
+    /**
+     * Notiz für den Terminplaner-Slot — das ist der Text, den der AUSLEIHENDE in seinem eigenen
+     * Kalendereintrag sieht (der Terminplaner verschickt die iCal-Einladung, nicht wir).
+     *
+     * Enthält bewusst dasselbe wie der Team-Kalender: welche Geräte, wie lange, wie zurück.
+     * Auf 900 Zeichen begrenzt, damit die Fremd-API nicht am Feldlimit scheitert.
+     *
+     * @param string[] $deviceNames
+     */
+    private function slotNote(string $prefix, string $projectTitle, array $deviceNames, ?Date $loanEnd, string $returnHint, $tz): string
+    {
+        $parts = [trim($prefix . ' — ' . $projectTitle)];
+        if ($deviceNames) {
+            $liste = count($deviceNames) <= 6
+                ? implode(', ', $deviceNames)
+                : implode(', ', array_slice($deviceNames, 0, 6)) . ' und ' . (count($deviceNames) - 6) . ' weitere';
+            $parts[] = 'Geräte: ' . $liste;
+        }
+        if ($loanEnd !== null) {
+            $parts[] = 'Ausleihe bis ' . $loanEnd->ToTimezone($tz)->Format('d.m.Y, H:i') . ' Uhr';
+        }
+        if (trim($returnHint) !== '') {
+            $parts[] = 'Rückgabe: ' . trim($returnHint);
+        }
+        return mb_substr(implode(' | ', $parts), 0, 900);
+    }
+
     /** POST: Bundle verbindlich buchen (Main-Phase + optional After-Phase). */
     public function HandlePost(UserSession $user)
     {
@@ -648,6 +675,13 @@ class ZhlBundleBookPresenter
         // --- 9a. Rückgabe-Slot (SPEC-RUECKGABE) ZUERST buchen, damit die Terminplaner-Buchungs-ID in die
         //         (gemeinsame) return-Zeile der persistHandover-Aufrufe einfließt. Scheitert die Buchung,
         //         bleibt $returnSlotData null → die return-Zeile fällt sauber auf das Nutzungsende zurück. ---
+        // Für die Terminplaner-Notizen: die konkret reservierten Geräte und der Rückgabe-Hinweis.
+        // Damit steht im Kalender des Ausleihenden dasselbe wie im Team-Kalender.
+        $slotDeviceNames = $this->resourceNamesFor($mainResourceIds);
+        $slotReturnHint = $returnPlan !== null
+            ? 'Termin am ' . Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i') . ' Uhr'
+            : 'ohne gesonderten Termin bis zum Ausleihende';
+
         $returnSlotData = null;
         if ($returnPlan !== null) {
             $rb = $this->tpRequest('POST', '/api/book_slot.php', [], [
@@ -656,7 +690,7 @@ class ZhlBundleBookPresenter
                 'slot_id' => $returnPlan['slot_id'],
                 'name' => trim($user->FirstName . ' ' . $user->LastName),
                 'email' => $user->Email,
-                'note' => 'ZHL Rückgabe (Bundle) — ' . $projectTitle,
+                'note' => $this->slotNote('ZHL Rückgabe (Bundle)', $projectTitle, $slotDeviceNames, $mainEndUtc, '', $tz),
             ]);
             if (!$rb || ($rb['status'] ?? '') !== 'ok') {
                 $postWarnings[] = 'Die Aufnahme ist gebucht, aber der Rückgabetermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -672,7 +706,7 @@ class ZhlBundleBookPresenter
                 'slot_id' => $einfPlan['slot_id'],
                 'name' => trim($user->FirstName . ' ' . $user->LastName),
                 'email' => $user->Email,
-                'note' => 'ZHL Medienausleihe (Bundle) — ' . $projectTitle,
+                'note' => $this->slotNote('ZHL Einführung (Bundle)', $projectTitle, $slotDeviceNames, $mainEndUtc, $slotReturnHint, $tz),
             ]);
             if (!$book || ($book['status'] ?? '') !== 'ok') {
                 $postWarnings[] = 'Die Aufnahme ist gebucht, aber der Einführungstermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -734,7 +768,7 @@ class ZhlBundleBookPresenter
                 'slot_id' => $pickupPlan['slot_id'],
                 'name' => trim($user->FirstName . ' ' . $user->LastName),
                 'email' => $user->Email,
-                'note' => 'ZHL Abholung (Bundle) — ' . $projectTitle,
+                'note' => $this->slotNote('ZHL Abholung (Bundle)', $projectTitle, $slotDeviceNames, $mainEndUtc, $slotReturnHint, $tz),
             ]);
             if (!$pb2 || ($pb2['status'] ?? '') !== 'ok') {
                 $postWarnings[] = 'Die Aufnahme ist gebucht, aber der Abholtermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
