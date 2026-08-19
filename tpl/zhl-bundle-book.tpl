@@ -42,11 +42,11 @@
 			<div>
 				<div class="zhl-uplabel">Medienausleihe ZHL</div>
 				<h1 class="zhl-h1">{$BundleName|escape} buchen</h1>
-				<p class="zhl-sub">Wähle den <strong>Aufnahme-Zeitraum</strong> und – falls nötig – eine <strong>Halterung</strong> und einen <strong>Schnitt-Termin danach</strong>. Alles wird <strong>in einer Reservierung</strong> gebucht.</p>
+				<p class="zhl-sub">{$Subtitle|default:"Wähle den <strong>Aufnahme-Zeitraum</strong> und – falls nötig – eine <strong>Halterung</strong> und einen <strong>Schnitt-Termin danach</strong>. Alles wird <strong>in einer Reservierung</strong> gebucht."}</p>
 			</div>
 		</div>
 
-		<a class="zhl-back" href="{$Path}zhl-assistant.php?bundle={$BundleId}">← zurück zur Bundle-Übersicht</a>
+		<a class="zhl-back" href="{$BackLink|default:"`$Path`zhl-assistant.php?bundle=`$BundleId`"}">← {$BackLabel|default:"zurück zur Bundle-Übersicht"}</a>
 
 		{if $Errors}
 			<div class="zhl-book-errors">
@@ -58,10 +58,12 @@
 			</div>
 		{/if}
 
-		<form class="zhl-book-grid" method="post" action="{$Path}zhl-bundle-book.php" id="zhl-bundle-form">
+		<form class="zhl-book-grid" method="post" action="{$FormAction|default:"`$Path`zhl-bundle-book.php"}" id="zhl-bundle-form">
 			{csrf_token}
 			<input type="hidden" name="bid" value="{$BundleId}">
 			<input type="hidden" name="formNonce" value="{$FormNonce|escape}">
+			{if $ExtraFields}{foreach from=$ExtraFields key=efKey item=efVal}<input type="hidden" name="{$efKey|escape}" value="{$efVal|escape}">
+			{/foreach}{/if}
 
 			{* Komposition / Packliste *}
 			<div class="zhl-book-card">
@@ -426,7 +428,7 @@
 		if (needsSlot) { setSubmitBlocked(true, 'Termine werden geladen …'); }
 		renderDevices(null);
 		if (hint) { hint.innerHTML = '<svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Termine werden geladen …'; hint.style.display = ''; }
-		fetch(window.location.pathname + '?ajax=slots&bid=' + encodeURIComponent(bid) + '&start=' + encodeURIComponent(startYmd) + '&end=' + encodeURIComponent(endYmd) + '&mode=' + encodeURIComponent(curMode()) + keepQuery() + altQuery(), { headers: { 'X-Requested-With': 'fetch' } })
+		fetch(window.location.pathname + '?ajax=slots{$ExtraQuery|default:""}&bid=' + encodeURIComponent(bid) + '&start=' + encodeURIComponent(startYmd) + '&end=' + encodeURIComponent(endYmd) + '&mode=' + encodeURIComponent(curMode()) + keepQuery() + altQuery(), { headers: { 'X-Requested-With': 'fetch' } })
 			.then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
 			.then(function (j) {
 				if (token !== fetchToken) { return; } // veraltete Antwort verwerfen

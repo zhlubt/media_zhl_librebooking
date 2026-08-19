@@ -60,6 +60,8 @@ class ZhlBundleResolver
     private $resourceService;
     /** @var ResourceAvailability */
     private $availability;
+    /** @var array<int,string>|null Modell je Ressource, lazy geladen (nur bei Modellfilter nötig). */
+    private $modelMapCache = null;
 
     public function __construct(ResourceService $resourceService, ResourceAvailability $availability)
     {
@@ -288,7 +290,13 @@ class ZhlBundleResolver
             } elseif ($ri->required && !$ri->satisfied) {
                 $phase->satisfiable = false;
                 if ($phase->error === null) {
-                    $phase->error = 'Nicht genügend freie Einheiten vom Typ „' . $typeLabel . '" im gewählten Zeitraum.';
+                    // Mit Modellfilter das MODELL nennen — „nicht genug VR-Brillen" wäre irreführend,
+                    // wenn andere Modelle desselben Typs sehr wohl frei sind.
+                    $ml = trim((string)($row['model_label'] ?? ''));
+                    $was = $ml !== '' ? 'vom Modell „' . $ml . '"' : 'vom Typ „' . $typeLabel . '"';
+                    $phase->error = 'Nicht genügend freie Einheiten ' . $was . ' im gewählten Zeitraum'
+                        . ' (' . $quantity . ' ' . ($quantity === 1 ? 'Einheit' : 'Einheiten') . ' angefragt, '
+                        . count($picked) . ' frei).';
                 }
             }
             $phase->items[] = $ri;
@@ -346,12 +354,21 @@ class ZhlBundleResolver
         if ($typeLabel === '') {
             return [];
         }
+        // Optionaler Modellfilter: „3× Meta Quest 3" statt „3 beliebige VR-Brillen". Ohne Angabe
+        // bleibt es beim bisherigen Verhalten (ganzer Geräte-Typ).
+        $modelLabel = trim((string)($row['model_label'] ?? ''));
+        $modelMap = $modelLabel !== '' ? $this->cachedModelMap() : [];
+
         // Alle erlaubten Ressourcen, deren Geräte-Typ (Attr „Geräte-Typ") == type_label.
         $ids = [];
         foreach ($allowed as $rid => $resource) {
-            if (($typeMap[(int)$rid] ?? null) === $typeLabel) {
-                $ids[] = (int)$rid;
+            if (($typeMap[(int)$rid] ?? null) !== $typeLabel) {
+                continue;
             }
+            if ($modelLabel !== '' && ($modelMap[(int)$rid] ?? null) !== $modelLabel) {
+                continue;
+            }
+            $ids[] = (int)$rid;
         }
         sort($ids);
         return $ids;
@@ -363,6 +380,44 @@ class ZhlBundleResolver
      */
     private function buildTypeMap(): array
     {
+        return self::AttributeMap('Geräte-Typ');
+    }
+
+    /** Modell-Map, einmal je Resolver-Instanz geladen. @return array<int,string> */
+    private function cachedModelMap(): array
+    {
+        if ($this->modelMapCache === null) {
+            $this->modelMapCache = self::ModelMap();
+        }
+        return $this->modelMapCache;
+    }
+
+    /**
+     * Geräte-Typ je Ressource — öffentlich, damit auch Aufrufer außerhalb des Resolvers
+     * (z. B. die Mehrfach-Buchung) Typen anbieten können, ohne die Abfrage zu wiederholen.
+     * @return array<int,string> resource_id → Typ-Label
+     */
+    public static function TypeMap(): array
+    {
+        return self::AttributeMap('Geräte-Typ');
+    }
+
+    /**
+     * Modellfamilie je Ressource (Attr „Modell", Migration 022). Leer, solange nicht gepflegt.
+     * @return array<int,string> resource_id → Modell-Label
+     */
+    public static function ModelMap(): array
+    {
+        return self::AttributeMap('Modell');
+    }
+
+    /**
+     * Werte EINES Ressourcen-Attributs, per display_label aufgelöst. Die numerische ID ist je
+     * Installation verschieden und darf nirgends fest verdrahtet werden.
+     * @return array<int,string> resource_id → Wert
+     */
+    private static function AttributeMap(string $label): array
+    {
         $map = [];
         $db = ServiceLocator::GetDatabase();
         $cmd = new AdHocCommand(
@@ -370,7 +425,7 @@ class ZhlBundleResolver
             'JOIN custom_attributes a ON a.custom_attribute_id = v.custom_attribute_id ' .
             'WHERE a.display_label = @l AND a.attribute_category = @c'
         );
-        $cmd->AddParameter(new Parameter('@l', 'Geräte-Typ'));
+        $cmd->AddParameter(new Parameter('@l', $label));
         $cmd->AddParameter(new Parameter('@c', CustomAttributeCategory::RESOURCE));
         $reader = $db->Query($cmd);
         while ($r = $reader->GetRow()) {

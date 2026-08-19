@@ -1047,7 +1047,15 @@ class ZhlBundleBookPresenter
 
     // --- Bundle/Item-Laden ---
 
-    private function loadBundle($db, int $bid): ?array
+    /**
+     * Bundle samt Positionen laden.
+     *
+     * `protected`, damit [[ZhlMehrfachBookPresenter]] („mehrere Geräte desselben Typs") die
+     * Positionen aus der Nutzereingabe SYNTHETISIEREN kann, statt die komplette Termin-, Übergabe-
+     * und Reservierungslogik dieser Klasse zu kopieren. Die Struktur des Rückgabewerts ist damit
+     * Teil des Vertrags: id, name, use_case, hint, items[].
+     */
+    protected function loadBundle($db, int $bid): ?array
     {
         if ($bid <= 0) {
             return null;

@@ -10,7 +10,7 @@ require_once(ROOT_DIR . 'Presenters/ZhlBundleBookPresenter.php');
  */
 class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
 {
-    private $presenter;
+    protected $presenter;
 
     public function __construct()
     {
@@ -34,6 +34,12 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
         $this->presenter->PageLoad($user);
     }
 
+    /** Template dieser Seite — [[ZhlMehrfachBookPage]] setzt ein eigenes davor. */
+    protected function TemplateName(): string
+    {
+        return 'zhl-bundle-book.tpl';
+    }
+
     public function BindBundle(array $vm)
     {
         foreach ($vm as $key => $value) {
@@ -41,7 +47,7 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
         }
         $this->Set('Mode', 'form');
         $this->Set('HideNavBar', false);
-        $this->Display('zhl-bundle-book.tpl');
+        $this->Display($this->TemplateName());
     }
 
     public function BindSuccess(array $vm)
@@ -51,7 +57,7 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
         }
         $this->Set('Mode', 'success');
         $this->Set('HideNavBar', false);
-        $this->Display('zhl-bundle-book.tpl');
+        $this->Display($this->TemplateName());
     }
 
     public function RedirectToDashboard()
