@@ -379,3 +379,69 @@ Array-Parameter; der Adapter baut die escapte `IN`-Liste selbst.
   („im Assistenten wählbar") bleibt bis dahin unwahr.
 - Zuteilungs-Rotation statt kleinster ID (§6.5).
 - Zwei Geräte heißen beide „DJI mic 6" (res 59 und 60) — vermutlich ein Tippfehler im Bestand.
+
+---
+
+## 11. Zweite Runde (20.08.2026) — Entscheidungen umgesetzt
+
+| Entscheid | Umsetzung |
+|---|---|
+| Weg 2 als eigene Seite | war bereits so gebaut (`zhl-mehrfach-book.php`) |
+| „alle Brillen" = Anzahl mit Maximalwert | Maximum ist der **buchbare** Bestand des gewählten Typs (12 VR-Brillen, 9 Funkmikrofone …). Keine eigene „alle"-Option. |
+| Modellnamen ohne weitere Details | unverändert übernommen |
+| Bundle 5 auflösen, auf Weg 2 umleiten | `active = 0` (Migration 024). Umleitung als **generelle Regel**: ein Bundle mit genau einer buchbaren Position und Menge ≥ 2 ohne Modellfilter/Mengenbereich zeigt auf Weg 2. Alte Links landen damit nicht im Leeren. |
+| Übergabe: eine Zeile je Buchung mit Geräteliste | Migration 023 (siehe unten) |
+
+### Der Übergabe-Umbau im Detail
+
+Der Bestand war **uneinheitlich**: der Buchungs-Flow schrieb eine Zeile je Buchung mit einem
+willkürlichen Repräsentativgerät, der Legacy-Backfill eine Zeile **je Gerät** (eine Buchung hatte
+zehn Rückgabe-Zeilen). Migration 023 hat konsolidiert:
+
+- 27 überzählige Zeilen entfernt, 2 Selbst-Rückgaben umgehängt,
+- alle 101 `pickup`/`return`-Zeilen auf `resource_id = NULL` = „gilt für die ganze Reservierung"
+  (so war die Spalte in Migration 002 gemeint),
+- `einf` bleibt **absichtlich** gerätebezogen — eine Einführung gilt einem Gerät bzw. dessen
+  Zertifikatstyp, nicht der Buchung.
+
+**Kein Informationsverlust:** vor dem Löschen gegen das Backup Zeile für Zeile geprüft — alle 27
+Zeilen waren in Status, Zeiten, Terminplaner-ID und Zuständigen identisch mit ihrem Überlebenden.
+Die Migration hat inzwischen eine Vorprüfung, die abbricht, falls das anderswo nicht gilt.
+
+**Verwaiste Tokens:** 27 Einträge in `zhl_handover_token` zeigen auf gelöschte Zeilen. Die
+Checkliste findet den Vorgang jetzt über `zhl_handover_token.reference_number` wieder — alte
+QR-Codes funktionieren. Und sie meldet keinen Erfolg mehr ohne Vorgang; vorher konnte ein toter
+Token ein zuordnungsloses Protokoll speichern und „gespeichert" anzeigen.
+
+`legacy_return_handover_backfill.php` ist **gesperrt**: seine `NOT EXISTS`-Prüfung auf
+`(reference_number, resource_id, type)` greift bei NULL nie — ein erneuter Lauf hätte wieder eine
+Zeile je Gerät angelegt.
+
+### Weitere Punkte der Liste
+
+- **Bundle 6 „Podcast aufnehmen"** hat den Yeti-Rückfall bekommen, den Migration 021 nie
+  eingerichtet hat. Geprüft: im Zeitraum einer bestehenden Shure-Buchung löst das Bundle jetzt auf
+  das Blue Yeti auf, statt unbuchbar zu sein.
+- **Modell und Menge je Bundle-Position** (Migration 025): `model_label`, `qty_min`, `qty_max`.
+  „3× Funkmikrofon" konnte bisher ein Rode Go Mic 2 zwischen zwei DJI Mics setzen. Im Bundle-Editor
+  pflegbar und sichtbar; NULL = feste Menge, jedes Modell des Typs — also unverändert.
+- **Rotation** statt kleinster `resource_id`: „am längsten nicht ausgeliehen zuerst", in Resolver
+  und Einzel-Pool. Gezählt werden nur **abgeschlossene** Ausleihen — sonst wirkte eine Buchung in
+  sechs Monaten wie eine gerade erfolgte Nutzung.
+- **„DJI mic 6" ist kein Tippfehler.** Das Gerät von 2024 (res 59) ist seit Oktober 2025
+  ausgeblendet, das Nachfolgegerät (res 60) trägt denselben Namen. Meine frühere Vermutung war
+  falsch. Aufgefallen ist dabei, dass ausgeblendete Altgeräte das Mengen-Maximum verfälscht hätten —
+  gezählt werden jetzt nur buchbare Einheiten.
+
+### Prüfung
+
+Drei Codex-Läufe: vor dem Bau, nach dem Bau, zum Abschluss. Der zweite fand einen **Blocker**
+(„alle gleich" fiel still auf gemischte Modelle zurück), der dritte keinen mehr. Alle „Sollte"-Funde
+sind behoben: Mengen-Klemmung ohne Request-Wert, Umleitung bei Modellfilter/Mengenbereich,
+Rotations-Zeitfenster, N+1 im Bundle-Editor, fehlende Schlüssel im synthetischen Bundle, halber
+Mengenbereich im Editor.
+
+### Offen
+
+- `zhl_self_return` id=3 (Juni-Test „alles kaputt (test!)") zeigt auf `handover_id` 76, das es auch
+  vor der Migration nicht gab. Altlast, keine Folge der Umbauten — kann gelöscht werden.
