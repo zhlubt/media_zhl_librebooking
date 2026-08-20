@@ -567,12 +567,25 @@ function zhl_return_get(int $id): ?array
  * Beim Checklisten-Abschluss alle gemeldeten Selbst-Rückgaben einer Handover-Zeile als bestätigt
  * markieren (best effort). Wird aus zhl-handover-check.php nach status='done' aufgerufen.
  */
-function zhl_return_mark_confirmed_for_handover(int $handoverId, ?int $checkId): void
+function zhl_return_mark_confirmed_for_handover(int $handoverId, ?int $checkId, ?int $resourceId = null): void
 {
     if ($handoverId <= 0) {
         return;
     }
     try {
+        // Je Gerät bestätigen: seit Migration 023 deckt EINE Rückgabe-Zeile die ganze Buchung ab,
+        // die Selbst-Rückgaben hängen aber je Gerät daran. Ohne den Gerätefilter würde die Rückgabe
+        // von Brille 1 auch die noch ausstehenden Brillen 2–6 als erledigt markieren.
+        if ($resourceId !== null && $resourceId > 0) {
+            $stmt = zhl_handover_db()->prepare(
+                "UPDATE zhl_self_return
+                 SET status = 'confirmed', confirmed_handover_check_id = ?
+                 WHERE handover_id = ? AND status = 'reported'
+                   AND (resource_id = ? OR resource_id IS NULL)"
+            );
+            $stmt->execute([$checkId, $handoverId, $resourceId]);
+            return;
+        }
         $stmt = zhl_handover_db()->prepare(
             "UPDATE zhl_self_return
              SET status = 'confirmed', confirmed_handover_check_id = ?
@@ -596,19 +609,20 @@ function zhl_return_confirm_for_handover_keys(string $token, string $ref, ?int $
         if ($token !== '' && zhl_handover_valid_token($token)) {
             $sql = "SELECT id FROM zhl_booking_handover WHERE type='return' AND handover_token = ?";
             $params = [$token];
-        } elseif ($ref !== '' && $resourceId) {
-            $sql = "SELECT id FROM zhl_booking_handover WHERE type='return' AND reference_number = ? AND resource_id = ?";
-            $params = [$ref, $resourceId];
+        } elseif ($ref !== '') {
+            // Seit Migration 023 gibt es je Buchung genau EINE Rückgabe-Zeile (resource_id NULL).
+            // Die frühere Einschränkung „nur mit resource_id" fände deshalb nichts mehr. Dass nicht
+            // versehentlich alle Geräte bestätigt werden, stellt jetzt der Gerätefilter eine Ebene
+            // tiefer sicher.
+            $sql = "SELECT id FROM zhl_booking_handover WHERE type='return' AND reference_number = ?";
+            $params = [$ref];
         } else {
-            // Bewusst KEIN reference_number-only-Fallback: der würde bei Multi-Resource-Buchungen alle
-            // Return-Zeilen (und ihre Self-Returns) auf einmal bestätigen. Ohne eindeutige Kennung
-            // (Token oder ref+resource) wird nichts bestätigt — die Meldung bleibt 'reported' (sichtbar).
-            return;
+            return; // ohne Token und ohne Buchungsnummer keine eindeutige Zuordnung
         }
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         foreach ($stmt->fetchAll() as $r) {
-            zhl_return_mark_confirmed_for_handover((int)$r['id'], $checkId);
+            zhl_return_mark_confirmed_for_handover((int)$r['id'], $checkId, $resourceId);
         }
     } catch (Throwable $e) {
         error_log('zhl_return_confirm_for_handover_keys: ' . $e->getMessage());

@@ -2478,11 +2478,15 @@ class ZhlBookPresenter
             $db->Execute($insTok);
 
             // 2. PICKUP-Zeile — nur, wenn ein Abholtermin existiert (bei reiner Rückgabe entfällt sie).
+            //    resource_id bleibt NULL = „gilt für die GANZE Buchung" (so war die Spalte in
+            //    Migration 002 gemeint). Ein Repräsentativgerät dort machte fünf von sechs Brillen
+            //    unsichtbar — für Mahnung, Geräte-QR und Übergabe-Übersicht. Die Geräte kommen
+            //    kanonisch aus reservation_resources ([[ZhlBookingDevices]]).
             if ($pickupStartUtc !== null) {
                 $insPickup = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@now,@now)');
                 $insPickup->AddParameter(new Parameter('@tok', $token));
                 $insPickup->AddParameter(new Parameter('@type', 'pickup'));
-                $insPickup->AddParameter(new Parameter('@rid', $rid));
+                $insPickup->AddParameter(new Parameter('@rid', null));
                 $insPickup->AddParameter(new Parameter('@bid', $bookingId));
                 $insPickup->AddParameter(new Parameter('@staff', $staffMemberId > 0 ? $staffMemberId : null));
                 $insPickup->AddParameter(new Parameter('@role', 'primary'));
@@ -2495,6 +2499,7 @@ class ZhlBookPresenter
 
             // 3. RETURN-Zeile. Mit gewähltem Rückgabe-Slot (SPEC-RUECKGABE) → echte Slot-Zeiten +
             //    Terminplaner-Buchung + Staff-Member; sonst Fallback = Ausleihende (kein eigener Slot).
+            //    resource_id ebenfalls NULL — siehe Kommentar bei der PICKUP-Zeile.
             $rStart = $returnSlot !== null ? (string)$returnSlot['start_utc'] : $loanEndUtc;
             $rEnd = $returnSlot !== null ? (string)($returnSlot['end_utc'] ?? $returnSlot['start_utc']) : $loanEndUtc;
             $rBid = $returnSlot !== null ? ($returnSlot['booking_id'] ?? null) : null;
@@ -2502,7 +2507,7 @@ class ZhlBookPresenter
             $insReturn = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@now,@now)');
             $insReturn->AddParameter(new Parameter('@tok', $token));
             $insReturn->AddParameter(new Parameter('@type', 'return'));
-            $insReturn->AddParameter(new Parameter('@rid', $rid));
+            $insReturn->AddParameter(new Parameter('@rid', null));
             $insReturn->AddParameter(new Parameter('@bid', $rBid));
             $insReturn->AddParameter(new Parameter('@staff', $rStaff));
             $insReturn->AddParameter(new Parameter('@role', $rStaff !== null ? 'primary' : null));

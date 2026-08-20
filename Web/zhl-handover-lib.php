@@ -109,6 +109,34 @@ function zhl_booking_device_list(PDO $pdo, string $reference): array
     return $out;
 }
 
+/**
+ * SQL-Ausdruck: Gerätenamen der Buchung, kommasepariert — für Listen und Kalender.
+ *
+ * Seit Migration 023 ist `zhl_booking_handover.resource_id` bei Abholung/Rückgabe NULL
+ * („gilt für die ganze Buchung"). Die Namen kommen deshalb aus der Reservierung. Erwartet den
+ * Alias `h` für zhl_booking_handover.
+ */
+function zhl_handover_devices_sql(): string
+{
+    return "(SELECT GROUP_CONCAT(r2.name ORDER BY rr2.resource_level_id, r2.name SEPARATOR ', ')
+               FROM reservation_instances ri2
+               JOIN reservation_resources rr2 ON rr2.series_id = ri2.series_id
+               JOIN resources r2 ON r2.resource_id = rr2.resource_id
+              WHERE ri2.reference_number = h.reference_number)";
+}
+
+/**
+ * SQL-Ausdruck: Rückgabeorte der Buchung (distinkt) — Gegenstück zu zhl_handover_devices_sql().
+ */
+function zhl_handover_rueckgabeorte_sql(): string
+{
+    return "(SELECT GROUP_CONCAT(DISTINCT ue2.rueckgabeort SEPARATOR ' / ')
+               FROM reservation_instances ri3
+               JOIN reservation_resources rr3 ON rr3.series_id = ri3.series_id
+               JOIN zhl_uebergabe ue2 ON ue2.resource_id = rr3.resource_id
+              WHERE ri3.reference_number = h.reference_number AND ue2.rueckgabeort <> '')";
+}
+
 /** GET an einen terminplaner-Endpunkt; gibt dekodiertes JSON oder null zurück. */
 function zhl_handover_get(string $path, array $query): ?array
 {
@@ -264,7 +292,9 @@ function zhl_handover_list(
     ?string $ref = null,
     bool $upcomingOnly = false
 ): array {
-    $sql = "SELECT h.*, r.name AS resource_name,
+    $devices = zhl_handover_devices_sql();
+    $sql = "SELECT h.*, COALESCE(r.name, $devices) AS resource_name,
+                   $devices AS device_names,
                    EXISTS(SELECT 1 FROM zhl_handover_check c
                           WHERE c.type = h.type
                             AND (c.reference_number = h.reference_number OR c.handover_token = h.handover_token)) AS has_check
@@ -442,10 +472,14 @@ function zhl_handover_borrower_sql(): string
 function zhl_handover_planned(string $startUtc, string $endUtc, ?string $type = null): array
 {
     $borrower = zhl_handover_borrower_sql();
+    $devices = zhl_handover_devices_sql();
+    $orte = zhl_handover_rueckgabeorte_sql();
     $sql =
         "SELECT h.id, h.handover_token, h.reference_number, h.resource_id, h.type, h.status,
                 h.scheduled_start_utc, h.scheduled_end_utc, h.staff_role, h.terminplaner_booking_id,
-                r.name AS resource_name, ue.rueckgabeort,
+                COALESCE(r.name, $devices) AS resource_name,
+                $devices AS device_names,
+                COALESCE(ue.rueckgabeort, $orte) AS rueckgabeort,
                 $borrower
          FROM zhl_booking_handover h
          LEFT JOIN resources r ON r.resource_id = h.resource_id

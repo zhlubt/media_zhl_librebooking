@@ -264,13 +264,10 @@ class ZhlHandoverCheckPage extends SecurePage
                      WHERE handover_token = ? AND type = ?"
                 );
                 $upd->execute([$now, $token, $type]);
-            } elseif ($ref !== '' && $resourceId) {
-                $upd = $pdo->prepare(
-                    "UPDATE zhl_booking_handover SET status = 'done', updated_at = ?
-                     WHERE reference_number = ? AND type = ? AND resource_id = ?"
-                );
-                $upd->execute([$now, $ref, $type, $resourceId]);
             } elseif ($ref !== '') {
+                // Der frühere Zwischenzweig „ref + resource_id" ist seit Migration 023 tot: Abhol-
+                // und Rückgabe-Zeilen tragen kein Gerät mehr (eine Zeile je Buchung). Er hätte die
+                // Buchungs-Variante darunter verdeckt und NICHTS auf 'done' gesetzt.
                 $upd = $pdo->prepare(
                     "UPDATE zhl_booking_handover SET status = 'done', updated_at = ?
                      WHERE reference_number = ? AND type = ?"

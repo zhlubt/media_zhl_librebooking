@@ -2362,7 +2362,7 @@ class ZhlBundleBookPresenter
                 $insPickup = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@now,@now)');
                 $insPickup->AddParameter(new Parameter('@tok', $token));
                 $insPickup->AddParameter(new Parameter('@type', 'pickup'));
-                $insPickup->AddParameter(new Parameter('@rid', $rid));
+                $insPickup->AddParameter(new Parameter('@rid', null));
                 $insPickup->AddParameter(new Parameter('@bid', $bookingId));
                 $insPickup->AddParameter(new Parameter('@staff', $staffMemberId > 0 ? $staffMemberId : null));
                 $insPickup->AddParameter(new Parameter('@role', 'primary'));
@@ -2382,7 +2382,7 @@ class ZhlBundleBookPresenter
             $insReturn = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@now,@now)');
             $insReturn->AddParameter(new Parameter('@tok', $token));
             $insReturn->AddParameter(new Parameter('@type', 'return'));
-            $insReturn->AddParameter(new Parameter('@rid', $rid));
+            $insReturn->AddParameter(new Parameter('@rid', null));
             $insReturn->AddParameter(new Parameter('@bid', $rBid));
             $insReturn->AddParameter(new Parameter('@staff', $rStaff));
             $insReturn->AddParameter(new Parameter('@role', $rStaff !== null ? 'primary' : null));
