@@ -105,8 +105,16 @@ class ZhlBundlesAdminPresenter
                 $qty = $this->int($this->post('quantity'), 1, 1, 999);
                 $qmin = $this->post('qty_min') !== '' ? $this->int($this->post('qty_min'), 1, 1, 999) : null;
                 $qmax = $this->post('qty_max') !== '' ? $this->int($this->post('qty_max'), 1, 1, 999) : null;
+                if (($qmin === null) !== ($qmax === null)) {
+                    return 'Mengenbereich unvollständig — bitte Minimum UND Maximum angeben '
+                        . '(eine einzelne Grenze bliebe wirkungslos).';
+                }
                 if ($qmin !== null && $qmax !== null && $qmax < $qmin) {
                     return 'Mengenbereich ungültig — das Maximum liegt unter dem Minimum.';
+                }
+                // Vorbelegung muss im Bereich liegen, sonst wird sie beim Buchen still geklemmt.
+                if ($qmin !== null && $qmax !== null) {
+                    $qty = max($qmin, min($qmax, $qty));
                 }
                 $cmd = new AdHocCommand('INSERT INTO zhl_bundle_item (bundle_id, type_label, model_label, quantity, qty_min, qty_max, required, note, sort_order) VALUES (@b,@t,@m,@q,@qmin,@qmax,@r,@n,@s)');
                 $cmd->AddParameter(new Parameter('@b', $bid));
@@ -149,6 +157,9 @@ class ZhlBundlesAdminPresenter
         // hinter jeder Position steckt — keine Rätsel mehr beim Pflegen).
         $typeToDevices = $this->typeToDevices($db);
         $resById = $this->resourceNames($db);
+        // Einmal laden, nicht je Position — sonst drei Abfragen pro modellgefilterter Zeile.
+        $typeMap = ZhlBundleResolver::TypeMap();
+        $modelMap = ZhlBundleResolver::ModelMap();
 
         $reader = $db->Query(new AdHocCommand('SELECT id, bundle_id, type_label, model_label, quantity, qty_min, qty_max, required, alt_group, alt_mode, note, sort_order, specific_resource_id FROM zhl_bundle_item ORDER BY bundle_id, sort_order, id'));
         while ($row = $reader->GetRow()) {
@@ -170,7 +181,7 @@ class ZhlBundlesAdminPresenter
                 // auf die dieses Modells — sonst behauptet der Editor mehr, als die Position bucht.
                 $model = trim((string)($row['model_label'] ?? ''));
                 if ($model !== '') {
-                    $names = $this->devicesOfModel($db, (string)$row['type_label'], $model);
+                    $names = self::DevicesOfModel($typeMap, $modelMap, $resById, (string)$row['type_label'], $model);
                 }
                 $row['resolvedKind'] = empty($names) ? 'none' : 'type';
             }
@@ -192,24 +203,23 @@ class ZhlBundlesAdminPresenter
     }
 
     /**
-     * Gerätenamen eines Typs, eingeschränkt auf EIN Modell.
+     * Gerätenamen eines Typs, eingeschränkt auf EIN Modell. Bekommt die Maps übergeben, damit die
+     * Positionsschleife sie nicht je Zeile neu lädt.
+     *
+     * @param  array<int,string> $typeMap
+     * @param  array<int,string> $modelMap
+     * @param  array<int,string> $resById
      * @return string[]
      */
-    private function devicesOfModel($db, string $typeLabel, string $model): array
+    private static function DevicesOfModel(array $typeMap, array $modelMap, array $resById, string $typeLabel, string $model): array
     {
-        $typeMap = ZhlBundleResolver::TypeMap();
-        $modelMap = ZhlBundleResolver::ModelMap();
-        $ids = [];
-        foreach ($typeMap as $rid => $t) {
-            if ($t === $typeLabel && ($modelMap[$rid] ?? '') === $model) {
-                $ids[] = (int)$rid;
-            }
-        }
-        $names = $this->resourceNames($db);
         $out = [];
-        foreach ($ids as $rid) {
-            if (isset($names[$rid])) {
-                $out[] = $names[$rid];
+        foreach ($typeMap as $rid => $t) {
+            if ($t !== $typeLabel || ($modelMap[$rid] ?? '') !== $model) {
+                continue;
+            }
+            if (isset($resById[(int)$rid])) {
+                $out[] = $resById[(int)$rid];
             }
         }
         sort($out);

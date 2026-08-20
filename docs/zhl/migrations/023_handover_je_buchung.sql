@@ -58,7 +58,10 @@ SELECT IF(COUNT(*) = 0, 'ok',
         AND alt.terminplaner_booking_id <=> neu.terminplaner_booking_id
         AND alt.staff_member_id <=> neu.staff_member_id);
 
--- Erzwingt den Abbruch: bei 'ok' harmlos, sonst schlägt die Division fehl.
+-- Erzwingt den Abbruch: bei 'ok' wertet IF() den zweiten Zweig gar nicht aus. Andernfalls liefert
+-- die skalare Subquery zwei Zeilen → MariaDB-Fehler 1242, das Statement schlägt hart fehl und der
+-- Batch-Client bricht ab (ohne --force). Ein Runner, der SQL-Fehler verschluckt, würde weiterlaufen —
+-- deshalb prüft der beiliegende Anwender apply023.php ohnehin in EINER Transaktion mit Rollback.
 SELECT IF(@guard = 'ok', 1, (SELECT 1 UNION ALL SELECT 2)) INTO @guard_check;
 
 UPDATE zhl_self_return sr

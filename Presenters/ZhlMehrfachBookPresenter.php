@@ -91,6 +91,10 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
                 'model_label' => $modelLabel,
                 'model_strategy' => $strategy,
                 'quantity' => $anzahl,
+                // Der Elternpfad erwartet diese Schlüssel (Migration 025). Auf diesem Weg wählt der
+                // Nutzer die Menge bereits im Auswahlschritt — hier also kein Bereich.
+                'qty_min' => null,
+                'qty_max' => null,
                 'required' => 1,
                 'alt_group' => null,
                 'alt_mode' => 'choice',
