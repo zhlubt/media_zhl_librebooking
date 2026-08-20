@@ -441,7 +441,15 @@ sind behoben: Mengen-Klemmung ohne Request-Wert, Umleitung bei Modellfilter/Meng
 Rotations-Zeitfenster, N+1 im Bundle-Editor, fehlende Schlüssel im synthetischen Bundle, halber
 Mengenbereich im Editor.
 
+### Aufgeräumt
+
+- `zhl_self_return` id=3 (Juni-Test „alles kaputt (test!)") zeigte auf `handover_id` 76, das es auch
+  vor der Migration nicht gab — Altlast, keine Folge der Umbauten. Am 20.08. auf Freigabe gelöscht,
+  samt zugehörigem Nachweisfoto. Zeile und Foto liegen unter
+  `/var/www/private/backups/2026-08-20-altlast-selfreturn/` (inkl. `rollback.sql`).
+  Nachkontrolle: verwaiste Selbst-Rückgaben 0, Foto-Ablage ohne DB-Eintrag 0.
+
 ### Offen
 
-- `zhl_self_return` id=3 (Juni-Test „alles kaputt (test!)") zeigt auf `handover_id` 76, das es auch
-  vor der Migration nicht gab. Altlast, keine Folge der Umbauten — kann gelöscht werden.
+- Nichts aus dieser Arbeit. Die weiteren Punkte stehen in §6 der Analyse (TOCTOU-Restfenster,
+  `maxConcurrent` pro Ressource, Validierung von Admin-Importen).
