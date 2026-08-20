@@ -48,6 +48,11 @@ class ZhlBundlesAdminPage extends SecurePage implements IZhlBundlesAdminPage
         $this->Set('KnownTypes', $types);
     }
 
+    public function SetKnownModels($models)
+    {
+        $this->Set('KnownModels', $models);
+    }
+
     public function SetDifficulties($difficulties)
     {
         $this->Set('Difficulties', $difficulties);
@@ -63,6 +68,7 @@ interface IZhlBundlesAdminPage
 {
     public function SetBundles($bundles);
     public function SetKnownTypes($types);
+    public function SetKnownModels($models);
     public function SetDifficulties($difficulties);
     public function SetEinweisungLevels($levels);
 }

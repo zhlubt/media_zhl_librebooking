@@ -13,6 +13,7 @@ require_once(ROOT_DIR . 'Presenters/ZhlReservationFacade.php');
 require_once(ROOT_DIR . 'Presenters/ZhlHauspostEmail.php');
 require_once(ROOT_DIR . 'Presenters/ZhlMediaInfoEmail.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTypeInfo.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlDauerAusnahme.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
@@ -1246,7 +1247,10 @@ class ZhlBookPresenter
         // Quest 3 anklickt, bekommt als Ersatz zuerst eine andere Quest 3 und nicht eine Pico.
         // Modellfremde bleiben im Pool (sonst wären an solchen Tagen gar keine Buchungen mehr
         // möglich) — sie sind nur nachrangig und werden dem Nutzer ohnehin zur Bestätigung vorgelegt.
+        // Innerhalb jeder Gruppe „am längsten nicht benutzt zuerst" (Rotation statt kleinster ID —
+        // über die Historie lief das sonst auf 14 bis 32 Ausleihen je Gerät hinaus).
         sort($others);
+        $others = ZhlBundleResolver::SortByLeastRecentlyUsed($others, ZhlBundleResolver::LastUsedMap());
         $models = $this->lookupModels($db, array_merge([$rid], $others));
         $refModel = $models[$rid] ?? '';
         if ($refModel !== '') {

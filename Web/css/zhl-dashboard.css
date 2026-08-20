@@ -142,6 +142,8 @@
 .zhl-dash .zhl-keep input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--green-dark, #007a50); flex: none; cursor: pointer; }
 .zhl-dash .zhl-keep input[type=checkbox]:not(:checked) ~ .zhl-keep-label { opacity: .45; text-decoration: line-through; }
 .zhl-dash .zhl-keep-label { transition: opacity .12s; }
+/* Mengenfeld an einer Bundle-Position (qty_min/qty_max gesetzt, Migration 025). */
+.zhl-dash input.zhl-qty { width: 4.2em; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 14px; }
 
 /* Vorschau der konkret zugeteilten Einheiten im Bundle-Formular (S1, 08/2026). Bewusst abgesetzt,
    damit klar ist: das ist keine weitere Auswahl, sondern das Ergebnis der bisherigen Eingaben. */

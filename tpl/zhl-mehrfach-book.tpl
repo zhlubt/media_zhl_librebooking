@@ -32,15 +32,16 @@
 					<select class="zhl-input" name="typ" id="typ" required>
 						<option value="">– bitte wählen –</option>
 						{foreach from=$Types item=t}
-							<option value="{$t.type|escape}" data-models='{$t.models|@json_encode|escape}'>{$t.type|escape} ({$t.count} Stück)</option>
+							<option value="{$t.type|escape}" data-count="{$t.count}" data-models='{$t.models|@json_encode|escape}'>{$t.type|escape} ({$t.count} Stück)</option>
 						{/foreach}
 					</select>
 				</div>
 
 				<div class="zhl-field" style="margin-top:12px;">
 					<label class="zhl-label" for="anzahl">Anzahl</label>
-					<input class="zhl-input" type="number" name="anzahl" id="anzahl" min="1" max="25" value="3" required style="max-width:120px;">
-					<p class="zhl-muted zhl-small" style="margin-top:4px;">Wie viele Geräte dieses Typs brauchst du gleichzeitig?</p>
+					<input class="zhl-input" type="number" name="anzahl" id="anzahl" min="1" max="50" value="3" required style="max-width:120px;">
+					<p class="zhl-muted zhl-small" style="margin-top:4px;" id="anzahl-hint">Wie viele Geräte dieses Typs brauchst du gleichzeitig?
+						Das Maximum ist der gesamte Bestand — wer „alle" braucht, trägt einfach die Höchstzahl ein.</p>
 				</div>
 
 				<div class="zhl-field" style="margin-top:12px;">
@@ -67,8 +68,21 @@
 				if (!typ || !modell) { return; }
 				// Die konkreten Modelle hängen am gewählten Typ — erst danach lässt sich „genau dieses
 				// Modell" anbieten. Ohne Auswahl bleiben nur die beiden Strategien stehen.
+				var anzahl = document.getElementById('anzahl');
+				var anzahlHint = document.getElementById('anzahl-hint');
 				function rebuild() {
 					var opt = typ.options[typ.selectedIndex];
+					// Obergrenze = Bestand des gewählten Typs. „Alle Geräte" ist damit einfach der
+					// Höchstwert — eine eigene Option dafür wäre nur ein zweiter Weg zum selben Ziel.
+					var bestand = parseInt(opt && opt.getAttribute('data-count') || '0', 10);
+					if (anzahl && bestand > 0) {
+						anzahl.max = String(bestand);
+						if (parseInt(anzahl.value, 10) > bestand) { anzahl.value = String(bestand); }
+						if (anzahlHint) {
+							anzahlHint.textContent = 'Vom Typ „' + (opt.value || '—') + '" gibt es insgesamt '
+								+ bestand + ' Geräte. Wer alle braucht, trägt ' + bestand + ' ein.';
+						}
+					}
 					var models = [];
 					try { models = JSON.parse(opt && opt.getAttribute('data-models') || '[]'); } catch (e) { models = []; }
 					var keep = modell.value;

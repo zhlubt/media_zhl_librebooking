@@ -62,6 +62,8 @@ class ZhlBundleResolver
     private $availability;
     /** @var array<int,string>|null Modell je Ressource, lazy geladen (nur bei Modellfilter nötig). */
     private $modelMapCache = null;
+    /** @var array<int,string>|null Letztes Ausleihende je Ressource, lazy geladen (Rotation). */
+    private $lastUsedCache = null;
 
     public function __construct(ResourceService $resourceService, ResourceAvailability $availability)
     {
@@ -393,7 +395,7 @@ class ZhlBundleResolver
             $ids[] = (int)$rid;
         }
         sort($ids);
-        return $ids;
+        return self::SortByLeastRecentlyUsed($ids, $this->cachedLastUsed());
     }
 
     /**
@@ -414,6 +416,15 @@ class ZhlBundleResolver
         return $this->modelMapCache;
     }
 
+    /** Zuletzt-benutzt-Map, einmal je Resolver-Instanz geladen. @return array<int,string> */
+    private function cachedLastUsed(): array
+    {
+        if ($this->lastUsedCache === null) {
+            $this->lastUsedCache = self::LastUsedMap();
+        }
+        return $this->lastUsedCache;
+    }
+
     /**
      * Geräte-Typ je Ressource — öffentlich, damit auch Aufrufer außerhalb des Resolvers
      * (z. B. die Mehrfach-Buchung) Typen anbieten können, ohne die Abfrage zu wiederholen.
@@ -431,6 +442,59 @@ class ZhlBundleResolver
     public static function ModelMap(): array
     {
         return self::AttributeMap('Modell');
+    }
+
+    /**
+     * Zuletzt-benutzt je Ressource — Grundlage für eine faire Rotation.
+     *
+     * Vorher bekam immer die Einheit mit der kleinsten resource_id den Zuschlag; über die Historie
+     * lief das auf 14 bis 32 Ausleihen je Gerät hinaus. Wer am längsten nicht dran war, kommt jetzt
+     * zuerst. Geräte ohne Historie stehen ganz vorn.
+     *
+     * @return array<int,string> resource_id => letztes Ausleihende (UTC, 'Y-m-d H:i:s')
+     */
+    public static function LastUsedMap(): array
+    {
+        $map = [];
+        try {
+            $db = ServiceLocator::GetDatabase();
+            $cmd = new AdHocCommand(
+                'SELECT rr.resource_id AS rid, MAX(ri.end_date) AS last_used '
+                . 'FROM reservation_resources rr '
+                . 'JOIN reservation_series rs ON rs.series_id = rr.series_id AND rs.status_id <> 2 '
+                . 'JOIN reservation_instances ri ON ri.series_id = rs.series_id '
+                . 'GROUP BY rr.resource_id'
+            );
+            $reader = $db->Query($cmd);
+            while ($r = $reader->GetRow()) {
+                $map[(int)$r['rid']] = (string)$r['last_used'];
+            }
+            $reader->Free();
+        } catch (Exception $e) {
+            return []; // ohne Historie bleibt es bei der bisherigen Reihenfolge
+        }
+        return $map;
+    }
+
+    /**
+     * Sortiert Ressourcen-IDs „am längsten nicht benutzt zuerst"; bei Gleichstand nach ID, damit
+     * die Reihenfolge stabil bleibt.
+     *
+     * @param  int[]             $ids
+     * @param  array<int,string> $lastUsed
+     * @return int[]
+     */
+    public static function SortByLeastRecentlyUsed(array $ids, array $lastUsed): array
+    {
+        usort($ids, static function ($a, $b) use ($lastUsed) {
+            $la = $lastUsed[$a] ?? '';
+            $lb = $lastUsed[$b] ?? '';
+            if ($la === $lb) {
+                return $a <=> $b;
+            }
+            return strcmp($la, $lb); // '' (nie benutzt) sortiert vor jedem Datum
+        });
+        return $ids;
     }
 
     /**

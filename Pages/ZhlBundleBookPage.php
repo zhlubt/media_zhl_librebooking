@@ -70,6 +70,13 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
         $this->Redirect('zhl-bundle-book.php?' . $query);
     }
 
+    /** Ein-Positions-Bundle → Weg 2 „mehrere Geräte desselben Typs" (Menge/Modell wählbar). */
+    public function RedirectToMehrfach(string $typeLabel, int $quantity)
+    {
+        $this->Redirect('zhl-mehrfach-book.php?typ=' . rawurlencode($typeLabel)
+            . '&anzahl=' . max(1, $quantity) . '&modell=gleich');
+    }
+
     public function RedirectToResourceBooking(int $rid, int $sid)
     {
         $q = 'zhl-book.php?rid=' . $rid;
@@ -86,5 +93,6 @@ interface IZhlBundleBookPage
     public function BindSuccess(array $vm);
     public function RedirectToDashboard();
     public function RedirectToSuccess(string $query);
+    public function RedirectToMehrfach(string $typeLabel, int $quantity);
     public function RedirectToResourceBooking(int $rid, int $sid);
 }

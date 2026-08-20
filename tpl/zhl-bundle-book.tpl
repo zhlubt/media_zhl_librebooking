@@ -75,7 +75,7 @@
 						<li>
 							<label class="zhl-keep">
 								<input type="checkbox" name="keep_item[]" value="{$it.id}"{if $it.keep} checked{/if}>
-								<span class="zhl-keep-label">{$it.quantity}× {$it.label|escape}{if !$it.required} <span class="zhl-opt">optional</span>{/if}{if $it.meta} <span class="zhl-it-note">{$it.meta|escape}</span>{/if}</span>
+								<span class="zhl-keep-label">{if $it.qtyMin !== null && $it.qtyMax !== null && $it.qtyMax > $it.qtyMin}<input class="zhl-qty" type="number" name="item_qty[{$it.id}]" min="{$it.qtyMin}" max="{$it.qtyMax}" value="{$it.quantity}" aria-label="Anzahl {$it.label|escape}">×{else}{$it.quantity}×{/if} {$it.label|escape}{if $it.model} <span class="zhl-it-note">nur {$it.model|escape}</span>{/if}{if !$it.required} <span class="zhl-opt">optional</span>{/if}{if $it.meta} <span class="zhl-it-note">{$it.meta|escape}</span>{/if}</span>
 							</label>
 						</li>
 					{/foreach}
@@ -394,6 +394,9 @@
 		document.querySelectorAll('input[type="checkbox"][name^="alt_"]:checked').forEach(function (c) {
 			qs += '&' + encodeURIComponent(c.name) + '=' + encodeURIComponent(c.value);
 		});
+		document.querySelectorAll('.zhl-keep-list input.zhl-qty').forEach(function (q) {
+			qs += '&' + encodeURIComponent(q.name) + '=' + encodeURIComponent(q.value);
+		});
 		return qs;
 	}
 	// Zeigt die Einheiten, die der Server für den gewählten Zeitraum zuteilen WÜRDE. Bewusst
@@ -449,6 +452,13 @@
 	// können sich dadurch ändern). Nutzt den aktuell gewählten Aufnahme-Start (Hidden dayStart).
 	document.querySelectorAll('.zhl-keep-list input[name="keep_item[]"]').forEach(function (b) {
 		b.addEventListener('change', function () {
+			var ds = document.getElementById('dayStart');
+			if (ds && ds.value) { loadSlots(ds.value); }
+		});
+	});
+	// Mengenfelder wie Häkchen behandeln: eine andere Stückzahl ändert Verfügbarkeit und Zuteilung.
+	document.querySelectorAll('.zhl-keep-list input.zhl-qty').forEach(function (q) {
+		q.addEventListener('change', function () {
 			var ds = document.getElementById('dayStart');
 			if (ds && ds.value) { loadSlots(ds.value); }
 		});

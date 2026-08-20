@@ -1,5 +1,7 @@
 <?php
 
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
+
 require_once(ROOT_DIR . 'lib/Config/namespace.php');
 require_once(ROOT_DIR . 'lib/Common/namespace.php');
 require_once(ROOT_DIR . 'lib/Database/namespace.php');
@@ -94,10 +96,25 @@ class ZhlBundlesAdminPresenter
                 if (!in_array($type, $this->knownTypes($db), true)) {
                     return 'Unbekannter Geräte-Typ „' . $type . '" — bitte einen vorhandenen Typ aus der Liste wählen.';
                 }
-                $cmd = new AdHocCommand('INSERT INTO zhl_bundle_item (bundle_id, type_label, quantity, required, note, sort_order) VALUES (@b,@t,@q,@r,@n,@s)');
+                // Modellfilter (Migration 025): leer = jedes Modell des Typs. Nur echte Modelle
+                // zulassen — ein Tippfehler ließe die Position sonst ins Leere zeigen.
+                $model = trim($this->post('model_label'));
+                if ($model !== '' && !in_array($model, $this->knownModels($db, $type), true)) {
+                    return 'Unbekanntes Modell „' . $model . '" für den Typ „' . $type . '".';
+                }
+                $qty = $this->int($this->post('quantity'), 1, 1, 999);
+                $qmin = $this->post('qty_min') !== '' ? $this->int($this->post('qty_min'), 1, 1, 999) : null;
+                $qmax = $this->post('qty_max') !== '' ? $this->int($this->post('qty_max'), 1, 1, 999) : null;
+                if ($qmin !== null && $qmax !== null && $qmax < $qmin) {
+                    return 'Mengenbereich ungültig — das Maximum liegt unter dem Minimum.';
+                }
+                $cmd = new AdHocCommand('INSERT INTO zhl_bundle_item (bundle_id, type_label, model_label, quantity, qty_min, qty_max, required, note, sort_order) VALUES (@b,@t,@m,@q,@qmin,@qmax,@r,@n,@s)');
                 $cmd->AddParameter(new Parameter('@b', $bid));
                 $cmd->AddParameter(new Parameter('@t', $type));
-                $cmd->AddParameter(new Parameter('@q', $this->int($this->post('quantity'), 1, 1, 999)));
+                $cmd->AddParameter(new Parameter('@m', $model !== '' ? $model : null));
+                $cmd->AddParameter(new Parameter('@q', $qty));
+                $cmd->AddParameter(new Parameter('@qmin', $qmin));
+                $cmd->AddParameter(new Parameter('@qmax', $qmax));
                 $cmd->AddParameter(new Parameter('@r', $this->post('required') ? 1 : 0));
                 $cmd->AddParameter(new Parameter('@n', trim($this->post('note'))));
                 $cmd->AddParameter(new Parameter('@s', $this->int($this->post('sort_order'), 0, 0, 9999)));
@@ -159,8 +176,35 @@ class ZhlBundlesAdminPresenter
 
         $this->page->SetBundles(array_values($bundles));
         $this->page->SetKnownTypes($this->knownTypes($db));
+        $this->page->SetKnownModels(array_values(array_unique(ZhlBundleResolver::ModelMap())));
         $this->page->SetDifficulties(self::DIFFICULTIES);
         $this->page->SetEinweisungLevels(self::EINWEISUNG_LEVELS);
+    }
+
+    /**
+     * Modelle, die es innerhalb eines Geräte-Typs gibt (Attribut „Modell", Migration 022).
+     * @return string[]
+     */
+    private function knownModels($db, string $typeLabel): array
+    {
+        $out = [];
+        $cmd = new AdHocCommand(
+            'SELECT DISTINCT m.attribute_value AS m FROM custom_attribute_values t '
+            . 'JOIN custom_attributes at2 ON at2.custom_attribute_id = t.custom_attribute_id '
+            . 'JOIN custom_attribute_values m ON m.entity_id = t.entity_id AND m.attribute_category = 4 '
+            . 'JOIN custom_attributes am ON am.custom_attribute_id = m.custom_attribute_id '
+            . "WHERE at2.display_label = @tl AND at2.attribute_category = 4 AND t.attribute_value = @typ "
+            . "AND am.display_label = @ml AND m.attribute_value <> '' ORDER BY m"
+        );
+        $cmd->AddParameter(new Parameter('@tl', 'Geräte-Typ'));
+        $cmd->AddParameter(new Parameter('@ml', 'Modell'));
+        $cmd->AddParameter(new Parameter('@typ', $typeLabel));
+        $reader = $db->Query($cmd);
+        while ($row = $reader->GetRow()) {
+            $out[] = (string)$row['m'];
+        }
+        $reader->Free();
+        return $out;
     }
 
     private function knownTypes($db)

@@ -26,10 +26,15 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
 {
     /** Pseudo-Bundle-ID: es gibt keinen zhl_bundle-Datensatz. */
     public const SYNTHETIC_BID = -1;
-    private const MAX_ANZAHL = 25;
+    /** Harte Obergrenze, falls der Typ gar nicht auflösbar ist. */
+    private const MAX_ANZAHL = 50;
 
     /** @var IZhlMehrfachBookPage */
     private $mehrfachPage;
+    /** @var array<string,int> Geräte-Typ => Stückzahl (einmal je Request geladen). */
+    private $unitCountCache = [];
+    /** @var int[]|null Buchbare Ressourcen dieses Nutzers (einmal je Request). */
+    private $bookableCache = null;
 
     public function __construct($page)
     {
@@ -48,7 +53,7 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
         // Ohne gewählten Geräte-Typ zuerst die Auswahl zeigen (Typ, Anzahl, Modell).
         if ($this->chosenType() === '') {
             $this->mehrfachPage->BindChooser([
-                'types' => $this->selectableTypes($user),
+                'types' => $this->selectableTypes(),
             ]);
             return;
         }
@@ -107,7 +112,64 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
     private function chosenAnzahl(): int
     {
         $n = (int)($_REQUEST['anzahl'] ?? 1);
-        return max(1, min(self::MAX_ANZAHL, $n));
+        // Obergrenze = so viele Einheiten, wie es vom gewählten Typ überhaupt gibt. „Alle Brillen"
+        // braucht damit keine eigene Option: man trägt schlicht die Höchstzahl ein.
+        $max = $this->unitsOfType($this->chosenType());
+        if ($max <= 0) {
+            $max = self::MAX_ANZAHL;
+        }
+        return max(1, min($max, $n));
+    }
+
+    /**
+     * Wie viele Einheiten dieses Geräte-Typs kann DIESER Nutzer überhaupt buchen?
+     *
+     * Bewusst dieselbe Grundmenge wie die Auswahlliste: ausgeblendete Altgeräte zählen nicht mit.
+     * (Beispiel: „DJI mic 6" existiert zweimal — das Gerät von 2024 ist seit Oktober 2025
+     * ausgeblendet, das neue trägt denselben Namen. Ohne den Filter wäre das Maximum um eins zu hoch.)
+     */
+    private function unitsOfType(string $type): int
+    {
+        if ($type === '') {
+            return 0;
+        }
+        if (!isset($this->unitCountCache[$type])) {
+            $n = 0;
+            $typeMap = ZhlBundleResolver::TypeMap();
+            foreach ($this->bookableResourceIds() as $rid) {
+                if (($typeMap[$rid] ?? '') === $type) {
+                    $n++;
+                }
+            }
+            $this->unitCountCache[$type] = $n;
+        }
+        return $this->unitCountCache[$type];
+    }
+
+    /**
+     * Ressourcen-IDs, die der angemeldete Nutzer buchen darf (nicht versteckt).
+     * @return int[]
+     */
+    private function bookableResourceIds(): array
+    {
+        if ($this->bookableCache === null) {
+            $user = ServiceLocator::GetServer()->GetUserSession();
+            $resourceService = new ResourceService(
+                new ResourceRepository(),
+                new SchedulePermissionService(PluginManager::Instance()->LoadPermission()),
+                new AttributeService(new AttributeRepository()),
+                new UserRepository(),
+                new AccessoryRepository()
+            );
+            $ids = [];
+            foreach ($resourceService->GetAllResources(false, $user) as $r) {
+                if ($r->CanBook && $r->StatusId != ResourceStatus::HIDDEN) {
+                    $ids[] = (int)$r->GetId();
+                }
+            }
+            $this->bookableCache = $ids;
+        }
+        return $this->bookableCache;
     }
 
     /** Modellwahl: konkreter Modellname, 'gleich' oder 'egal'. */
@@ -140,21 +202,9 @@ class ZhlMehrfachBookPresenter extends ZhlBundleBookPresenter
      *
      * @return array<int,array{type:string,count:int,models:array<int,array{name:string,count:int}>}>
      */
-    private function selectableTypes(UserSession $user): array
+    private function selectableTypes(): array
     {
-        $allowed = [];
-        $resourceService = new ResourceService(
-            new ResourceRepository(),
-            new SchedulePermissionService(PluginManager::Instance()->LoadPermission()),
-            new AttributeService(new AttributeRepository()),
-            new UserRepository(),
-            new AccessoryRepository()
-        );
-        foreach ($resourceService->GetAllResources(false, $user) as $r) {
-            if ($r->CanBook && $r->StatusId != ResourceStatus::HIDDEN) {
-                $allowed[(int)$r->GetId()] = true;
-            }
-        }
+        $allowed = array_fill_keys($this->bookableResourceIds(), true);
         if (empty($allowed)) {
             return [];
         }

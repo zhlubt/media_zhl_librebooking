@@ -114,7 +114,19 @@
 					<div class="col-md-4"><label class="form-label">Typ</label>
 						<select class="form-select" name="type_label" required><option value="">– Geräte-Typ wählen –</option>{foreach from=$KnownTypes item=t}<option value="{$t|escape}">{$t|escape}</option>{/foreach}</select>
 					</div>
+					<div class="col-md-3">
+						<label class="form-label">Modell <span class="text-muted small">(optional)</span></label>
+						<input class="form-control" name="model_label" list="modelle-{$bundle.id}" placeholder="jedes Modell des Typs">
+						<datalist id="modelle-{$bundle.id}">{foreach from=$KnownModels item=m}<option value="{$m|escape}">{/foreach}</datalist>
+					</div>
 					<div class="col-md-2"><label class="form-label">Menge</label><input class="form-control" type="number" name="quantity" value="1" min="1"></div>
+					<div class="col-md-2">
+						<label class="form-label">Menge wählbar <span class="text-muted small">(von–bis)</span></label>
+						<div class="d-flex gap-1">
+							<input class="form-control" type="number" name="qty_min" min="1" placeholder="min">
+							<input class="form-control" type="number" name="qty_max" min="1" placeholder="max">
+						</div>
+					</div>
 					<div class="col-md-2"><div class="form-check mt-4"><input class="form-check-input" type="checkbox" name="required" value="1" id="req{$bundle.id}" checked><label class="form-check-label" for="req{$bundle.id}">Pflicht</label></div></div>
 					<div class="col-md-4"><label class="form-label">Hinweis</label><input class="form-control" name="note"></div>
 					<div class="col-12"><button class="btn btn-outline-primary btn-sm">Position hinzufügen</button></div>

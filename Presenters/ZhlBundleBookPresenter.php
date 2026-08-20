@@ -77,6 +77,17 @@ class ZhlBundleBookPresenter
         $tz = $user->Timezone;
         $bid = $this->readInt('bid', 0);
         $db = ServiceLocator::GetDatabase();
+
+        // Ein „Bundle" mit genau EINER buchbaren Position ist in Wahrheit der Fall „n Geräte
+        // desselben Typs" — dafür gibt es seit 08/2026 einen eigenen Weg, der Menge und Modell
+        // wählen lässt. Solche Bundles leiten deshalb dorthin um (auch abgeschaltete, damit alte
+        // Links und Lesezeichen nicht ins Leere laufen). Generelle Regel, kein fest verdrahtetes Bundle.
+        $single = $this->singlePositionBundle($db, $bid);
+        if ($single !== null) {
+            $this->page->RedirectToMehrfach($single['type_label'], $single['quantity']);
+            return;
+        }
+
         $bundle = $this->loadBundle($db, $bid);
         if ($bundle === null) {
             $this->page->RedirectToDashboard();
@@ -977,7 +988,12 @@ class ZhlBundleBookPresenter
             $display[] = [
                 'id' => (int)$it['id'],
                 'label' => (string)$it['type_label'],
+                // Modellfilter sichtbar machen — sonst steht „3× Funkmikrofon" da und der Nutzer
+                // weiß nicht, dass ausdrücklich DJI Mics gemeint sind.
+                'model' => (string)($it['model_label'] ?? ''),
                 'quantity' => (int)$it['quantity'],
+                'qtyMin' => $it['qty_min'],
+                'qtyMax' => $it['qty_max'],
                 'required' => ((int)$it['required']) === 1,
                 'meta' => (string)($it['meta'] ?? ''),
                 // B-remove: abwählbare Position; bei Fehler-Re-Render die Auswahl des Nutzers behalten.
@@ -1055,6 +1071,49 @@ class ZhlBundleBookPresenter
      * und Reservierungslogik dieser Klasse zu kopieren. Die Struktur des Rückgabewerts ist damit
      * Teil des Vertrags: id, name, use_case, hint, items[].
      */
+    /**
+     * Prüft, ob das Bundle aus genau EINER buchbaren Position ohne Alternativen und ohne
+     * Folge-Phase besteht — dann ist es fachlich „n Geräte eines Typs" und gehört auf Weg 2.
+     *
+     * Ignoriert `active` bewusst: ein abgeschaltetes Bundle soll ebenfalls sauber umleiten statt
+     * auf dem Dashboard zu landen. Unterklassen (synthetische Bundles) sind ausgenommen.
+     *
+     * @return array{type_label:string,quantity:int}|null
+     */
+    private function singlePositionBundle($db, int $bid): ?array
+    {
+        if ($bid <= 0 || static::class !== self::class) {
+            return null;
+        }
+        $cmd = new AdHocCommand(
+            'SELECT type_label, quantity, required, alt_group, phase, specific_resource_id '
+            . 'FROM zhl_bundle_item WHERE bundle_id = @b ORDER BY sort_order, id'
+        );
+        $cmd->AddParameter(new Parameter('@b', $bid));
+        $reader = $db->Query($cmd);
+        $bookable = [];
+        while ($r = $reader->GetRow()) {
+            if ((int)$r['quantity'] > 0) {
+                $bookable[] = $r;
+            }
+        }
+        $reader->Free();
+        if (count($bookable) !== 1) {
+            return null;
+        }
+        $it = $bookable[0];
+        if (!empty($it['alt_group']) || (string)($it['phase'] ?? 'main') !== 'main' || !empty($it['specific_resource_id'])) {
+            return null;
+        }
+        // NUR bei Menge ≥ 2. Ein Bundle über EIN Gerät (z. B. „Drohnenaufnahme") ist kein
+        // Mengenfall — es trägt Einführungs-Level und Hinweistext, die auf Weg 2 verloren gingen.
+        $qty = (int)$it['quantity'];
+        if ($qty < 2) {
+            return null;
+        }
+        return ['type_label' => (string)$it['type_label'], 'quantity' => $qty];
+    }
+
     protected function loadBundle($db, int $bid): ?array
     {
         if ($bid <= 0) {
@@ -1075,14 +1134,28 @@ class ZhlBundleBookPresenter
             'hint' => (string)($row['hint'] ?? ''),
             'items' => [],
         ];
-        $ic = new AdHocCommand('SELECT id, type_label, quantity, required, alt_group, alt_mode, phase, meta, specific_resource_id FROM zhl_bundle_item WHERE bundle_id = @b ORDER BY sort_order, id');
+        $ic = new AdHocCommand('SELECT id, type_label, model_label, quantity, qty_min, qty_max, required, alt_group, alt_mode, phase, meta, specific_resource_id FROM zhl_bundle_item WHERE bundle_id = @b ORDER BY sort_order, id');
         $ic->AddParameter(new Parameter('@b', $bid));
         $ir = $db->Query($ic);
         while ($r = $ir->GetRow()) {
+            // Menge: fest wie bisher — es sei denn, die Position hat einen Bereich (qty_min/qty_max).
+            // Dann darf der Nutzer sie im Formular wählen; `quantity` bleibt die Vorbelegung.
+            $qtyMin = $r['qty_min'] !== null ? max(0, (int)$r['qty_min']) : null;
+            $qtyMax = $r['qty_max'] !== null ? max(0, (int)$r['qty_max']) : null;
+            $qty = (int)$r['quantity'];
+            if ($qtyMin !== null && $qtyMax !== null && $qtyMax >= $qtyMin) {
+                $wish = $_REQUEST['item_qty'][(int)$r['id']] ?? null;
+                if ($wish !== null && is_numeric($wish)) {
+                    $qty = max($qtyMin, min($qtyMax, (int)$wish));
+                }
+            }
             $bundle['items'][] = [
                 'id' => (int)$r['id'],
                 'type_label' => (string)$r['type_label'],
-                'quantity' => (int)$r['quantity'],
+                'model_label' => $r['model_label'] !== null && $r['model_label'] !== '' ? (string)$r['model_label'] : '',
+                'quantity' => $qty,
+                'qty_min' => $qtyMin,
+                'qty_max' => $qtyMax,
                 'required' => (int)$r['required'],
                 'alt_group' => $r['alt_group'] !== null && $r['alt_group'] !== '' ? (string)$r['alt_group'] : null,
                 'alt_mode' => (string)($r['alt_mode'] ?? 'choice'),
