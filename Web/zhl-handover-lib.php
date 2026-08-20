@@ -293,8 +293,9 @@ function zhl_handover_list(
     bool $upcomingOnly = false
 ): array {
     $devices = zhl_handover_devices_sql();
+    // Eine Subquery genügt: resource_name IST bei pickup/return die Geräteliste (r.name ist dort
+    // NULL). Sie zweimal zu berechnen kostete nur.
     $sql = "SELECT h.*, COALESCE(r.name, $devices) AS resource_name,
-                   $devices AS device_names,
                    EXISTS(SELECT 1 FROM zhl_handover_check c
                           WHERE c.type = h.type
                             AND (c.reference_number = h.reference_number OR c.handover_token = h.handover_token)) AS has_check
@@ -478,7 +479,6 @@ function zhl_handover_planned(string $startUtc, string $endUtc, ?string $type = 
         "SELECT h.id, h.handover_token, h.reference_number, h.resource_id, h.type, h.status,
                 h.scheduled_start_utc, h.scheduled_end_utc, h.staff_role, h.terminplaner_booking_id,
                 COALESCE(r.name, $devices) AS resource_name,
-                $devices AS device_names,
                 COALESCE(ue.rueckgabeort, $orte) AS rueckgabeort,
                 $borrower
          FROM zhl_booking_handover h

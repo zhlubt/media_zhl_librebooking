@@ -42,9 +42,33 @@ SELECT x.id, x.keep_id FROM (
 ) AS x
  WHERE x.keep_id IS NOT NULL AND x.keep_id <> x.id;
 
+-- SICHERHEITS-VORPRÜFUNG: nur zusammenführen, was auch wirklich gleich ist. Unterscheiden sich
+-- Status, Zeiten, Terminplaner-Buchung oder Zuständige, ginge beim DELETE Information verloren —
+-- dann bricht die Migration mit einer Fehlermeldung ab, statt still zu löschen.
+-- (Auf media.zhl-ubt.de am 20.08.2026 geprüft: alle 27 Dubletten waren identisch.)
+SELECT IF(COUNT(*) = 0, 'ok',
+          (SELECT CONCAT('ABBRUCH: ', COUNT(*), ' Dubletten unterscheiden sich vom Ueberlebenden')
+             FROM zhl_tmp_remap)) INTO @guard
+  FROM zhl_tmp_remap m
+  JOIN zhl_booking_handover alt ON alt.id = m.old_id
+  JOIN zhl_booking_handover neu ON neu.id = m.new_id
+ WHERE NOT (alt.status <=> neu.status
+        AND alt.scheduled_start_utc <=> neu.scheduled_start_utc
+        AND alt.scheduled_end_utc <=> neu.scheduled_end_utc
+        AND alt.terminplaner_booking_id <=> neu.terminplaner_booking_id
+        AND alt.staff_member_id <=> neu.staff_member_id);
+
+-- Erzwingt den Abbruch: bei 'ok' harmlos, sonst schlägt die Division fehl.
+SELECT IF(@guard = 'ok', 1, (SELECT 1 UNION ALL SELECT 2)) INTO @guard_check;
+
 UPDATE zhl_self_return sr
   JOIN zhl_tmp_remap m ON m.old_id = sr.handover_id
    SET sr.handover_id = m.new_id;
+
+-- Historische Mahn-Notizen mitziehen (Tabelle ist auf Prod leer, gehört aber dazu).
+UPDATE zhl_overdue_notice n
+  JOIN zhl_tmp_remap m ON m.old_id = n.handover_id
+   SET n.handover_id = m.new_id;
 
 UPDATE zhl_rueckgabe_mahnung ma
   JOIN zhl_tmp_remap m ON m.old_id = ma.handover_id

@@ -150,7 +150,7 @@ class ZhlBundlesAdminPresenter
         $typeToDevices = $this->typeToDevices($db);
         $resById = $this->resourceNames($db);
 
-        $reader = $db->Query(new AdHocCommand('SELECT id, bundle_id, type_label, quantity, required, note, sort_order, specific_resource_id FROM zhl_bundle_item ORDER BY bundle_id, sort_order, id'));
+        $reader = $db->Query(new AdHocCommand('SELECT id, bundle_id, type_label, model_label, quantity, qty_min, qty_max, required, alt_group, alt_mode, note, sort_order, specific_resource_id FROM zhl_bundle_item ORDER BY bundle_id, sort_order, id'));
         while ($row = $reader->GetRow()) {
             $bid = (int)$row['bundle_id'];
             if (!isset($bundles[$bid])) {
@@ -166,8 +166,18 @@ class ZhlBundlesAdminPresenter
                 $names = [];
             } else {
                 $names = $typeToDevices[$row['type_label']] ?? [];
+                // Mit Modellfilter zeigt die Position NICHT auf alle Geräte des Typs, sondern nur
+                // auf die dieses Modells — sonst behauptet der Editor mehr, als die Position bucht.
+                $model = trim((string)($row['model_label'] ?? ''));
+                if ($model !== '') {
+                    $names = $this->devicesOfModel($db, (string)$row['type_label'], $model);
+                }
                 $row['resolvedKind'] = empty($names) ? 'none' : 'type';
             }
+            // Mengenangabe für die Anzeige: fester Wert oder Bereich.
+            $row['qtyLabel'] = ($row['qty_min'] !== null && $row['qty_max'] !== null)
+                ? ((int)$row['qty_min'] . '–' . (int)$row['qty_max'] . ' (Vorgabe ' . (int)$row['quantity'] . ')')
+                : (string)(int)$row['quantity'];
             $row['resolvedCount'] = count($names);
             $row['resolvedLabel'] = implode(', ', $names); // im Template fertig escapen
             $bundles[$bid]['items'][] = $row;
@@ -179,6 +189,31 @@ class ZhlBundlesAdminPresenter
         $this->page->SetKnownModels(array_values(array_unique(ZhlBundleResolver::ModelMap())));
         $this->page->SetDifficulties(self::DIFFICULTIES);
         $this->page->SetEinweisungLevels(self::EINWEISUNG_LEVELS);
+    }
+
+    /**
+     * Gerätenamen eines Typs, eingeschränkt auf EIN Modell.
+     * @return string[]
+     */
+    private function devicesOfModel($db, string $typeLabel, string $model): array
+    {
+        $typeMap = ZhlBundleResolver::TypeMap();
+        $modelMap = ZhlBundleResolver::ModelMap();
+        $ids = [];
+        foreach ($typeMap as $rid => $t) {
+            if ($t === $typeLabel && ($modelMap[$rid] ?? '') === $model) {
+                $ids[] = (int)$rid;
+            }
+        }
+        $names = $this->resourceNames($db);
+        $out = [];
+        foreach ($ids as $rid) {
+            if (isset($names[$rid])) {
+                $out[] = $names[$rid];
+            }
+        }
+        sort($out);
+        return $out;
     }
 
     /**

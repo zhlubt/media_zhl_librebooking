@@ -57,6 +57,21 @@ class ZhlHandoverCheckPage extends SecurePage
             $stmt->execute([$type, $ref, $token]);
             $handover = $stmt->fetch() ?: null;
         }
+        // Alt-Token ohne Vorgang: Migration 023 hat je Buchung EINE Zeile behalten, die übrigen
+        // Tokens zeigen seither ins Leere. `zhl_handover_token` kennt aber noch die Buchung —
+        // darüber die überlebende Zeile finden, damit alte QR-Codes und Links weiter funktionieren.
+        if ($handover === null && $token !== '') {
+            $lookup = $pdo->prepare('SELECT reference_number FROM zhl_handover_token WHERE handover_token = ?');
+            $lookup->execute([$token]);
+            $altRef = (string)($lookup->fetchColumn() ?: '');
+            if ($altRef !== '') {
+                $stmt = $pdo->prepare(
+                    "SELECT * FROM zhl_booking_handover WHERE type = ? AND reference_number = ? ORDER BY id DESC LIMIT 1"
+                );
+                $stmt->execute([$type, $altRef]);
+                $handover = $stmt->fetch() ?: null;
+            }
+        }
         if ($resourceId === 0 && $handover && $handover['resource_id']) {
             $resourceId = (int)$handover['resource_id'];
         }
@@ -94,7 +109,15 @@ class ZhlHandoverCheckPage extends SecurePage
         $error = '';
         if ($this->IsPost() && $this->GetForm('action') === 'save') {
             $this->EnforceCSRFCheck();
-            // Kontext-Pflicht (Codex): kein zuordnungsloses Protokoll zulassen.
+            // Kontext-Pflicht (Codex): kein zuordnungsloses Protokoll zulassen. Ein Token oder eine
+            // Buchungsnummer allein reicht NICHT — es muss auch wirklich ein Vorgang dahinterstehen,
+            // sonst meldete die Seite Erfolg, ohne dass irgendeine Übergabe auf 'done' ginge.
+            if ($handover === null && $resourceId === 0) {
+                $this->Render($session, $ref, $token, $type, $resourceId, $resourceName, $devices, $accessoriesByDevice, false,
+                    'Zu diesem Link gibt es keine offene ' . ($type === 'return' ? 'Rückgabe' : 'Übergabe')
+                    . ' — bitte den Vorgang in der Übersicht öffnen.');
+                return;
+            }
             if ($token === '' && $ref === '' && $resourceId === 0) {
                 $this->Render($session, $ref, $token, $type, $resourceId, $resourceName, $devices, $accessoriesByDevice, false,
                     'Kein Übergabe-Kontext (Vorgang oder Gerät) erkannt — Protokoll nicht gespeichert.');

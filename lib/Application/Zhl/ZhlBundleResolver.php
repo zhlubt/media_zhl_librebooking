@@ -463,6 +463,10 @@ class ZhlBundleResolver
                 . 'FROM reservation_resources rr '
                 . 'JOIN reservation_series rs ON rs.series_id = rr.series_id AND rs.status_id <> 2 '
                 . 'JOIN reservation_instances ri ON ri.series_id = rs.series_id '
+                // Nur ABGESCHLOSSENE Ausleihen zählen. Ohne diese Bedingung würde eine Buchung in
+                // sechs Monaten wie eine gerade erfolgte Nutzung wirken und das Gerät dauerhaft
+                // nach hinten sortieren, obwohl es tatsächlich lange nicht dran war.
+                . 'AND ri.end_date <= UTC_TIMESTAMP() '
                 . 'GROUP BY rr.resource_id'
             );
             $reader = $db->Query($cmd);

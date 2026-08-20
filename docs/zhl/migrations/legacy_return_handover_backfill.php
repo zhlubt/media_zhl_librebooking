@@ -1,4 +1,14 @@
 <?php
+
+/**
+ * ⚠️ NICHT MEHR AUSFÜHREN — überholt durch Migration 023 (20.08.2026).
+ *
+ * Dieses Skript schrieb EINE Rückgabe-Zeile JE GERÄT. Seit Migration 023 gilt: eine Zeile je
+ * BUCHUNG mit `resource_id = NULL`. Ein erneuter Lauf würde das Modell wieder zerstören, weil
+ * seine NOT-EXISTS-Prüfung auf (reference_number, resource_id, type) bei NULL nie greift —
+ * er legte für jedes Gerät erneut eine Zeile an. Der Guard unten verhindert das.
+ */
+
 /**
  * ZHL — Backfill fehlender zhl_booking_handover(type='return')-Zeilen für Ausleihen, die vor
  * Existenz des Übergabe-Moduls gebucht wurden (Altsystem-Übernahme buchung.zhl-ubt.de -> media,
@@ -21,6 +31,12 @@
  */
 
 declare(strict_types=1);
+
+if (PHP_SAPI === 'cli' && !in_array('--ich-weiss-was-ich-tue', $argv ?? [], true)) {
+    fwrite(STDERR, "Abbruch: ueberholt durch Migration 023 (eine Handover-Zeile je Buchung).\n"
+        . "Ein Lauf wuerde je Geraet erneut eine Rueckgabe-Zeile anlegen.\n");
+    exit(1);
+}
 
 require_once '/var/www/private/config/db.php';
 $pdo = get_db_connection();

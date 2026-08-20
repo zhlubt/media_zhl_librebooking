@@ -1086,7 +1086,7 @@ class ZhlBundleBookPresenter
             return null;
         }
         $cmd = new AdHocCommand(
-            'SELECT type_label, quantity, required, alt_group, phase, specific_resource_id '
+            'SELECT type_label, model_label, quantity, qty_min, qty_max, required, alt_group, phase, specific_resource_id '
             . 'FROM zhl_bundle_item WHERE bundle_id = @b ORDER BY sort_order, id'
         );
         $cmd->AddParameter(new Parameter('@b', $bid));
@@ -1109,6 +1109,12 @@ class ZhlBundleBookPresenter
         // Mengenfall — es trägt Einführungs-Level und Hinweistext, die auf Weg 2 verloren gingen.
         $qty = (int)$it['quantity'];
         if ($qty < 2) {
+            return null;
+        }
+        // Trägt die Position einen Modellfilter oder einen Mengenbereich, ginge diese Bedeutung
+        // bei der Umleitung verloren (Weg 2 bekommt nur Typ + feste Menge). Dann bleibt das
+        // Bundle-Formular zuständig.
+        if (!empty($it['model_label']) || $it['qty_min'] !== null || $it['qty_max'] !== null) {
             return null;
         }
         return ['type_label' => (string)$it['type_label'], 'quantity' => $qty];
@@ -1145,9 +1151,12 @@ class ZhlBundleBookPresenter
             $qty = (int)$r['quantity'];
             if ($qtyMin !== null && $qtyMax !== null && $qtyMax >= $qtyMin) {
                 $wish = $_REQUEST['item_qty'][(int)$r['id']] ?? null;
-                if ($wish !== null && is_numeric($wish)) {
-                    $qty = max($qtyMin, min($qtyMax, (int)$wish));
+                if ($wish !== null && !is_array($wish) && is_numeric($wish)) {
+                    $qty = (int)$wish;
                 }
+                // IMMER klemmen — auch ohne Request-Wert. Sonst würde eine im Editor falsch
+                // gepflegte Vorbelegung (quantity außerhalb von min..max) ungeprüft gebucht.
+                $qty = max($qtyMin, min($qtyMax, $qty));
             }
             $bundle['items'][] = [
                 'id' => (int)$r['id'],
