@@ -943,14 +943,25 @@ class ZhlBundleBookPresenter
         $db = ServiceLocator::GetDatabase();
         $tz = $user->Timezone;
 
-        // Leitgerät = erstes erforderliches Main-Item (specific_resource_id oder Typ) → Schedule/Layout-Anker.
         // $mainItems bleibt UNGEFILTERT für die Anzeige (B-remove zeigt alle Positionen mit Häkchen);
         // der Kalender bewertet aber nur die aktuell BEHALTENEN Positionen (keep-gefilterte Kopie).
-        $mainItems = $this->itemsForPhase($bundle, 'main');
-        $leitId = $this->leitResourceId($db, $user, $mainItems);
         // Task C: Pool-bewusster Kalender über ALLE behaltenen Pflichtpositionen (nicht nur das Leitgerät).
         // applyKeepFilter setzt $this->removedIds; das wird unten beim Anzeige-keep-Flag genutzt.
+        $mainItems = $this->itemsForPhase($bundle, 'main');
         $calItems = $this->applyKeepFilter($mainItems);
+
+        // Anker-Gerät für Schedule/Layout, Maximaldauer und Pflicht-Attribute. Bewusst aus DERSELBEN
+        // Quelle wie der Kalender (bundleRequirements, ebenfalls ohne $altChoices wie in
+        // monthGridForBundle) statt aus einer eigenen Item-Schleife. Zwei Gründe:
+        //   1. Die frühere leitResourceId() übersprang jedes Item mit alt_group. Bundle 6 („Podcast
+        //      aufnehmen") besteht seit Migration 024 nur noch aus der auto-Gruppe Shure/Yeti plus einer
+        //      optionalen Position → Anker 0 → gar kein Kalender → „kein buchbares Gerät hinterlegt",
+        //      obwohl beide Mikrofone da sind.
+        //   2. bundleRequirements() filtert die Kandidaten bereits über allowedResourceIds() auf
+        //      buchbar + nicht HIDDEN. Der Anker kann also nicht mehr von einer Ressource stammen,
+        //      die dieser Nutzer überhaupt nicht buchen darf.
+        [$calRequirements, $calCandidateIds] = $this->bundleRequirements($db, $user, $calItems);
+        $leitId = $this->calendarAnchorId($calRequirements);
         $cal = $leitId > 0 ? $this->monthGridForBundle($user, $db, $calItems, $leitId, $aroundYmd) : null;
 
         // Pflicht-Reservierungs-Attribute (z. B. Haftpflichtversicherung) — wie Einzelbuchung.
@@ -966,9 +977,16 @@ class ZhlBundleBookPresenter
             ];
         }
 
-        // Maximale Ausleihdauer (Anzeige): kleinste max_duration der Leitgeräte-Typen, in Tagen.
+        // Maximale Ausleihdauer (Anzeige): kleinste max_duration ÜBER ALLE Pflicht-Kandidaten, in Tagen.
         // 0 = keine Begrenzung. Gilt ab dem Abholtag (Hinweis im Template).
-        $maxSec = $leitId > 0 ? $this->bundleMaxDurationSeconds($db, [$leitId]) : 0;
+        // Vorher zählte nur das Anker-Gerät. Der POST prüft in Schritt 7 aber gegen
+        // bundleMaxDurationSeconds($mainResourceIds), also gegen ALLE aufgelösten Geräte — das Formular
+        // konnte damit mehr Tage versprechen, als der Save danach zulässt. Jetzt zeigt die Anzeige die
+        // konservative (kleinste) Grenze, unabhängig davon, welche Alternative der Resolver später nimmt.
+        // Annahme dabei: max_duration ist innerhalb eines Geräte-Typs einheitlich. Wäre eine einzelne
+        // Einheit strenger als ihre Geschwister, zeigte das Formular diese strengere Grenze, obwohl der
+        // Resolver womöglich eine großzügigere Einheit zuteilt — dann ist die Datenlage zu korrigieren.
+        $maxSec = $this->bundleMaxDurationSeconds($db, $calCandidateIds);
         $maxDays = $maxSec > 0 ? (int)floor($maxSec / 86400) : 0;
 
         // Alternativ-Gruppen (alt_group → [{label, models}]) für Radios (choice) bzw. Checkboxen (multi).
@@ -977,13 +995,53 @@ class ZhlBundleBookPresenter
         // Packliste (quantity 0) + reguläre Items für die Anzeige.
         $display = [];
         $packlist = [];
+        // auto-Gruppen tauchen NICHT bei den Radios auf (buildAltGroups blendet sie aus, der Resolver
+        // wählt selbst). Ohne Sonderbehandlung fielen sie damit aus der Packliste komplett heraus —
+        // bei Bundle 6 wäre das Mikrofon, also das einzige zwingend gebuchte Gerät, unsichtbar gewesen
+        // und nur der optionale Schnitt-PC hätte dort gestanden. Deshalb je auto-Gruppe EINE
+        // zusammengefasste, nicht abwählbare Zeile an der Position ihrer ersten Option.
+        [$displayAutoGroups] = $this->altGroupMeta($mainItems);
+        $autoShown = [];
         foreach ($mainItems as $it) {
             if ((int)$it['quantity'] <= 0) {
                 $packlist[] = ['label' => (string)$it['type_label'], 'meta' => (string)($it['meta'] ?? '')];
                 continue;
             }
             if (isset($it['alt_group']) && $it['alt_group'] !== '') {
-                continue; // Alternativen separat als Radios.
+                $g = (string)$it['alt_group'];
+                if (empty($displayAutoGroups[$g])) {
+                    continue; // choice/multi → separat als Radios bzw. Checkboxen.
+                }
+                if (isset($autoShown[$g])) {
+                    continue; // Gruppe steht schon in der Liste.
+                }
+                $autoShown[$g] = true;
+                $alternativen = [];
+                foreach ($mainItems as $o) {
+                    if ((string)($o['alt_group'] ?? '') === $g && (int)$o['quantity'] > 0
+                        && (string)$o['type_label'] !== (string)$it['type_label']) {
+                        $alternativen[] = (string)$o['type_label'];
+                    }
+                }
+                $hinweis = empty($alternativen)
+                    ? ''
+                    : 'automatisch zugeteilt — sonst ' . implode(' bzw. ', $alternativen);
+                $eigenerMeta = (string)($it['meta'] ?? '');
+                $display[] = [
+                    'id' => (int)$it['id'],
+                    'label' => (string)$it['type_label'],
+                    'model' => (string)($it['model_label'] ?? ''),
+                    'quantity' => (int)$it['quantity'],
+                    'qtyMin' => null,
+                    'qtyMax' => null,
+                    'required' => ((int)$it['required']) === 1,
+                    'meta' => trim($eigenerMeta . ($eigenerMeta !== '' && $hinweis !== '' ? ' · ' : '') . $hinweis),
+                    'keep' => true,
+                    // applyKeepFilter() lässt Alt-Gruppen-Items ohnehin nie weg — also gar kein
+                    // Häkchen rendern statt eines wirkungslosen.
+                    'fixed' => true,
+                ];
+                continue;
             }
             $display[] = [
                 'id' => (int)$it['id'],
@@ -998,6 +1056,7 @@ class ZhlBundleBookPresenter
                 'meta' => (string)($it['meta'] ?? ''),
                 // B-remove: abwählbare Position; bei Fehler-Re-Render die Auswahl des Nutzers behalten.
                 'keep' => !in_array((int)$it['id'], $this->removedIds, true),
+                'fixed' => false,
             ];
         }
 
@@ -1296,22 +1355,38 @@ class ZhlBundleBookPresenter
         return null;
     }
 
-    /** Leitgerät-Ressourcen-ID für den Kalender-Proxy: erstes erforderliches Main-Item. */
-    private function leitResourceId($db, UserSession $user, array $mainItems): int
+    /**
+     * Anker-Gerät für Schedule/Layout, Maximaldauer und Pflicht-Attribute — abgeleitet aus den
+     * Pflicht-Anforderungen von bundleRequirements() (deren Kandidaten schon auf buchbar + nicht
+     * HIDDEN gefiltert sind).
+     *
+     * Reihenfolge-Präferenz: zuerst eine Anforderung OHNE Alternativen (genau ein Options-Set) —
+     * damit bleibt das Verhalten für alle bestehenden Bundles exakt wie vorher. Erst wenn es keine
+     * solche Position gibt, zählt auch eine Alternativgruppe; dort gewinnt die vorderste Option, bei
+     * auto-Gruppen also die per sort_order bevorzugte (Bundle 6: Shure vor Yeti).
+     *
+     * Bewusst KEIN Rückfall auf optionale Positionen: bundleRequirements() ignoriert `required = 0`,
+     * eine rein optionale Anforderungsliste wäre also leer — und allRequirementsFreeInWindow() liefert
+     * für eine leere Liste `true`. Der Kalender wäre dann durchgehend grün, ohne irgendetwas geprüft zu
+     * haben, und der POST würde später an leeren $mainResourceIds scheitern. 0 = kein Kalender, und die
+     * Meldung „kein buchbares Gerät hinterlegt" im Template trifft dann auch wirklich zu.
+     *
+     * @param array[] $requirements aus bundleRequirements(): [ [ ['ids'=>int[],'qty'=>int], … ], … ]
+     */
+    private function calendarAnchorId(array $requirements): int
     {
-        foreach ($mainItems as $it) {
-            if ((int)$it['quantity'] <= 0 || (int)$it['required'] !== 1) {
-                continue;
-            }
-            if (isset($it['alt_group']) && $it['alt_group'] !== '') {
-                continue; // Alternativ-Item nicht als Leitgerät.
-            }
-            if ($it['specific_resource_id'] !== null) {
-                return (int)$it['specific_resource_id'];
-            }
-            $ids = $this->resourceIdsOfType($db, (string)$it['type_label']);
-            if (!empty($ids)) {
-                return (int)$ids[0];
+        foreach ([true, false] as $singleOptionOnly) {
+            foreach ($requirements as $optionSets) {
+                if ($singleOptionOnly && count($optionSets) !== 1) {
+                    continue; // Alternativgruppe — erst im zweiten Durchgang.
+                }
+                foreach ($optionSets as $set) {
+                    foreach ($set['ids'] as $rid) {
+                        if ((int)$rid > 0) {
+                            return (int)$rid;
+                        }
+                    }
+                }
             }
         }
         return 0;
@@ -1663,7 +1738,7 @@ class ZhlBundleBookPresenter
 
     private function buildEinfVm($db, UserSession $user, array $mainItems, string $aroundYmd, string $loanEndYmd, $tz, string $mode = 'zusammen', array $altChoices = []): ?array
     {
-        $rid = $this->firstTypeResourceNeeding($db, $user, $mainItems, 'einf', $altChoices);
+        $rid = $this->einfResourceForPeriod($db, $user, $mainItems, $aroundYmd, $loanEndYmd, $tz, $altChoices);
         if ($rid <= 0) {
             return null;
         }
@@ -1694,6 +1769,45 @@ class ZhlBundleBookPresenter
             // (>1 → Hinweis im Picker, dass ein gemeinsamer Termin alle Geräte abdeckt.)
             'coveredDevices' => $this->einfCoveredDeviceLabels($db, $user, $mainItems),
         ];
+    }
+
+    /**
+     * Gerät, dessen Einführungspflicht für [$start..$end] TATSÄCHLICH gilt.
+     *
+     * firstTypeResourceNeeding() prüft typbasiert und schließt auto-Alternativgruppen bewusst nie ein
+     * (altGroupItemExcluded) — es findet dort also immer die vorderste Option. Bundle 6: Shure hat
+     * einfuehrung='notwendig', der nachrangige Yeti nur 'moeglich'. An einem Tag, an dem das Shure belegt
+     * ist und der Resolver in Wahrheit das Yeti zuteilt, hätte der Nutzer trotzdem eine zwingende
+     * Shure-Einführung vorgesetzt bekommen — und ohne freien Termin wäre der Submit gesperrt gewesen,
+     * obwohl die Buchung zulässig ist. Der POST prüft in Schritt 4 längst gegen die AUFGELÖSTEN Geräte
+     * (firstResourceNeedingEinf($mainResourceIds)); hier wird der Render-/AJAX-Pfad daran angeglichen.
+     *
+     * Bewusst ohne Admin-/Zertifikats-Gate: buildEinfVm() braucht den $rid auch für Admins, um die
+     * Kurzfassung („keine Einführung nötig") aufzulösen. Schlägt die Auflösung fehl (Zeitraum nicht
+     * erfüllbar), bleibt die typbasierte Schätzung als Rückfall — lieber einen Termin zu viel anbieten
+     * als einen nötigen zu verschweigen.
+     *
+     * @param array[] $mainItems keep-gefilterte Main-Items
+     * @return int Ressourcen-ID mit einfuehrung='notwendig', sonst 0
+     */
+    private function einfResourceForPeriod($db, UserSession $user, array $mainItems, string $start, string $end, $tz, array $altChoices): int
+    {
+        try {
+            $begin = Date::Parse($start . ' 00:00:00', $tz);
+            $stop = Date::Parse($end . ' 00:00:00', $tz)->AddDays(1);
+            $phase = $this->buildResolver($user)->ResolvePhase($mainItems, $begin, $stop, $altChoices, $user, 'main');
+            if ($phase->satisfiable) {
+                foreach ($phase->AllResourceIds() as $rid) {
+                    if ($this->lookupUebergabe($db, (int)$rid)['einfuehrung'] === 'notwendig') {
+                        return (int)$rid;
+                    }
+                }
+                return 0; // aufgelöst, aber kein einführungspflichtiges Gerät dabei
+            }
+        } catch (Exception $e) {
+            Log::Error('ZHL-Bundle Einführung: Auflösung für %s..%s fehlgeschlagen (%s) — typbasierter Rückfall', $start, $end, $e->getMessage());
+        }
+        return $this->firstTypeResourceNeeding($db, $user, $mainItems, 'einf', $altChoices);
     }
 
     /**

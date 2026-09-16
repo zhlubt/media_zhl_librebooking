@@ -74,7 +74,7 @@
 					{foreach from=$DisplayItems item=it}
 						<li>
 							<label class="zhl-keep">
-								<input type="checkbox" name="keep_item[]" value="{$it.id}"{if $it.keep} checked{/if}>
+								{if !$it.fixed}<input type="checkbox" name="keep_item[]" value="{$it.id}"{if $it.keep} checked{/if}>{/if}
 								<span class="zhl-keep-label">{if $it.qtyMin !== null && $it.qtyMax !== null && $it.qtyMax > $it.qtyMin}<input class="zhl-qty" type="number" name="item_qty[{$it.id}]" min="{$it.qtyMin}" max="{$it.qtyMax}" value="{$it.quantity}" aria-label="Anzahl {$it.label|escape}">×{else}{$it.quantity}×{/if} {$it.label|escape}{if $it.model} <span class="zhl-it-note">nur {$it.model|escape}</span>{/if}{if !$it.required} <span class="zhl-opt">optional</span>{/if}{if $it.meta} <span class="zhl-it-note">{$it.meta|escape}</span>{/if}</span>
 							</label>
 						</li>
