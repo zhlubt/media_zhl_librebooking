@@ -4,7 +4,7 @@
  *
  * Liefert als ein VCALENDAR:
  *   • geplante Übergaben, Rückgaben und Einführungen (zhl_booking_handover)
- *   • Videostudio-Buchungen (echte Reservierungen des Studios selbst)
+ *   • Studio-Buchungen Video- und Podcaststudio (echte Reservierungen der Studios selbst)
  * Andere Geräte-Ausleihen kommen bewusst NICHT in den Kalender (zu viele Termine).
  *
  * Auth über ?key=<secret> gegen config/zhl-calendar.php['key'] (Outlook abonniert die
@@ -399,8 +399,9 @@ foreach ($handovers as $r) {
     ]);
 }
 
-// --- Videostudio-Buchungen ---
+// --- Studio-Buchungen (Video- und Podcaststudio) ---
 foreach ($studio as $s) {
+    $studioLabel = stripos((string)($s['resource_name'] ?? ''), 'Podcaststudio') !== false ? 'Podcaststudio' : 'Videostudio';
     $start = $icsStamp($s['start_date'] ?? null);
     $end = $icsStamp($s['end_date'] ?? null);
     if ($start === null || $end === null) {
@@ -415,13 +416,13 @@ foreach ($studio as $s) {
     $ref = (string)($s['reference_number'] ?? '');
     $pending = ((int)($s['status_id'] ?? 1) === 3); // 3 = Pending (Genehmigung offen)
 
-    $summary = 'Videostudio: ' . ($title !== '' ? $title : $owner);
+    $summary = $studioLabel . ': ' . ($title !== '' ? $title : $owner);
     if ($pending) {
         $summary .= ' (Genehmigung offen)';
     }
 
     $descParts = [
-        'Videostudio-Buchung',
+        $studioLabel . '-Buchung',
         'Bucher:in: ' . $owner,
     ];
     if ($email !== '') {
@@ -447,7 +448,7 @@ foreach ($studio as $s) {
         'start' => $start,
         'end' => $end,
         'summary' => $summary,
-        'location' => (string)($s['resource_name'] ?? 'ZHL Videostudio'),
+        'location' => (string)($s['resource_name'] ?? ('ZHL ' . $studioLabel)),
         'description' => implode("\n", $descParts),
         'url' => ($ref !== '' && $detailBase !== '') ? $detailBase . rawurlencode($ref) : '',
         'status' => $pending ? 'TENTATIVE' : 'CONFIRMED',

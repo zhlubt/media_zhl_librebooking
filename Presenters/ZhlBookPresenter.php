@@ -2065,7 +2065,7 @@ class ZhlBookPresenter
     /**
      * D2: Begleit-Mail mit Info-Material zu den gebuchten Medien an den Ausleihenden.
      * Nur wenn der Nutzer eine Mail-Adresse hat UND mindestens ein gebuchter Geräte-Typ einen
-     * Info-Link gepflegt hat. Kapselt alles in try/catch — die Buchung darf nie kippen.
+     * Info-Link oder Zugangshinweis gepflegt hat. Kapselt alles in try/catch — die Buchung darf nie kippen.
      */
     private function sendMediaInfoMail($db, UserSession $user, string $ref): void
     {
@@ -2073,12 +2073,12 @@ class ZhlBookPresenter
             if (trim((string)$user->Email) === '') {
                 return;
             }
-            $infos = ZhlTypeInfo::ForReference($db, $ref, true);
+            $infos = ZhlTypeInfo::ForReferenceForEmail($db, $ref);
             if (empty(ZhlTypeInfo::DedupByType($infos))) {
-                return; // kein Info-Link vorhanden → keine Begleit-Mail
+                return; // weder Info-Link noch Zugangshinweis → keine Begleit-Mail
             }
             $name = trim($user->FirstName . ' ' . $user->LastName);
-            $intro = 'vielen Dank für deine Buchung! Hier sind die passenden Anleitungen zu deinen Medien.';
+            $intro = 'vielen Dank für deine Buchung! Hier sind die passenden Anleitungen und Zugangsinfos zu deinen Medien.';
             // Konkret reservierte Einheit(en) benennen — bei einer Pool-Ersatzzuteilung ist das ein
             // anderes Gerät als das angeklickte, und der Geräte-TYP allein sagt das nicht.
             $devices = $this->reservedResourceNames($ref);

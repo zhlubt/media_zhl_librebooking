@@ -166,6 +166,7 @@ class ZhlDashboardPresenter
             ['key' => 'mikro', 'label' => 'Mikrofone', 'label_en' => 'Microphones',
                 'types' => ['Funkmikrofon (mit zwei Sendern)', 'Podcast-Mikrofon', 'Podcast-Mikrofon (Shure)', 'Podcast-Mikrofon (Yeti)'], 'note' => ''],
             ['key' => 'videostudio', 'label' => 'Videostudio', 'label_en' => 'Video studio', 'types' => ['Videostudio'], 'note' => ''],
+            ['key' => 'podcaststudio', 'label' => 'Podcaststudio', 'label_en' => 'Podcast studio', 'types' => ['Podcaststudio'], 'note' => ''],
             ['key' => 'smartphone', 'label' => 'Smartphone-Video-Kit', 'label_en' => 'Smartphone video kit', 'types' => ['Smartphone-Video-Kit'], 'note' => ''],
             ['key' => 'kamera', 'label' => 'Kameras', 'label_en' => 'Cameras',
                 'types' => ['Profi-Kamera', 'Einfache Allround-Kamera', 'Objektiv', 'Gimbal', 'Stativ', 'Kleines Kamerastativ', 'Richtmikrofon'], 'note' => ''],

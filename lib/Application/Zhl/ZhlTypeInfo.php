@@ -45,12 +45,26 @@ class ZhlTypeInfo
      * Gebuchte Geräte einer Reservierung mit der Info ihres Geräte-Typs.
      * Listet ALLE gebuchten Geräte; `url`/`text` sind leer, wenn für den Typ nichts gepflegt ist.
      *
-     * `hint` (Zugangshinweis, z. B. Tresor-Code) ist VERTRAULICH und wird nur mit $withHint=true
-     * geladen — ausschließlich für die Bestätigungs-Mail an den Buchenden. Die Erfolgsseite lädt
-     * per ?booked=<ref> ohne Besitz-Prüfung und darf den Hinweis daher nie bekommen.
+     * `hint` ist hier immer leer — Zugangshinweise liefert nur ForReferenceForEmail(). Die Erfolgsseite
+     * lädt per ?booked=<ref> ohne Besitz-Prüfung und darf den Hinweis daher nie bekommen.
      * @return array<int,array{device:string,type:string,url:string,text:string,hint:string}>
      */
-    public static function ForReference($db, string $ref, bool $withHint = false): array
+    public static function ForReference($db, string $ref): array
+    {
+        return self::Resolve($db, $ref, false);
+    }
+
+    /**
+     * Wie ForReference(), zusätzlich mit dem VERTRAULICHEN Zugangshinweis (mail_hint, z. B. Tresor-Code).
+     * NUR für die Bestätigungs-Mail an den Buchenden aufrufen — nie für eine Seite oder ein Log.
+     * @return array<int,array{device:string,type:string,url:string,text:string,hint:string}>
+     */
+    public static function ForReferenceForEmail($db, string $ref): array
+    {
+        return self::Resolve($db, $ref, true);
+    }
+
+    private static function Resolve($db, string $ref, bool $withHint): array
     {
         $out = [];
         if (trim($ref) === '') {

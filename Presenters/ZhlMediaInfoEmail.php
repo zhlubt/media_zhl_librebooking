@@ -10,7 +10,8 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEmailLayout.php');
  * Geht nach erfolgreicher Buchung an den Ausleihenden (To) und listet je gebuchtem Geräte-TYP
  * (Kategorie) EINEN Info-Link — mehrere Einheiten desselben Typs (z. B. drei DJI Mics) erscheinen
  * dank ZhlTypeInfo::DedupByType nur einmal. Layout via [[ZhlEmailLayout]] (grüner Kopf #009260).
- * Wird nur versandt, wenn überhaupt ein Info-Link vorhanden ist (Aufrufer prüft das).
+ * Enthält auch vertrauliche Zugangshinweise (Tresor-Code) — Aufrufer übergeben ForReferenceForEmail().
+ * Wird nur versandt, wenn ein Info-Link oder Zugangshinweis vorhanden ist (Aufrufer prüft das).
  *
  * EmailMessage-Subklassen-Falle: KEINE Props mit Basisklassen-Namen ($email/$name/...) — daher
  * durchgängig zhl-präfixierte Eigenschaften (vgl. ZhlHauspostEmail).
@@ -69,7 +70,7 @@ class ZhlMediaInfoEmail extends EmailMessage
             'subtitle' => $this->zhlRef !== '' ? 'Buchungsnummer ' . $this->zhlRef : '',
             'bodyHtml' => $body,
             'footer' => 'Diese Mail begleitet deine Buchung bei der ZHL-Medienausleihe · Universität Bayreuth. '
-                . 'Pro Geräte-Typ ist ein Anleitungs-Link aufgeführt.',
+                . 'Pro Geräte-Typ sind Anleitung und ggf. Zugangsinfos aufgeführt. Zugangscodes bitte nicht weitergeben.',
         ]);
     }
 }

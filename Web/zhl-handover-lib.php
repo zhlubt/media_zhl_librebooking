@@ -498,11 +498,11 @@ function zhl_handover_planned(string $startUtc, string $endUtc, ?string $type = 
     return $stmt->fetchAll();
 }
 
-/** Resource-IDs des/der Videostudio-Geräte (Name enthält „Videostudio"). */
+/** Resource-IDs der Studios (Name enthält „Videostudio" oder „Podcaststudio") für den Kalender-Feed. */
 function zhl_videostudio_resource_ids(): array
 {
     $stmt = zhl_handover_db()->query(
-        "SELECT resource_id FROM resources WHERE name LIKE '%Videostudio%' ORDER BY resource_id"
+        "SELECT resource_id FROM resources WHERE name LIKE '%Videostudio%' OR name LIKE '%Podcaststudio%' ORDER BY resource_id"
     );
     return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 }

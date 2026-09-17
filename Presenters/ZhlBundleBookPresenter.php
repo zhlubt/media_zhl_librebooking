@@ -875,15 +875,15 @@ class ZhlBundleBookPresenter
             if (trim((string)$user->Email) === '') {
                 return;
             }
-            $infos = ZhlTypeInfo::ForReference($db, $mainRef, true);
+            $infos = ZhlTypeInfo::ForReferenceForEmail($db, $mainRef);
             if (trim($afterRef) !== '') {
-                $infos = array_merge($infos, ZhlTypeInfo::ForReference($db, $afterRef, true));
+                $infos = array_merge($infos, ZhlTypeInfo::ForReferenceForEmail($db, $afterRef));
             }
             if (empty(ZhlTypeInfo::DedupByType($infos))) {
-                return; // kein Info-Link vorhanden → keine Begleit-Mail
+                return; // weder Info-Link noch Zugangshinweis → keine Begleit-Mail
             }
             $name = trim($user->FirstName . ' ' . $user->LastName);
-            $intro = 'vielen Dank für deine Bundle-Buchung! Hier sind die passenden Anleitungen zu deinen Medien.';
+            $intro = 'vielen Dank für deine Bundle-Buchung! Hier sind die passenden Anleitungen und Zugangsinfos zu deinen Medien.';
             // Wie bei der Einzelbuchung: die KONKRET reservierten Einheiten benennen. Der Geräte-Typ
             // allein („5× VR-Brille") sagt nicht, ob es Quest 3 oder Pico werden.
             $devices = ZhlBookingDevices::NamesFor($db, $mainRef);
