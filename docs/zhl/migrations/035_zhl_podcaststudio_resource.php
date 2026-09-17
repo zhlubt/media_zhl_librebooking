@@ -13,10 +13,15 @@
  *
  * Modi (im Container, App-Wurzel /var/www/html):
  *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php               Dry-Run: Ist-Zustand + Plan
- *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php --create      anlegen, VERSTECKT (status 0,
- *                                                                            autoassign 0, keine Nutzerrechte)
+ *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php --create      anlegen, VORBEREITET (status 2 =
+ *                                                                            nicht verfügbar, autoassign 0, keine
+ *                                                                            Nutzerrechte): nicht im öffentlichen
+ *                                                                            Katalog (nur status 1), für Nicht-Admins
+ *                                                                            unsichtbar, Admins können zhl-book.php
+ *                                                                            prüfen (loadResource blendet nur status 0 aus)
  *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php --activate    sichtbar + buchbar: status 1,
- *                                                                            autoassign 1, Rechte wie Vorlage
+ *                                                                            autoassign 1, Rechte = exakt die
+ *                                                                            Full-Nutzermenge der Vorlage
  *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php --deactivate  Rollback nach Freischaltung:
  *                                                                            status 0, autoassign 0 (löscht nichts)
  * Jeder Schreib-Modus läuft in einer Transaktion und endet mit einem Read-back (Exit 1 bei Abweichung).
@@ -33,9 +38,16 @@ const OPEN_TO_HOUR = 21;
 const WEEKDAYS_OPEN = [1, 2, 3, 4, 5];   // DayOfWeek: 0=So … 6=Sa
 const CODE_RESERVABLE = 1;               // SchedulePeriod::RESERVABLE
 const CODE_BLOCKED = 2;                  // SchedulePeriod::NONRESERVABLE
-const STATUS_HIDDEN = 0;
-const STATUS_AVAILABLE = 1;
+const STATUS_HIDDEN = 0;       // ResourceStatus::HIDDEN
+const STATUS_AVAILABLE = 1;    // ResourceStatus::AVAILABLE
+const STATUS_PREPARED = 2;     // ResourceStatus::UNAVAILABLE
 const PERMISSION_FULL = 0;
+
+// Jeder unerwartete Fehler (Config, Vorlage fehlt, Guard) → Exit 1 statt 255 mit Stacktrace.
+set_exception_handler(function (Throwable $e) {
+    fwrite(STDERR, 'FEHLER: ' . $e->getMessage() . "\n");
+    exit(1);
+});
 
 $mode = $argv[1] ?? '';
 if (!in_array($mode, ['', '--create', '--activate', '--deactivate'], true)) {
@@ -145,6 +157,7 @@ if ($foreignType) {
 echo "Vorlage: rid $tplRid, schedule {$tplSched['schedule_id']}, layout {$tplLayout['layout_id']} ({$tplLayout['timezone']})\n";
 echo 'Ist: ' . ($existing ? json_encode($existing[0]) : 'keine Ressource „' . NAME . '"') . "\n";
 
+/** Prüft den Zustand vollständig; $expectStatus bestimmt autoassign- und Rechte-Erwartung. */
 function readBack(PDO $pdo, int $rid, int $tplRid, int $expectStatus): bool
 {
     $ok = true;
@@ -159,6 +172,10 @@ function readBack(PDO $pdo, int $rid, int $tplRid, int $expectStatus): bool
     echo "  schedule {$s['schedule_id']} „{$s['name']}\": layout={$s['layout_id']} weekdaystart={$s['weekdaystart']} public_id={$s['public_id']}\n";
     if ((int)$r['status_id'] !== $expectStatus) {
         $fail("status_id {$r['status_id']} ≠ $expectStatus");
+    }
+    $expectAutoassign = $expectStatus === STATUS_AVAILABLE ? 1 : 0;
+    if ((int)$r['autoassign'] !== $expectAutoassign) {
+        $fail("autoassign {$r['autoassign']} ≠ $expectAutoassign");
     }
     if ((int)$l['layout_type'] !== 0) {
         $fail('layout_type ≠ 0');
@@ -175,6 +192,13 @@ function readBack(PDO $pdo, int $rid, int $tplRid, int $expectStatus): bool
         $got[(int)$b['day_of_week']][] = [$b['start_time'], $b['end_time'], (int)$b['availability_code']];
     }
     $plan = plannedBlocks();
+    $unexpectedDays = array_diff(array_keys($got), array_keys($plan));
+    if ($unexpectedDays) {
+        $fail('unerwartete Wochentage: ' . implode(',', $unexpectedDays));
+    }
+    if (count($rows) !== array_sum(array_map('count', $plan))) {
+        $fail('Anzahl time_blocks weicht ab');
+    }
     foreach ($plan as $day => $blocks) {
         // 00–07 sortiert vor 07–08 …; der 21–00-Block hat start 21:00 und landet korrekt am Ende.
         if (($got[$day] ?? []) !== $blocks) {
@@ -196,11 +220,17 @@ function readBack(PDO $pdo, int $rid, int $tplRid, int $expectStatus): bool
         $fail('zhl_uebergabe falsch');
     }
 
-    $perm = (int)one($pdo, 'SELECT COUNT(*) n FROM user_resource_permissions WHERE resource_id = ? AND permission_type = ?', [$rid, PERMISSION_FULL])['n'];
-    $tplPerm = (int)one($pdo, 'SELECT COUNT(*) n FROM user_resource_permissions WHERE resource_id = ? AND permission_type = ?', [$tplRid, PERMISSION_FULL])['n'];
-    echo "  Nutzerrechte: $perm (Vorlage $tplPerm)\n";
-    if ($expectStatus === STATUS_AVAILABLE && $perm < $tplPerm) {
-        $fail('weniger Nutzerrechte als die Vorlage');
+    $sig = fn (int $id) => array_map(fn ($u) => $u['user_id'] . '/' . $u['permission_id'] . '/' . $u['permission_type'], all($pdo, 'SELECT user_id, permission_id, permission_type FROM user_resource_permissions WHERE resource_id = ? ORDER BY user_id', [$id]));
+    $mine = $sig($rid);
+    $tpl = $sig($tplRid);
+    echo '  Nutzerrechte: ' . count($mine) . ' (Vorlage ' . count($tpl) . ")\n";
+    if ($expectStatus === STATUS_AVAILABLE) {
+        // Exakt dieselbe Nutzermenge mit denselben Rechten wie die Vorlage — nicht nur „mindestens so viele".
+        if ($mine !== $tpl) {
+            $fail('Nutzerrechte weichen von der Vorlage ab (+' . count(array_diff($mine, $tpl)) . ' / -' . count(array_diff($tpl, $mine)) . ')');
+        }
+    } elseif ($expectStatus === STATUS_PREPARED && $mine) {
+        $fail('vorbereitete Ressource darf keine Nutzerrechte haben');
     }
     return $ok;
 }
@@ -212,7 +242,9 @@ if ($mode === '') {
         . "Plan --activate: status 1, autoassign 1, Nutzerrechte wie rid $tplRid.\n";
     if ($existing) {
         echo "\nRead-back:\n";
-        readBack($pdo, (int)$existing[0]['resource_id'], $tplRid, (int)$existing[0]['status_id']);
+        $dryOk = readBack($pdo, (int)$existing[0]['resource_id'], $tplRid, (int)$existing[0]['status_id']);
+        echo "\nDRY-RUN — nichts geschrieben.\n";
+        exit($dryOk ? 0 : 1);
     }
     echo "\nDRY-RUN — nichts geschrieben.\n";
     exit(0);
@@ -220,8 +252,9 @@ if ($mode === '') {
 
 if ($mode === '--create') {
     if ($existing) {
+        // Erneutes --create ist nur im vorbereiteten Zustand „ok" — eine aktivierte/versteckte Ressource meldet Abweichung.
         echo "Ressource existiert bereits (rid {$existing[0]['resource_id']}) — nichts angelegt.\n";
-        exit(readBack($pdo, (int)$existing[0]['resource_id'], $tplRid, (int)$existing[0]['status_id']) ? 0 : 1);
+        exit(readBack($pdo, (int)$existing[0]['resource_id'], $tplRid, STATUS_PREPARED) ? 0 : 1);
     }
     $pdo->beginTransaction();
     try {
@@ -255,7 +288,7 @@ if ($mode === '--create') {
             'schedule_id' => $scheduleId,
             'legacyid' => null,
             'public_id' => uniquePublicId($pdo, 'resources'),
-            'status_id' => STATUS_HIDDEN,
+            'status_id' => STATUS_PREPARED,
             'resource_status_reason_id' => null,
             'autoassign' => 0,
             'date_created' => $now,
@@ -271,8 +304,8 @@ if ($mode === '--create') {
              VALUES (?, 'nicht_noetig', NULL, 'keine', NULL, NULL, 0, 'slot', NOW(), 0, NULL, 'abgeben', NULL, NULL)"
         )->execute([$rid]);
 
-        echo "Angelegt: layout $layoutId, schedule $scheduleId, resource $rid (versteckt)\nRead-back:\n";
-        if (!readBack($pdo, $rid, $tplRid, STATUS_HIDDEN)) {
+        echo "Angelegt: layout $layoutId, schedule $scheduleId, resource $rid (vorbereitet)\nRead-back:\n";
+        if (!readBack($pdo, $rid, $tplRid, STATUS_PREPARED)) {
             throw new RuntimeException('Read-back fehlgeschlagen');
         }
         $pdo->commit();

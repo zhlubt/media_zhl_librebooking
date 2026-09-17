@@ -29,6 +29,9 @@ class ZhlTypeInfoTest extends TestBase
         $this->assertCount(2, $infos);
         $this->assertSame('', $infos[0]['hint']);
         $this->assertCount(3, $this->db->_Commands, 'keine Hinweis-Abfrage für Seiten-Pfade');
+        foreach ($this->db->_Commands as $cmd) {
+            $this->assertStringNotContainsString('mail_hint', $cmd->GetQuery());
+        }
     }
 
     public function testForReferenceForEmailLoadsHintPerType(): void
@@ -39,6 +42,18 @@ class ZhlTypeInfoTest extends TestBase
 
         $this->assertSame('Code <1234>', $infos[0]['hint']);
         $this->assertSame('', $infos[1]['hint']);
+        $this->assertCount(4, $this->db->_Commands);
+        $this->assertStringNotContainsString('mail_hint', $this->db->_Commands[2]->GetQuery(), 'Info-Map (auch für Tooltips) bleibt ohne Hinweis');
+        $hintSql = $this->db->_Commands[3]->GetQuery();
+        $this->assertStringContainsString('mail_hint', $hintSql);
+        $this->assertStringContainsString('active = 1', $hintSql);
+    }
+
+    public function testBundleTooltipMapNeverSelectsHint(): void
+    {
+        ZhlTypeInfo::Map($this->db);
+
+        $this->assertStringNotContainsString('mail_hint', $this->db->_LastCommand->GetQuery());
     }
 
     public function testDedupKeepsHintOnlyEntriesAndDropsEmptyOnes(): void
