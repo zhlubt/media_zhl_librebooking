@@ -2073,7 +2073,7 @@ class ZhlBookPresenter
             if (trim((string)$user->Email) === '') {
                 return;
             }
-            $infos = ZhlTypeInfo::ForReference($db, $ref);
+            $infos = ZhlTypeInfo::ForReference($db, $ref, true);
             if (empty(ZhlTypeInfo::DedupByType($infos))) {
                 return; // kein Info-Link vorhanden → keine Begleit-Mail
             }

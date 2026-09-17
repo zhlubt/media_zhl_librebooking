@@ -3,7 +3,8 @@
  * ZHL D2 — Info-Material je Geräte-Typ, Admin-Editor (2026-06-26).
  *
  * Pflegt pro Geräte-Typ (Attr „Geräte-Typ") einen Info-Link (Webseite/PDF/Video) + kurzen
- * Info-Text in zhl_type_info. Diese Infos erscheinen:
+ * Info-Text in zhl_type_info, dazu optional einen vertraulichen Zugangshinweis (mail_hint, z. B.
+ * Tresor-Code), der NUR in der Bestätigungs-Mail steht. Die Infos erscheinen:
  *   - nach der Buchung auf der Erfolgsseite + per Bestätigungs-Mail („Geräte-Name → Info-Material"),
  *   - als kleines (i) an den Bundle-Positionen (Assistent).
  *
@@ -65,13 +66,14 @@ class ZhlTypeInfoAdminPage extends SecurePage
             $labels = is_array($_POST['typelabel'] ?? null) ? $_POST['typelabel'] : [];
             $urls = is_array($_POST['info_url'] ?? null) ? $_POST['info_url'] : [];
             $texts = is_array($_POST['info_text'] ?? null) ? $_POST['info_text'] : [];
+            $hints = is_array($_POST['mail_hint'] ?? null) ? $_POST['mail_hint'] : [];
             $actives = is_array($_POST['active'] ?? null) ? $_POST['active'] : [];
 
             $up = $pdo->prepare(
-                'INSERT INTO zhl_type_info (type_label, info_url, info_text, active, updated_at)
-                 VALUES (?, ?, ?, ?, NOW())
+                'INSERT INTO zhl_type_info (type_label, info_url, info_text, mail_hint, active, updated_at)
+                 VALUES (?, ?, ?, ?, ?, NOW())
                  ON DUPLICATE KEY UPDATE info_url = VALUES(info_url), info_text = VALUES(info_text),
-                     active = VALUES(active), updated_at = NOW()'
+                     mail_hint = VALUES(mail_hint), active = VALUES(active), updated_at = NOW()'
             );
             $n = 0;
             $pdo->beginTransaction();
@@ -89,8 +91,10 @@ class ZhlTypeInfoAdminPage extends SecurePage
                     $url = mb_substr($url, 0, 500);
                     $text = trim((string)($texts[$i] ?? ''));
                     $text = $text === '' ? null : mb_substr($text, 0, 1000);
+                    $hint = trim((string)($hints[$i] ?? ''));
+                    $hint = $hint === '' ? null : mb_substr($hint, 0, 1000);
                     $active = !empty($actives[$i]) ? 1 : 0;
-                    $up->execute([$label, $url, $text, $active]);
+                    $up->execute([$label, $url, $text, $hint, $active]);
                     $n++;
                 }
                 $pdo->commit();
@@ -108,7 +112,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
 
         // Bestehende Infos laden und mit der Typenliste mergen.
         $existing = [];
-        foreach ($pdo->query('SELECT type_label, info_url, info_text, active FROM zhl_type_info') as $r) {
+        foreach ($pdo->query('SELECT type_label, info_url, info_text, mail_hint, active FROM zhl_type_info') as $r) {
             $existing[(string)$r['type_label']] = $r;
         }
         $types = array_keys($validTypes);
@@ -171,6 +175,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
     <ul class="mb-0 mt-1">
       <li>Nach der Buchung auf der <b>Erfolgsseite</b> und in der <b>Bestätigungs-Mail</b>: „<i>Geräte-Name → Info-Material</i>".</li>
       <li>Als kleines <b>ℹ</b> an den <b>Bundle-Positionen</b> im Assistenten.</li>
+      <li>Der <b>Zugangshinweis</b> (z. B. „Code für den Transponder-Tresor: 1234") steht <b>nur in der Bestätigungs-Mail</b> an den Buchenden — nicht auf der Erfolgsseite, nicht am ℹ.</li>
       <li>Der <b>Link</b> muss mit <code>http://</code> oder <code>https://</code> beginnen (Webseite, PDF oder Video). Leer = kein Info-Link.</li>
     </ul>
   </div>
@@ -183,6 +188,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
             <th style="min-width:220px">Geräte-Typ</th>
             <th style="min-width:320px">Info-Link (http/https)</th>
             <th style="min-width:260px">Info-Text (optional)</th>
+            <th style="min-width:240px">Zugangshinweis — nur Mail (optional)</th>
             <th class="text-center">aktiv</th>
           </tr>
         </thead>
@@ -197,6 +203,8 @@ class ZhlTypeInfoAdminPage extends SecurePage
                        value="<?= $h($e['info_url'] ?? '') ?>" placeholder="https://…"></td>
             <td><input class="form-control form-control-sm" type="text" name="info_text[<?= $i ?>]" maxlength="1000"
                        value="<?= $h($e['info_text'] ?? '') ?>" placeholder="kurzer Hinweis"></td>
+            <td><input class="form-control form-control-sm" type="text" name="mail_hint[<?= $i ?>]" maxlength="1000" autocomplete="off"
+                       value="<?= $h($e['mail_hint'] ?? '') ?>" placeholder="z. B. Tresor-Code"></td>
             <td class="text-center">
               <input class="form-check-input" type="checkbox" name="active[<?= $i ?>]" value="1" <?= $act ? 'checked' : '' ?>>
             </td>

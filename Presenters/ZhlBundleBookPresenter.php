@@ -875,9 +875,9 @@ class ZhlBundleBookPresenter
             if (trim((string)$user->Email) === '') {
                 return;
             }
-            $infos = ZhlTypeInfo::ForReference($db, $mainRef);
+            $infos = ZhlTypeInfo::ForReference($db, $mainRef, true);
             if (trim($afterRef) !== '') {
-                $infos = array_merge($infos, ZhlTypeInfo::ForReference($db, $afterRef));
+                $infos = array_merge($infos, ZhlTypeInfo::ForReference($db, $afterRef, true));
             }
             if (empty(ZhlTypeInfo::DedupByType($infos))) {
                 return; // kein Info-Link vorhanden → keine Begleit-Mail

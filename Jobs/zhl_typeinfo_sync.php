@@ -16,6 +16,7 @@
  *   php Jobs/zhl_typeinfo_sync.php --apply    # schreibt (Transaktion, idempotenter UPSERT)
  *
  * Idempotent über UNIQUE(type_label): erneuter Lauf ändert nur, was sich geändert hat.
+ * mail_hint (Zugangshinweis/Tresor-Code) fasst das Skript bewusst NICHT an — Pflege nur im Admin-UI.
  */
 
 declare(strict_types=1);
@@ -33,6 +34,7 @@ $MAP = [
     'Schnitt-/VR-PC'                  => 'legion7pc',
     'Videostudio'                     => 'videostudio',
     'Moderationsmaterial'             => 'moderationsmaterial',
+    'Podcaststudio'                   => 'podcaststudio',
 ];
 
 $apply = in_array('--apply', $argv, true);

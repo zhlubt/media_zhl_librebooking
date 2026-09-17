@@ -44,9 +44,13 @@ class ZhlTypeInfo
     /**
      * Gebuchte Geräte einer Reservierung mit der Info ihres Geräte-Typs.
      * Listet ALLE gebuchten Geräte; `url`/`text` sind leer, wenn für den Typ nichts gepflegt ist.
-     * @return array<int,array{device:string,type:string,url:string,text:string}>
+     *
+     * `hint` (Zugangshinweis, z. B. Tresor-Code) ist VERTRAULICH und wird nur mit $withHint=true
+     * geladen — ausschließlich für die Bestätigungs-Mail an den Buchenden. Die Erfolgsseite lädt
+     * per ?booked=<ref> ohne Besitz-Prüfung und darf den Hinweis daher nie bekommen.
+     * @return array<int,array{device:string,type:string,url:string,text:string,hint:string}>
      */
-    public static function ForReference($db, string $ref): array
+    public static function ForReference($db, string $ref, bool $withHint = false): array
     {
         $out = [];
         if (trim($ref) === '') {
@@ -73,6 +77,7 @@ class ZhlTypeInfo
 
             $typeMap = self::TypeMapFor($db, array_keys($devices));
             $infoMap = self::Map($db);
+            $hintMap = $withHint ? self::HintMap($db) : [];
 
             foreach ($devices as $rid => $name) {
                 $type = $typeMap[$rid] ?? '';
@@ -82,6 +87,7 @@ class ZhlTypeInfo
                     'type' => $type,
                     'url' => $info['url'],
                     'text' => $info['text'],
+                    'hint' => ($type !== '' && isset($hintMap[$type])) ? $hintMap[$type] : '',
                 ];
             }
         } catch (Throwable $e) {
@@ -91,24 +97,53 @@ class ZhlTypeInfo
     }
 
     /**
+     * Zugangshinweise (mail_hint) je aktivem Geräte-Typ — getrennt von Map(), damit sie nie in
+     * Bundle-Tooltips/Erfolgsseite landen. Eigener try/catch: fehlt die Spalte (Migration 034 noch
+     * nicht gelaufen), bleiben Info-Links und Mail unberührt.
+     * @return array<string,string>  type_label → Hinweis
+     */
+    private static function HintMap($db): array
+    {
+        $map = [];
+        try {
+            $reader = $db->Query(new AdHocCommand(
+                "SELECT type_label, mail_hint FROM zhl_type_info WHERE active = 1 AND mail_hint IS NOT NULL AND mail_hint <> ''"
+            ));
+            while ($row = $reader->GetRow()) {
+                $label = trim((string)$row['type_label']);
+                $hint = trim((string)$row['mail_hint']);
+                if ($label !== '' && $hint !== '') {
+                    $map[$label] = $hint;
+                }
+            }
+            $reader->Free();
+        } catch (Throwable $e) {
+            Log::Error('ZHL-TypeInfo: HintMap fehlgeschlagen: %s', $e);
+        }
+        return $map;
+    }
+
+    /**
      * Info-Einträge auf EINEN pro Geräte-Typ (Kategorie) reduzieren. Mehrere Einheiten desselben
      * Typs (z. B. drei DJI Mics) teilen denselben typ-basierten Info-Link → sonst würde er mehrfach
      * gelistet. Label wird der Geräte-Typ (Kategorie), nicht der Einzelgeräte-Name.
-     * Nur Einträge mit Info-Link; Reihenfolge = erstes Auftreten.
-     * @param array<int,array{device:string,type:string,url:string,text:string}> $infos
-     * @return array<int,array{label:string,url:string,text:string}>
+     * Nur Einträge mit Info-Link oder Zugangshinweis; Reihenfolge = erstes Auftreten.
+     * @param array<int,array{device:string,type:string,url:string,text:string,hint?:string}> $infos
+     * @return array<int,array{label:string,url:string,text:string,hint:string}>
      */
     public static function DedupByType(array $infos): array
     {
         $byKey = [];
         foreach ($infos as $i) {
             $url = trim((string)($i['url'] ?? ''));
-            if ($url === '') {
+            $hint = trim((string)($i['hint'] ?? ''));
+            if ($url === '' && $hint === '') {
                 continue;
             }
             $type = trim((string)($i['type'] ?? ''));
             // Schlüssel = Kategorie (Typ); fehlt der Typ, fällt es auf die URL zurück (statt aufs
             // Einzelgerät), damit derselbe Link auch ohne Typ-Attribut nur einmal erscheint.
+            // Hinweise hängen am Typ — ohne Typ gibt es keinen, der Schlüssel bleibt also die URL.
             $key = $type !== '' ? 'type:' . $type : 'url:' . $url;
             if (isset($byKey[$key])) {
                 continue;
@@ -117,6 +152,7 @@ class ZhlTypeInfo
                 'label' => $type !== '' ? $type : trim((string)($i['device'] ?? '')),
                 'url' => $url,
                 'text' => trim((string)($i['text'] ?? '')),
+                'hint' => $hint,
             ];
         }
         return array_values($byKey);
@@ -137,9 +173,12 @@ class ZhlTypeInfo
             '',
         ];
         foreach ($items as $i) {
-            $lines[] = '• ' . $i['label'] . ' → ' . $i['url'];
+            $lines[] = '• ' . $i['label'] . ($i['url'] !== '' ? ' → ' . $i['url'] : '');
             if ($i['text'] !== '') {
                 $lines[] = '   ' . $i['text'];
+            }
+            if ($i['hint'] !== '') {
+                $lines[] = '   Zugang: ' . $i['hint'];
             }
         }
         return implode("\n", $lines);
@@ -147,7 +186,7 @@ class ZhlTypeInfo
 
     /**
      * HTML-Kartenliste der Info-Materialien für die gebrandete Bestätigungs-Mail (ein Eintrag pro
-     * Kategorie). Leerer String, wenn kein Info-Link vorhanden ist. E-Mail-sicheres Inline-CSS.
+     * Kategorie). Leerer String, wenn weder Info-Link noch Zugangshinweis vorhanden ist. E-Mail-sicheres Inline-CSS.
      * @param array<int,array{device:string,type:string,url:string,text:string}> $infos
      */
     public static function EmailListHtml(array $infos): string
@@ -162,10 +201,19 @@ class ZhlTypeInfo
             $text = $i['text'] !== ''
                 ? '<div style="font-size:13px;color:#6b7280;margin-top:3px;">' . $h($i['text']) . '</div>'
                 : '';
+            // Zugangshinweis (z. B. Tresor-Code) hervorgehoben; nl2br, damit mehrzeilige Hinweise lesbar bleiben.
+            $hint = $i['hint'] !== ''
+                ? '<div style="margin-top:8px;padding:8px 12px;border-left:4px solid #009260;background:#e8f5ef;border-radius:6px;font-size:14px;color:#1f2937;">'
+                    . '<strong>Zugang:</strong> ' . nl2br($h($i['hint'])) . '</div>'
+                : '';
+            $button = $i['url'] !== ''
+                ? '<div style="margin-top:8px;"><a href="' . $h($i['url']) . '" style="display:inline-block;font-size:13px;font-weight:700;color:#ffffff;background:#009260;text-decoration:none;padding:8px 14px;border-radius:8px;">Anleitung ansehen</a></div>'
+                : '';
             $rows .= '<tr><td style="padding:12px 14px;border:1px solid #e5eae8;border-radius:10px;background:#f8faf9;">'
                 . '<div style="font-size:15px;font-weight:700;color:#1f2937;">' . $h($i['label']) . '</div>'
                 . $text
-                . '<div style="margin-top:8px;"><a href="' . $h($i['url']) . '" style="display:inline-block;font-size:13px;font-weight:700;color:#ffffff;background:#009260;text-decoration:none;padding:8px 14px;border-radius:8px;">Anleitung ansehen</a></div>'
+                . $hint
+                . $button
                 . '</td></tr>'
                 . '<tr><td style="height:10px;line-height:10px;font-size:0;">&nbsp;</td></tr>';
         }
