@@ -18,10 +18,13 @@
  *                                                                            Nutzerrechte): nicht im öffentlichen
  *                                                                            Katalog (nur status 1), für Nicht-Admins
  *                                                                            unsichtbar, Admins können zhl-book.php
- *                                                                            prüfen (loadResource blendet nur status 0 aus)
+ *                                                                            prüfen (loadResource blendet nur status 0 aus).
+ *                                                                            Nebenwirkung: Admin-Ansichten (Dashboard,
+ *                                                                            Bundle-Admin) und ggf. der native Kalender
+ *                                                                            zeigen status 2 — Zustand nur kurz halten.
  *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php --activate    sichtbar + buchbar: status 1,
  *                                                                            autoassign 1, Rechte = exakt die
- *                                                                            Full-Nutzermenge der Vorlage
+ *                                                                            Rechte-Zeilen der Vorlage
  *   php docs/zhl/migrations/035_zhl_podcaststudio_resource.php --deactivate  Rollback nach Freischaltung:
  *                                                                            status 0, autoassign 0 (löscht nichts)
  * Jeder Schreib-Modus läuft in einer Transaktion und endet mit einem Read-back (Exit 1 bei Abweichung).
@@ -332,10 +335,12 @@ try {
         $grant = $pdo->prepare(
             'INSERT INTO user_resource_permissions (user_id, resource_id, permission_id, permission_type)
              SELECT u.user_id, ?, u.permission_id, u.permission_type FROM user_resource_permissions u
-             WHERE u.resource_id = ? AND u.permission_type = ?
+             WHERE u.resource_id = ?
                AND NOT EXISTS (SELECT 1 FROM user_resource_permissions v WHERE v.user_id = u.user_id AND v.resource_id = ?)'
         );
-        $grant->execute([$rid, $tplRid, PERMISSION_FULL, $rid]);
+        // Alle Rechte-Zeilen der Vorlage (Full UND View) — der Read-back verlangt exakte Gleichheit. Abweichende
+        // Alt-Rechte am Ziel werden bewusst NICHT gelöscht: der Read-back schlägt fehl, die Aktivierung rollt zurück.
+        $grant->execute([$rid, $tplRid, $rid]);
         echo 'Rechte vergeben: ' . $grant->rowCount() . "\n";
         $expect = STATUS_AVAILABLE;
     } else {
