@@ -104,9 +104,7 @@ Siehe C7, C9, C10; zusätzlich `/var/www/private/logs/php-errors.log` auf neue F
 - smtp.debug live = false geprüft; EmailService loggt keinen Body.
 - Unit-Tests `tests/Application/Zhl/ZhlTypeInfoTest.php`.
 
-## Offene Annahmen (an Paul/Kollegen melden)
+## Bestätigt durch Paul (2026-09-17)
 
-- Öffnungszeiten 07–21 Uhr (wie Videostudio).
-- Raum 4.2.08.
-- Formulierung Videostudio-Hinweis „Transponder-Tresor".
-- Videostudio-Ressource trägt noch location „Zapf 4.2.08", obwohl es nach 4.2.38 umgezogen ist — nicht angefasst.
+- Öffnungszeiten 07–21 Uhr, Raum Podcaststudio 4.2.08, Wortlaut der Zugangshinweise.
+- Videostudio-Ressource (rid 21) location auf „Videostudio Zapf 4.2.38" korrigiert (live, 2026-09-17).
