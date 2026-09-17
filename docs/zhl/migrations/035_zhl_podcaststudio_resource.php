@@ -237,7 +237,7 @@ function readBack(PDO $pdo, int $rid, int $tplRid, int $expectStatus): bool
 
 if ($mode === '') {
     echo "\nPlan --create: Layout (" . array_sum(array_map('count', plannedBlocks())) . " Blöcke, Mo–Fr "
-        . OPEN_FROM_HOUR . '–' . OPEN_TO_HOUR . " Uhr), Schedule „Podcaststudio\", Ressource „" . NAME . "\" versteckt,\n"
+        . OPEN_FROM_HOUR . '–' . OPEN_TO_HOUR . " Uhr), Schedule „Podcaststudio\", Ressource „" . NAME . "\" vorbereitet (status 2),\n"
         . "Attribute Geräte-Typ/Modell, zhl_uebergabe (keine Einführung/Abholung, slot).\n"
         . "Plan --activate: status 1, autoassign 1, Nutzerrechte wie rid $tplRid.\n";
     if ($existing) {
