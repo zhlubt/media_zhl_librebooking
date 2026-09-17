@@ -57,7 +57,7 @@ B2. `schedules`: name „Podcaststudio", Felder wie schedule 8 (weekdaystart 1, 
 B3. `resources`: Kopie der Konfigurationsspalten von rid 21 außer name/location/description/image_name/public_id/schedule_id:
     name „ZHL Podcaststudio", location „Podcaststudio Zapf 4.2.08" (Annahme: alter Videostudio-Raum, Aushang an der Tür —
     vom Kollegen zu prüfen), contact_info zhlmedien@, description kurz (Ausstattung), schedule_id = B2, resource_type_id 1,
-    bei `--create` status_id 0 + autoassign 0 (versteckt), erst `--activate` setzt 1/1; public_id zufällig, eindeutig.
+    bei `--create` status_id 2 + autoassign 0 (vorbereitet), erst `--activate` setzt 1/1; public_id zufällig, eindeutig.
 B4. `custom_attribute_values`: Geräte-Typ = „Podcaststudio", Modell = „ZHL Podcaststudio" (IDs per display_label).
 B5. `zhl_uebergabe`: abholung nicht_noetig, einfuehrung keine, einfuehrung_typ NULL, booking_mode slot,
     rueckgabe abgeben, vorlauf_toleranz_h 0, hauspost_allowed 0.
@@ -72,11 +72,12 @@ C1. Backups: Voll-Dump `docs/zhl/db_dump.php` nach `/var/www/private/backups/202
 C2. Migration 034 (ALTER), Spalte verifizieren.
 C3. Code: lokal `php -l` + PHPUnit; Dateien in Staging-Ordner auf dem Server entpacken, dort `php -l`,
     dann in einem Schritt an die Zielorte kopieren (kein Halbzustand während des Uploads).
-C4. Skript 035 Dry-Run → `--create` (Ressource VERSTECKT: status 0, autoassign 0, keine Nutzerrechte) → Read-back.
+C4. Skript 035 Dry-Run → `--create` (Ressource VORBEREITET: status 2, autoassign 0, keine Nutzerrechte) → Read-back.
+    Status 0 würde auch Admins aussperren (loadResource), Status 1 stünde im öffentlichen Katalog (Codex R2).
 C5. `php Jobs/zhl_typeinfo_sync.php --apply` (Tutorial ist schon live → kein 404-Link).
 C6. mail_hint für Videostudio + Podcaststudio per PHP-Skript über stdin (Code nicht in Repo/Shell-History),
     Zeilenzahl = 2 prüfen.
-C7. Smoke als Admin gegen versteckte Ressource: zhl-book.php → 200, Raster Mo–Fr offen, Sa/So closed, kein
+C7. Smoke als Admin gegen vorbereitete Ressource: zhl-book.php → 200, Raster Mo–Fr offen, Sa/So closed, kein
     Einführungs-/Abhol-Picker; Mail-HTML aus Live-DB offline rendern (ForReferenceForEmail vs ForReference).
 C8. Tutorial-Frontmatter `resource_ids`/`schedule_id` setzen, Astro-Deploy (rsync -n zuerst).
 C9. `035 --activate` (status 1, autoassign 1, Rechte wie Videostudio) → Read-back; öffentlicher Katalog zeigt Karte.
