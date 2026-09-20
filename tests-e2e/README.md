@@ -1,38 +1,39 @@
 # ZHL E2E-Tests (Playwright)
 
-Browser-Tests gegen die **lokale** LibreBooking-Instanz — verifizieren, dass die
-Funktionen wirklich laufen (Login je Rolle, Zugriffskontrolle, Kernseiten, Buchungs-UI).
+Zwei Projekte in einer Config:
 
-## Voraussetzungen
-1. Lokale DB-Kopie + App laufen (siehe `docs/zhl/LOCAL-DEV.md`):
-   - DB-Container `zhl-mariadb` mit importierter Live-Kopie.
-   - App unter **`http://127.0.0.1:8080/Web/`** (docroot = Repo-Wurzel,
-     `config.php: script.url = http://127.0.0.1:8080/Web`):
-     ```bash
-     php -S 127.0.0.1:8080            # docroot = Repo-Wurzel
-     ```
-2. Test-User angelegt: `./docs/zhl/seed-test-users.sh` (Logins in
-   `docs/zhl/CREDENTIALS-LOCAL.md`, Passwort `zhltest123`).
+| Projekt | Ziel | Specs | Start |
+|---|---|---|---|
+| `live` | **media.zhl-ubt.de (PROD)** als regulärer Nutzer | `tests/live/*.spec.js` | `./run-live.sh` |
+| `local` | lokale `php -S`-Instanz (historisch, siehe `docs/zhl/LOCAL-DEV.md`) | `tests/*.spec.js` | `npm test` |
 
-## Ausführen
+## Live-Lauf (Ausprobier-System)
+Plan, Regeln und Codex-Review: `docs/zhl/SPEC-E2E-LIVE.md`.
+
 ```bash
 cd tests-e2e
-npm install            # einmalig
-npx playwright install chromium   # einmalig
-npm test               # alle Tests
-npm run report         # HTML-Report öffnen
+./run-live.sh            # alles: öffentlich, Login/Logout, Klick-Tour, Buchen + Stornieren
+./run-live.sh --tour     # nur lesend (keine Buchung)
+./run-live.sh --report   # danach HTML-Report öffnen (Screenshots je Schritt)
+npm run report           # Report später öffnen
 ```
-Andere Basis-URL: `ZHL_BASE_URL=http://host/Web/ npm test`.
 
-## Abdeckung
+Zugangsdaten des Testnutzers: `E2E_USER_EMAIL=` / `E2E_USER_PW=` in `librebooking/.zhl-credentials`
+(gitignored) oder als Umgebungsvariablen. Der Nutzer darf **kein Admin** sein (der Lifecycle bricht sonst ab).
+
+Was der Lifecycle auf Prod tut: eine Stunde (07–08 Uhr, nächster freier Werktag ≥ heute+7) im
+**Podcaststudio (rid 72)** buchen, Titel `E2E-TEST <Zeitstempel>`, und im selben Lauf wieder stornieren.
+Nur diese Ressource ist für Schreibzugriffe freigegeben (Allowlist im Code). Bleibende Spuren: Storno-Eintrag
+im Tab „Storniert" des Testnutzers, Audit-Log, Buchungs-Mail an den Testnutzer.
+
 | Spec | Prüft |
 |---|---|
-| `auth.spec.js` | Login je Rolle (5) + Dashboard; falsches Passwort abgelehnt |
-| `access-control.spec.js` | Admin sieht Benutzerverwaltung; regulärer User ausgesperrt |
-| `smoke.spec.js` | Alle Kern-/Adminseiten laden fehlerfrei (kein PHP-Fatal) |
-| `booking.spec.js` | Reservierungsformular + Schedule laden mit Ressourcen |
+| `live/00-public.spec.js` | Katalog + Login-Seite laden; Nutzerseiten ohne Session landen auf dem Login |
+| `live/10-auth.spec.js` | Login → Dashboard; falsches Passwort abgelehnt; Abmelden beendet Session |
+| `live/20-tour.spec.js` | Dashboard/Suche, jedes Set im Assistenten, Buchungen-Tabs, Konto, Buchungsformulare (ohne Absenden); keine Browser-Fehler |
+| `live/30-booking-lifecycle.spec.js` | Sweep alter `E2E-TEST`-Buchungen → Preflight → Buchen → sichtbar → Stornieren → weg + Zelle frei |
 
-## Hinweise
-- `php -S` ist single-threaded → Config nutzt **1 Worker** + `domcontentloaded`.
-- Login erfolgt per API-POST im selben Context (umgeht Issue #1, siehe `docs/zhl/ISSUES.md`).
-- Neue Tests: Helfer aus `tests/helpers.js` nutzen (`login(page, ROLES.x.email)`).
+## Lokal (historisch)
+Voraussetzungen und Seed-User: `docs/zhl/LOCAL-DEV.md`, `docs/zhl/seed-test-users.sh`
+(Logins in `docs/zhl/CREDENTIALS-LOCAL.md`). Andere Basis-URL: `ZHL_BASE_URL=http://host/Web/ npm test`.
+Hinweis: die lokalen Specs stammen von Juni 2026 (vor dem ZHL-UI-Takeover) und sind nicht gepflegt.
