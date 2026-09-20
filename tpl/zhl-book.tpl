@@ -332,7 +332,7 @@
 						{else}
 							<div class="zhl-ueb-item req">
 								<strong><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg> Kein Einführungstermin vor deinem Ausleihstart frei</strong>
-								<span class="zhl-muted zhl-small">{if $Einf.earliestLabel}Frühester Termin: {$Einf.earliestLabel}. Wähle einen späteren Ausleihstart.{else}Aktuell ist kein Einführungstermin verfügbar — eine Buchung ist erst möglich, sobald Termine frei sind.{/if}</span>
+								<span class="zhl-muted zhl-small">{if $Picker.mode == 'slot'}{* ZHL 2026-09-20: Slot-Modus (Studio) — Termine fallen weg, weil das Studio in der Stunde belegt ist, nicht weil keine angeboten werden. *}Für deinen gewählten Zeitraum ist kein Einführungstermin möglich. Die Einführung findet im Studio statt und braucht eine freie Stunde vor deiner Aufnahme.{if $Einf.earliestLabel} Nächster angebotener Termin: {$Einf.earliestLabel}, zu dieser Zeit ist das Studio aber belegt.{/if} Wähle einen späteren Aufnahmetermin oder frage unten einen Einführungstermin an.{elseif $Einf.earliestLabel}Frühester Termin: {$Einf.earliestLabel}. Wähle einen späteren Ausleihstart.{else}Aktuell ist kein Einführungstermin verfügbar — eine Buchung ist erst möglich, sobald Termine frei sind.{/if}</span>
 							</div>
 						{/if}
 						</div>{* /#zhl-einf-wrap *}
@@ -543,6 +543,7 @@
 		pickupWrap.innerHTML = h;
 		return false;
 	}
+	var slotMode = !!document.querySelector('table.zhl-weekgrid');
 	function renderEinf(vm) {
 		if (!einfWrap) { return false; }
 		var active = einfWrap.getAttribute('data-active') === '1';
@@ -554,7 +555,10 @@
 		if (!active || !vm) { return false; }
 		if (!vm.days || !vm.days.length) {
 			einfWrap.innerHTML = '<div class="zhl-ueb-item req"><strong><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg> Kein Einführungstermin vor deinem Ausleihstart frei</strong> <span class="zhl-muted zhl-small">' +
-				(vm.earliestLabel ? 'Frühester Termin: ' + esc(vm.earliestLabel) + '. Wähle einen späteren Ausleihstart.' : 'Aktuell ist kein Einführungstermin verfügbar.') + '</span></div>';
+				(slotMode
+					// ZHL 2026-09-20: Slot-Modus (Studio) — der Termin fällt weg, weil das Studio in der Stunde belegt ist.
+					? 'Für deinen gewählten Zeitraum ist kein Einführungstermin möglich. Die Einführung findet im Studio statt und braucht eine freie Stunde vor deiner Aufnahme.' + (vm.earliestLabel ? ' Nächster angebotener Termin: ' + esc(vm.earliestLabel) + ', zu dieser Zeit ist das Studio aber belegt.' : '') + ' Wähle einen späteren Aufnahmetermin oder frage unten einen Einführungstermin an.'
+					: (vm.earliestLabel ? 'Frühester Termin: ' + esc(vm.earliestLabel) + '. Wähle einen späteren Ausleihstart.' : 'Aktuell ist kein Einführungstermin verfügbar.')) + '</span></div>';
 			return required;
 		}
 		var h = '<div class="zhl-einf-pick zhl-pickup"><div class="zhl-einf-head">Einführungstermin wählen' + (required ? ' <span class="zhl-req">*</span>' : '') + '</div>' +
