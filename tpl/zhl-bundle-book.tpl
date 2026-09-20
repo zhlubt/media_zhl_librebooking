@@ -257,7 +257,16 @@
 	var hmRadios = document.querySelectorAll('.zhl-hm-radio');
 	var lastVm = null;
 	function curMode() { var v = 'zusammen'; hmRadios.forEach(function (r) { if (r.checked) { v = r.value; } }); return v; }
-	function combinedActive() { return hmRadios && hmRadios.length > 0 && curMode() === 'zusammen' && slotBox && slotBox.getAttribute('data-einf-active') === '1' && slotBox.getAttribute('data-pickup-active') === '1'; }
+	function combinedActive() {
+		var flagged = hmRadios && hmRadios.length > 0 && curMode() === 'zusammen' && slotBox && slotBox.getAttribute('data-einf-active') === '1' && slotBox.getAttribute('data-pickup-active') === '1';
+		if (!flagged) { return false; }
+		// ZHL 2026-09-19: Das Lade-Flag data-einf-active gilt für den TYP (irgendeine Einheit braucht eine Einführung).
+		// Nach dem AJAX zählt das AUFGELÖSTE Gerät: braucht es keine Einführung (einf=null) oder ist der Nutzer
+		// zertifiziert, gibt es keinen gemeinsamen Termin — sonst verschwinden Abhol- UND Einführungs-Picker
+		// (Befund E2E-Tiefen-Tour: Set 9 „Insta360" zeigte gar keinen Termin-Picker, Submit blieb aktiv).
+		if (lastVm && (!lastVm.einf || lastVm.einf.certified)) { return false; }
+		return true;
+	}
 	function applyMode() {
 		var combined = combinedActive();
 		var pBlock = false;
@@ -268,7 +277,10 @@
 		var needEinf = slotBox && slotBox.getAttribute('data-einf-active') === '1';
 		var needPickup = !combined && slotBox && slotBox.getAttribute('data-pickup-mandatory') === '1';
 		var needReturn = slotBox && slotBox.getAttribute('data-return-mandatory') === '1';
-		if (eBlock && needEinf) { setSubmitBlocked(true, 'Kein Einführungstermin verfügbar — bitte anderen Zeitraum wählen.'); }
+		// ZHL 2026-09-19: Ohne aufgelöste Geräte (z. B. Alternativgruppe noch nicht gewählt) liefert der Server keine
+		// Termine — der Submit darf dann nicht aktiv sein (Befund E2E-Tiefen-Tour: Set 10 „Sony ZV1", Gruppe „ton").
+		if (lastVm && lastVm.devices && lastVm.devices.ok === false) { setSubmitBlocked(true, lastVm.devices.note || 'Bitte zuerst alle Optionen des Bundles wählen.'); }
+		else if (eBlock && needEinf) { setSubmitBlocked(true, 'Kein Einführungstermin verfügbar — bitte anderen Zeitraum wählen.'); }
 		else if (pBlock && needPickup) { setSubmitBlocked(true, 'Kein Abholtermin verfügbar — bitte anderen Zeitraum wählen.'); }
 		else if (rBlock && needReturn) { setSubmitBlocked(true, 'Kein Rückgabetermin verfügbar — bitte anderen Zeitraum wählen.'); }
 		else { setSubmitBlocked(false); }
@@ -404,6 +416,12 @@
 	function renderDevices(d) {
 		var box = document.getElementById('zhl-devpreview');
 		if (!box) { return; }
+		if (d && d.ok === false && d.note) {
+			// ZHL 2026-09-19: Grund sichtbar machen, warum noch keine Termine/Geräte erscheinen.
+			box.innerHTML = '<div class="zhl-ueb-item req" style="margin-top:8px;"><strong>Noch nicht vollständig</strong> <span class="zhl-muted zhl-small">' + esc(d.note) + '</span></div>';
+			box.style.display = '';
+			return;
+		}
 		if (!d || !d.ok || !d.names || !d.names.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
 		var items = d.names.map(function (n) {
 			var li = document.createElement('li');
