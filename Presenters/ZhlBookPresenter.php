@@ -15,6 +15,7 @@ require_once(ROOT_DIR . 'Presenters/ZhlMediaInfoEmail.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTypeInfo.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlDauerAusnahme.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
@@ -99,7 +100,8 @@ class ZhlBookPresenter
             $end = $start;
         }
         $ueb = $this->lookupUebergabe($db, $rid);
-        $loanStartUtc = Date::Parse($start . ' ' . $time, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+        $loanStartUtc = $this->terminCeilingUtc($ueb, $start, $time, $tz);
+        $terminFloor = $this->terminFloorYmd($user, $resource);
 
         $einf = null;
         if ($ueb['einfuehrung'] !== 'keine') {
@@ -107,7 +109,7 @@ class ZhlBookPresenter
             if ($user->IsAdmin || $this->userIsCertified($db, $user->UserId, $rid)) {
                 $einf = ['certified' => true];
             } else {
-                $f = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $loanStartUtc, $tz);
+                $f = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $loanStartUtc, $tz, $terminFloor);
                 // Slot-Modus (Studio): die Einführung reserviert das Gerät selbst → nur Termine
                 // anbieten, an denen das Studio in dieser Stunde frei ist (SPEC-STUDIO-EINFUEHRUNG).
                 if ($ueb['booking_mode'] === 'slot') {
@@ -120,7 +122,7 @@ class ZhlBookPresenter
         // einfach und entnimmt/bringt selbst zurück, ohne Termin. Picker daher gar nicht erst anbieten.
         $pickup = null;
         if (!$user->IsAdmin && $this->pickupApplies($ueb)) {
-            $f = $this->fetchHandoverSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $loanStartUtc, $tz);
+            $f = $this->fetchHandoverSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $loanStartUtc, $tz, $terminFloor);
             // Task B: Abhol-Slots gegen die Geräte-Verfügbarkeit über [Abholtag … Nutzungsende] filtern.
             // Die Reservierung beginnt am Abholtag → wählt der Nutzer einen frühen Abhol-Slot, an dessen
             // Tag das Gerät (bzw. der ganze Typ-Pool) bis Nutzungsende NICHT durchgehend frei ist, würde
@@ -339,8 +341,8 @@ class ZhlBookPresenter
         // --- Phase A: Einführung serverseitig auflösen (NICHT buchen — erst nach erfolgreichem Save). ---
         $einfPlan = null;
         if ($chosenSlot !== '' && !$certified && $ueb['einfuehrung'] !== 'keine') {
-            $einfLoanStartUtc = Date::Parse($beginDate . ' ' . $beginTime, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
-            $ef = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $einfLoanStartUtc, $tz);
+            $einfLoanStartUtc = $this->terminCeilingUtc($ueb, $beginDate, $beginTime, $tz);
+            $ef = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $einfLoanStartUtc, $tz, $this->terminFloorYmd($user, $resource));
             // Slot-Modus (Studio): nur Termine mit freiem Studio gelten (SPEC-STUDIO-EINFUEHRUNG) —
             // wurde das Studio seit der Anzeige belegt, fällt der Slot hier raus → klarer Fehler vor Save.
             if ($ueb['booking_mode'] === 'slot') {
@@ -372,9 +374,9 @@ class ZhlBookPresenter
         //     entfällt der separate Abholtermin (im Zusammen-Modus steckt er im Einführungs-Slot). ---
         $pickupPlan = null;
         if (!$hauspostActive && !$combined && $this->pickupApplies($ueb) && $pickupSlot !== '') {
-            $loanStartUtc = Date::Parse($beginDate . ' ' . $beginTime, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+            $loanStartUtc = $this->terminCeilingUtc($ueb, $beginDate, $beginTime, $tz);
             $typeLabels = $this->handoverTypeLabels();
-            $f = $this->fetchHandoverSlots($typeLabels, $ueb['tp_member_id'], $loanStartUtc, $tz);
+            $f = $this->fetchHandoverSlots($typeLabels, $ueb['tp_member_id'], $loanStartUtc, $tz, $this->terminFloorYmd($user, $resource));
             $resolved = null;
             foreach ($f['slots'] as $s) {
                 if ((string)$s['slot_id'] === (string)$pickupSlot) {
@@ -852,10 +854,14 @@ class ZhlBookPresenter
         $earliestLabel = null;
         $earliestYmd = null;
         if ($noticeSec > 0) {
-            $earliest = Date::Now()->ApplyDifference(TimeInterval::Parse($noticeSec)->Interval())->ToTimezone($tz);
+            $earliestInstant = Date::Now()->ApplyDifference(TimeInterval::Parse($noticeSec)->Interval())->ToTimezone($tz);
             $minNoticeDays = (int)ceil($noticeSec / 86400);
-            $earliestLabel = $earliest->Format('d.m.Y');
-            $earliestYmd = $earliest->Format('Y-m-d');
+            // Tagesmodus: der Tag, in den die Frist fällt, ist noch nicht buchbar (Tagesanfang liegt
+            // davor) — sonst bietet der Kalender einen Tag an, den die native Regel ablehnt.
+            $earliestYmd = ($ueb['booking_mode'] === 'slot')
+                ? $earliestInstant->Format('Y-m-d')
+                : $this->earliestBookableYmd($user, $resource, $noticeSec);
+            $earliestLabel = Date::Parse($earliestYmd . ' 00:00:00', $tz)->Format('d.m.Y');
             if ($beginDate < $earliestYmd) {
                 $beginDate = $earliestYmd;
             }
@@ -880,8 +886,8 @@ class ZhlBookPresenter
             // Admin-Gruppe (Nutzer-Vorgabe 2026-07-15): keine Einführung nötig, unabhängig vom Zertifikatsstatus.
             $einf['certified'] = $user->IsAdmin || $this->userIsCertified($db, $user->UserId, $rid);
             if (!$einf['certified']) {
-                $loanStartUtc = Date::Parse($beginDate . ' ' . $beginTime, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
-                $f = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $loanStartUtc, $tz);
+                $loanStartUtc = $this->terminCeilingUtc($ueb, $beginDate, $beginTime, $tz);
+                $f = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $loanStartUtc, $tz, $earliestYmd);
                 $einf['slots'] = $f['slots'];
                 $einf['days'] = $this->groupPickupByDay($f['slots'], $tz);
                 $einf['earliestLabel'] = $f['earliestLabel'];
@@ -895,8 +901,8 @@ class ZhlBookPresenter
         // (Nutzer-Vorgabe 2026-07-15): keine Übergabe nötig — Picker gar nicht erst anbieten.
         $pickup = null;
         if (!$user->IsAdmin && $this->pickupApplies($ueb)) {
-            $loanStartUtc = Date::Parse($beginDate . ' ' . $beginTime, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
-            $f = $this->fetchHandoverSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $loanStartUtc, $tz);
+            $loanStartUtc = $this->terminCeilingUtc($ueb, $beginDate, $beginTime, $tz);
+            $f = $this->fetchHandoverSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $loanStartUtc, $tz, $earliestYmd);
             $mandatory = !$user->IsAdmin;
             $pickup = [
                 'mode' => $ueb['abholung'],
@@ -1849,7 +1855,8 @@ class ZhlBookPresenter
         // Frühester buchbarer Tag (heute + Vorlauf).
         $earliestYmd = Date::Now()->ToTimezone($tz)->Format('Y-m-d');
         if ($minNoticeSec > 0) {
-            $e = Date::Now()->ApplyDifference(TimeInterval::Parse($minNoticeSec)->Interval())->ToTimezone($tz)->Format('Y-m-d');
+            // Tagesgenau: der Tag, in den die Frist fällt, ist noch nicht buchbar (siehe earliestBookableYmd).
+            $e = (string)$this->earliestBookableYmd($user, $resource, $minNoticeSec);
             if ($e > $earliestYmd) {
                 $earliestYmd = $e;
             }
@@ -2208,7 +2215,19 @@ class ZhlBookPresenter
      * Einführungs-Slots aus dem Terminplaner, gefiltert auf Termine VOR dem Ausleihstart.
      * @return array{slots: array[], earliestLabel: ?string, typeId: ?int, memberId: ?int}
      */
-    private function fetchEinfuehrungSlots(?string $typLabel, ?int $memberId, ?string $loanStartUtc, $tz): array
+    /**
+     * Liegt der Slot vor dem frühesten buchbaren Tag? $earliestDayYmd = earliestBookableYmd(),
+     * null (Admin oder Gerät ohne Frist) heißt „keine Schranke".
+     */
+    private function slotVorFrist(string $startUtc, ?string $earliestDayYmd, $tz): bool
+    {
+        if ($earliestDayYmd === null) {
+            return false;
+        }
+        return Date::Parse($startUtc, 'UTC')->ToTimezone($tz)->Format('Y-m-d') < $earliestDayYmd;
+    }
+
+    private function fetchEinfuehrungSlots(?string $typLabel, ?int $memberId, ?string $loanStartUtc, $tz, ?string $earliestDayYmd = null): array
     {
         $out = ['slots' => [], 'earliestLabel' => null, 'typeId' => null, 'memberId' => null];
         if ($typLabel === null || $typLabel === '') {
@@ -2231,6 +2250,9 @@ class ZhlBookPresenter
                 $endUtc = $s['end_utc'] ?? null;
                 if (!$startUtc) {
                     continue;
+                }
+                if ($this->slotVorFrist($startUtc, $earliestDayYmd, $tz)) {
+                    continue; // vor der Vorlauffrist — im „Zusammen"-Modus ist das zugleich die Übergabe
                 }
                 if ($earliest === null || $startUtc < $earliest) {
                     $earliest = $startUtc;
@@ -2266,7 +2288,7 @@ class ZhlBookPresenter
      * damit HandlePost den gewählten Slot serverseitig kanonisch auflösen kann.
      * @return array{slots: array[], earliestLabel: ?string, typeId: ?int, memberId: ?int}
      */
-    private function fetchHandoverSlots(array $typeLabels, ?int $memberId, ?string $loanStartUtc, $tz): array
+    private function fetchHandoverSlots(array $typeLabels, ?int $memberId, ?string $loanStartUtc, $tz, ?string $earliestDayYmd = null): array
     {
         $out = ['slots' => [], 'earliestLabel' => null, 'typeId' => null, 'memberId' => null];
         $typeLabels = array_values(array_unique(array_filter(array_map('strval', $typeLabels), fn ($l) => $l !== '')));
@@ -2290,6 +2312,12 @@ class ZhlBookPresenter
                     $startUtc = $s['start_utc'] ?? null;
                     $endUtc = $s['end_utc'] ?? null;
                     if (!$startUtc) {
+                        continue;
+                    }
+                    // Vorlauffrist: Die Reservierung wird auf den Abholtag vorgezogen, also entscheidet
+                    // der Abholtag über die Frist. Slots davor würden beim Speichern zwingend am
+                    // MinNotice-Fehler scheitern — gar nicht erst anbieten.
+                    if ($this->slotVorFrist($startUtc, $earliestDayYmd, $tz)) {
                         continue;
                     }
                     if ($earliest === null || $startUtc < $earliest) {
@@ -2781,6 +2809,11 @@ class ZhlBookPresenter
         return '[ZHL] ' . implode(' · ', $parts);
     }
 
+    /**
+     * Vorlauffrist des Geräts in Sekunden — bereits um die ZHL-Toleranz entspannt, damit Kalender,
+     * Abhol-Picker und die native Validierung (ZhlResourceMinimumNoticeRuleAdd) dieselbe Grenze
+     * ziehen. Begründung: {@see ZhlVorlauf}.
+     */
     private function lookupMinNotice($db, int $rid): int
     {
         $cmd = new AdHocCommand('SELECT min_notice_time_add FROM resources WHERE resource_id = @r LIMIT 1');
@@ -2788,7 +2821,63 @@ class ZhlBookPresenter
         $reader = $db->Query($cmd);
         $row = $reader->GetRow();
         $reader->Free();
-        return $row ? (int)$row['min_notice_time_add'] : 0;
+        return ZhlVorlauf::EffektiverVorlauf($rid, $row ? (int)$row['min_notice_time_add'] : 0);
+    }
+
+    /**
+     * Frühester buchbarer TAG im Tagesmodus.
+     *
+     * Reine Datums-Arithmetik reicht hier nicht: Eine Tagesbuchung startet am Tagesanfang der
+     * Periode (meist 00:00), die Frist endet aber mitten am Tag. Der Tag, in den die Frist fällt,
+     * ist deshalb NOCH NICHT buchbar — genau daran scheiterte die Buchung, obwohl der Kalender
+     * den Tag anbot. Liegt der Tagesanfang vor der Frist, rückt der früheste Tag einen weiter.
+     *
+     * @return string|null 'Y-m-d', oder null wenn das Gerät keine Frist hat
+     */
+    private function earliestBookableYmd(UserSession $user, $resource, int $noticeSec): ?string
+    {
+        if ($noticeSec <= 0) {
+            return null;
+        }
+        $tz = $user->Timezone;
+        $threshold = Date::Now()->ApplyDifference(TimeInterval::Parse($noticeSec)->Interval());
+        $ymd = $threshold->ToTimezone($tz)->Format('Y-m-d');
+        $bounds = $this->scheduleDayBounds($user, $resource, $ymd);
+        if (Date::Parse($ymd . ' ' . $bounds['begin'], $tz)->LessThan($threshold)) {
+            $ymd = Date::Parse($ymd . ' 00:00:00', $tz)->AddDays(1)->Format('Y-m-d');
+        }
+        return $ymd;
+    }
+
+    /**
+     * Obergrenze für Abhol-/Einführungstermine.
+     *
+     * Im Slotmodus ist der Ausleihstart eine echte Uhrzeit — die Übergabe muss davor abgeschlossen sein.
+     * Im TAGESMODUS ist der Ausleihstart aber nur ein 09:00-Proxy für „dieser Tag gehört dir"; eine
+     * Übergabe um 14:20 am Starttag ist fachlich völlig in Ordnung. Ohne diese Unterscheidung blieb am
+     * frühesten buchbaren Tag kein einziger Slot übrig, weil die Übergabezeiten des ZHL nachmittags
+     * liegen — die Seite wäre für genau diesen Tag eine Sackgasse.
+     */
+    private function terminCeilingUtc(array $ueb, string $beginDate, string $beginTime, $tz): string
+    {
+        if ($ueb['booking_mode'] === 'slot') {
+            return Date::Parse($beginDate . ' ' . $beginTime, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+        }
+        return Date::Parse($beginDate . ' 00:00:00', $tz)->AddDays(1)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Untergrenze für Abhol-/Einführungstermine: Vor diesem Tag darf kein Termin angeboten werden,
+     * weil die Reservierung auf den Termintag vorgezogen wird und dann an der Vorlauffrist scheitert.
+     * Admins haben keine Frist (siehe AdminExcludedRule) → null.
+     */
+    private function terminFloorYmd(UserSession $user, $resource): ?string
+    {
+        if ($user->IsAdmin) {
+            return null;
+        }
+        $noticeSec = $this->lookupMinNotice(ServiceLocator::GetDatabase(), (int)$resource->GetId());
+        return $this->earliestBookableYmd($user, $resource, $noticeSec);
     }
 
     private function readInt($key, $default)

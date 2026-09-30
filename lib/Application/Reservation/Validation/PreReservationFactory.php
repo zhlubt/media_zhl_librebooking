@@ -141,7 +141,9 @@ class PreReservationFactory implements IPreReservationFactory
     {
         $ruleProcessor->PushRule(new CurrentUserCanReserveForUserRule($userSession, PluginManager::Instance()->LoadAuthorization()));
         $ruleProcessor->AddRule(new TermsOfServiceRule(new TermsOfServiceRepository()));
-        $ruleProcessor->AddRule(new AdminExcludedRule(new ResourceMinimumNoticeRuleAdd($userSession), $userSession, $this->userRepository));
+        // ZHL: Vorlauffrist um die konfigurierte Toleranz entspannt prüfen (siehe ZhlVorlauf).
+        require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlResourceMinimumNoticeRuleAdd.php');
+        $ruleProcessor->AddRule(new AdminExcludedRule(new ZhlResourceMinimumNoticeRuleAdd($userSession), $userSession, $this->userRepository));
         $ruleProcessor->AddRule(new AdminExcludedRule(new RequiresApprovalRule(PluginManager::Instance()->LoadAuthorization()), $userSession, $this->userRepository));
         $ruleProcessor->AddRule(new ResourceAvailabilityRule(new ReservationConflictIdentifier(new ResourceAvailability($this->reservationRepository)), $userSession->Timezone));
         return new AddReservationValidationService($ruleProcessor);
