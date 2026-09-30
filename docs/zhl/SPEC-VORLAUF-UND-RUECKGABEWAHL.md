@@ -113,13 +113,55 @@ bleibt die Seite funktionsfähig, falls der Seed noch nicht gelaufen ist.
 `Web/zhl-uebergabe-admin.php` bekommt die Spalte **„Selbst ablegen"**: je Gerät eine Checkbox pro
 aktivem Ablageort. Speichern ersetzt die Zuordnungen (erst löschen, dann die angehakten schreiben).
 
+## Teil C — Bundle-Buchung (nachgezogen 2026-09-30)
+
+`ZhlBundleBookPresenter` ist eine bewusste Kopie des Einzel-Flows und hatte **gar keine**
+Vorlauf-Behandlung: Der Kalender begann bei „heute", die Abhol-Slots kannten weder Unter- noch
+Obergrenze, und der native Save lehnte danach ab. Eine Rückgabe-Abfrage gab es nur, wenn ein Gerät
+`abgeben_persoenlich` trug.
+
+### Frist
+- `bundleNoticeSeconds()` = **strengste** effektive Frist aller Kandidaten-Geräte (Maximum): ein
+  Bundle ist erst buchbar, wenn ALLE seine Geräte die Frist erfüllen.
+- `bundleEarliestYmd()` rechnet tagesgenau wie `ZhlBookPresenter::earliestBookableYmd()`.
+- `monthGridForBundle()` markiert alles davor als `past`; das Formular nennt die Frist („Vorlauf
+  6 Tage — frühester Aufnahme-Beginn: 07.10.2026. Es zählt das Gerät mit der längsten Frist im
+  Bundle.").
+- Der POST prüft in Schritt 2b gegen die **tatsächlich zugeteilten** Einheiten und gibt eine eigene
+  Meldung statt des rohen MinNotice-Fehlers.
+- `slotCutoffUtc()` → `terminCeilingUtc()`: Bundles sind immer Tagesbuchungen, also das ENDE des
+  Starttags statt der 09:00-Schranke. Untergrenze über `slotVorFrist()` in beiden Fetchern.
+
+### Rückgabe-Wahl
+`bundleReturnConfig()` bildet das Bundle als Ganzes ab:
+- Rückgabe-Angabe nötig, sobald **irgendein** Gerät sie braucht (nicht mehr nur bei Pflicht-Übergabe).
+- Selbst-Ablage nur, wenn **kein** Gerät eine persönliche Übergabe verlangt.
+- Ablageorte = **Schnittmenge** der erlaubten Orte aller rückgabepflichtigen Geräte.
+
+Gemessen an den vier aktiven Sets:
+
+| Set | Wege | Ablageorte | Grund |
+|---|---|---|---|
+| 1 Video-Blog | Termin + Ablage | Cateringwagen, Videostudio | alle Geräte erlauben beides |
+| 2 Vorlesung aufzeichnen | Termin + Ablage | nur Videostudio | Stativ Manfrotto ist Videostudio-only |
+| 3 Imagefilm | nur Termin | — | Blackmagic Pocket Cam = persönliche Rückgabe |
+| 4 Profi-Film | nur Termin | — | dito |
+
+Die Anzeige rechnet über die **Kandidaten** je Typ, der POST über die **zugeteilten** Einheiten. Die
+Schnittmenge über mehr Geräte ist die kleinere — die Anzeige kann also nichts versprechen, was der
+POST ablehnt. Nach der Pool-Neuauflösung (Schritt 6b) kann eine andere Einheit nachrutschen und die
+Schnittmenge verengen; deshalb wird der gewählte Ablageort dort **erneut** geprüft statt
+stillschweigend weiterzubuchen.
+
+Die Rückgabe wird im Bundle komplett per JavaScript gerendert (`renderReturn`), also liegt die
+Zwei-Wege-Oberfläche dort. Die Wahl und die Ablage-Eingaben überleben ein Re-Render über
+`data-sel-returnmode` / `-returnloc` / `-returndate` / `-returntime` auf dem Slot-Container.
+`needReturn` kommt jetzt aus dem VM statt aus dem statischen `data-return-mandatory`, weil die
+Termin-Pflicht am gewählten Weg hängt.
+
 ## Offene Punkte
-- **Bundle-Buchung** (`Web/zhl-bundle-book.php`, `ZhlBundleBookPresenter`) hat eine eigene Kopie der
-  Slot-Logik und **keine** Vorlauf-Behandlung: Der Kalender startet bei „heute", und die Abhol-Slots
-  kennen weder Unter- noch Obergrenze. Die entspannte Frist wirkt dort über die native Regel, die
-  zu früh angebotenen Tage bleiben aber. Eigenes Ticket.
-- **Blackmagic Pocket Cam** steht weiter auf `abgeben_persoenlich` und bekommt deshalb trotz
-  Videostudio-Zuordnung keinen Ablage-Weg. Umstellen auf `abgeben` ginge in der Übergabe-Matrix mit
-  zwei Klicks — bewusst nicht ohne Rückfrage geändert.
+- **Blackmagic Pocket Cam** bleibt bewusst auf `abgeben_persoenlich` (Paul-Entscheid 2026-09-30:
+  „gut als persönliche Rückgabe, wir müssen die Inhalte davon überprüfen") — die Sets 3 und 4 haben
+  deshalb nur den Termin-Weg.
 - Buchungs-Detailseite und Bestätigungsmails zeigen den gewählten Rückgabeweg noch nicht
   ausdrücklich an (die Zeit steht drin, Modus und Ort nur in der Datenbank).

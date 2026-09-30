@@ -10,6 +10,7 @@ require_once(ROOT_DIR . 'lib/Application/Attributes/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
 require_once(ROOT_DIR . 'Presenters/Reservation/ReservationPresenterFactory.php');
 require_once(ROOT_DIR . 'Presenters/ZhlReservationFacade.php');
 require_once(ROOT_DIR . 'Presenters/ZhlMediaInfoEmail.php');
@@ -405,6 +406,17 @@ class ZhlBundleBookPresenter
             return;
         }
 
+        // --- 2b. Vorlauffrist des Bundles (strengste Frist aller zugeteilten Geräte, um die ZHL-Toleranz
+        //         entspannt). Eigene, verständliche Meldung statt des rohen MinNotice-Fehlers der nativen
+        //         Regel — und zugleich die Untergrenze für die Abhol-/Einführungstermine unten. ---
+        $bundleNoticeSec = $this->bundleNoticeSeconds($user, $db, $mainResourceIds);
+        $terminFloorYmd = $this->bundleEarliestYmd($user, $db, (int)$mainResourceIds[0], $bundleNoticeSec);
+        if ($terminFloorYmd !== null && strcmp($dayStartRaw, $terminFloorYmd) < 0) {
+            $tage = (int)ceil($bundleNoticeSec / 86400);
+            $this->bindForm($user, $bundle, $terminFloorYmd, $projectTitle, $altChoices, ['Dieses Bundle braucht ' . $tage . ' Tage Vorlauf — der früheste mögliche Aufnahme-Beginn ist ' . Date::Parse($terminFloorYmd . ' 00:00:00', $tz)->Format('d.m.Y') . '.'], $afterDays, $afterChosen);
+            return;
+        }
+
         // --- 3. Pflicht-Attribute (z. B. Haftpflichtversicherung) — VOR jeder Buchung einsammeln/prüfen.
         //        Die native Save-Validierung verlangt sie ohnehin; durch frühes Einsammeln scheitert ein
         //        fehlendes Pflichtfeld VOR jeder Terminplaner-Buchung (keine verwaisten Termine). ---
@@ -430,8 +442,8 @@ class ZhlBundleBookPresenter
                 $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für mindestens ein Gerät dieses Bundles ist eine Einführung nötig — bitte zuerst einen Einführungstermin wählen.'], $afterDays, $afterChosen, $attrValues);
                 return;
             }
-            $loanStartUtc = $this->slotCutoffUtc($dayStartRaw, $tz);
-            $ef = $this->fetchEinfuehrungSlots($einfNeed['einfuehrung_typ'], $einfNeed['tp_member_id'], $loanStartUtc, $tz);
+            $loanStartUtc = $this->terminCeilingUtc($dayStartRaw, $tz);
+            $ef = $this->fetchEinfuehrungSlots($einfNeed['einfuehrung_typ'], $einfNeed['tp_member_id'], $loanStartUtc, $tz, $terminFloorYmd);
             $einfResolved = null;
             foreach ($ef['slots'] as $s) {
                 if ((string)$s['slot_id'] === (string)$chosenSlot) {
@@ -472,9 +484,9 @@ class ZhlBundleBookPresenter
                 return;
             }
             if ($pickupSlot !== '') {
-                $loanStartUtc = $this->slotCutoffUtc($dayStartRaw, $tz);
+                $loanStartUtc = $this->terminCeilingUtc($dayStartRaw, $tz);
                 $typeLabels = $this->handoverTypeLabels();
-                $f = $this->fetchHandoverSlots($typeLabels, $pickupNeed['tp_member_id'], $loanStartUtc, $tz);
+                $f = $this->fetchHandoverSlots($typeLabels, $pickupNeed['tp_member_id'], $loanStartUtc, $tz, $terminFloorYmd);
                 $resolved = null;
                 foreach ($f['slots'] as $s) {
                     if ((string)$s['slot_id'] === (string)$pickupSlot) {
@@ -501,15 +513,58 @@ class ZhlBundleBookPresenter
         //        Symmetrisch zur Abholung: Pflicht bei persönlicher Rückgabe (Admins ausgenommen). Der
         //        „kein Slot frei"-Fall darf nicht endgültig blockieren (Andock-Punkt Wunschtermin).
         $returnPlan = null;
-        $returnNeed = $this->firstResourceNeedingReturn($db, $mainResourceIds);
-        if ($returnNeed !== null) {
-            $returnMandatory = !$user->IsAdmin;
-            $returnSlot = $this->post('return_slot');
-            if ($returnMandatory && $returnSlot === '') {
-                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für dieses Bundle ist eine persönliche Rückgabe Pflicht — bitte einen Rückgabetermin wählen.'], $afterDays, $afterChosen, $attrValues);
+        // Rückgabe-Modell über die TATSÄCHLICH zugeteilten Einheiten (exakte Schnittmenge der Ablageorte).
+        $returnCfg = $this->bundleReturnConfig($db, $user, $mainResourceIds);
+        $returnMode = (string)$this->post('return_mode');
+        if ($returnCfg['applies'] && $returnMode === 'ablage' && in_array('ablage', $returnCfg['modes'], true)) {
+            // --- Selbst-Ablage: Ort + selbst gewählter Zeitpunkt, kein Terminplaner-Termin. ---
+            $floorUtc = $this->returnFloorUtc($dayStartRaw, '09:00', $dayEndRaw, $tz);
+            $locId = (int)$this->post('return_location');
+            $ort = null;
+            foreach ($returnCfg['locations'] as $o) {
+                if ($o['id'] === $locId) {
+                    $ort = $o;
+                    break;
+                }
+            }
+            if ($ort === null) {
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Bitte einen Ablageort wählen, der für ALLE Geräte dieses Bundles zugelassen ist.'], $afterDays, $afterChosen, $attrValues);
                 return;
             }
-            if ($returnSlot !== '') {
+            $dropYmd = (string)$this->post('return_drop_date');
+            $dropHm = (string)$this->post('return_drop_time');
+            if (!$this->isYmd($dropYmd) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $dropHm)) {
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Bitte Datum und Uhrzeit angeben, wann du die Geräte ablegst.'], $afterDays, $afterChosen, $attrValues);
+                return;
+            }
+            $dropUtc = Date::Parse($dropYmd . ' ' . $dropHm, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+            if (strcmp($dropUtc, $floorUtc) < 0) {
+                $floorLabel = Date::Parse($floorUtc, 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i');
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Die Ablage darf nicht vor dem Ende deiner Nutzung liegen (frühestens ' . $floorLabel . ' Uhr).'], $afterDays, $afterChosen, $attrValues);
+                return;
+            }
+            $returnPlan = [
+                'mode' => 'ablage',
+                'slot_id' => null,
+                'member_id' => 0,
+                'type_id' => 0,
+                'location_id' => $ort['id'],
+                'location_label' => $ort['label'],
+                'resourceId' => (int)$returnCfg['memberRid'],
+                'start_utc' => $dropUtc,
+                'end_utc' => $dropUtc,
+            ];
+        } elseif ($returnCfg['applies']) {
+            $returnNeed = ['resourceId' => (int)$returnCfg['memberRid']] + $this->lookupUebergabe($db, (int)$returnCfg['memberRid']);
+            $returnSlot = $this->post('return_slot');
+            if ($returnSlot === '') {
+                $msg = in_array('ablage', $returnCfg['modes'], true)
+                    ? 'Bitte festlegen, wie du die Geräte zurückgibst: persönlich zu einem Termin oder selbst ablegen.'
+                    : 'Für dieses Bundle ist eine persönliche Rückgabe Pflicht — bitte einen Rückgabetermin wählen.';
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, [$msg], $afterDays, $afterChosen, $attrValues);
+                return;
+            }
+            {
                 $floorUtc = $this->returnFloorUtc($dayStartRaw, '09:00', $dayEndRaw, $tz);
                 $typeLabels = $this->handoverTypeLabels();
                 $rf = $this->fetchReturnSlots($typeLabels, $returnNeed['tp_member_id'], $floorUtc, $tz);
@@ -533,7 +588,7 @@ class ZhlBundleBookPresenter
                 }
                 $returnStartUtc = Date::Parse($rResolved['start_utc'], 'UTC')->Format('Y-m-d H:i:s');
                 $returnEndUtc = $rResolved['end_utc'] !== null ? Date::Parse($rResolved['end_utc'], 'UTC')->Format('Y-m-d H:i:s') : $returnStartUtc;
-                $returnPlan = ['slot_id' => $returnSlot, 'member_id' => $returnMemberId, 'type_id' => $returnTypeId, 'resourceId' => (int)$returnNeed['resourceId'], 'start_utc' => $returnStartUtc, 'end_utc' => $returnEndUtc];
+                $returnPlan = ['mode' => 'termin', 'slot_id' => $returnSlot, 'member_id' => $returnMemberId, 'type_id' => $returnTypeId, 'location_id' => null, 'location_label' => null, 'resourceId' => (int)$returnNeed['resourceId'], 'start_utc' => $returnStartUtc, 'end_utc' => $returnEndUtc];
             }
         }
 
@@ -612,9 +667,26 @@ class ZhlBundleBookPresenter
                 }
             }
             if ($returnPlan !== null) {
-                $rn = $this->firstResourceNeedingReturn($db, $mainResourceIds);
-                if ($rn !== null) {
-                    $returnPlan['resourceId'] = (int)$rn['resourceId'];
+                // Die Pool-Neuauflösung kann andere Einheiten zugeteilt haben. Damit wandert nicht nur das
+                // Bezugsgerät der Rückgabe-Zeile, sondern womöglich auch die Schnittmenge der Ablageorte —
+                // ein eben noch erlaubter Ort kann jetzt unzulässig sein (z. B. wenn ein Videostudio-Gerät
+                // nachgerutscht ist). Deshalb hier erneut prüfen statt stillschweigend weiterzubuchen.
+                $rcfgFull = $this->bundleReturnConfig($db, $user, $mainResourceIds);
+                if ((int)$rcfgFull['memberRid'] > 0) {
+                    $returnPlan['resourceId'] = (int)$rcfgFull['memberRid'];
+                }
+                if (($returnPlan['mode'] ?? 'termin') === 'ablage') {
+                    $stillOk = false;
+                    foreach ($rcfgFull['locations'] as $o) {
+                        if ((int)$o['id'] === (int)$returnPlan['location_id']) {
+                            $stillOk = true;
+                            break;
+                        }
+                    }
+                    if (!$stillOk) {
+                        $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für die jetzt zugeteilten Geräte ist der gewählte Ablageort nicht zugelassen — bitte Rückgabe neu wählen.'], $afterDays, $afterChosen, $attrValues);
+                        return;
+                    }
                 }
             }
             // Pflicht-Attribute sind je Geräte-Typ stabil (gleicher erster Item-Typ ⇒ gleicher Primary-Typ
@@ -689,12 +761,20 @@ class ZhlBundleBookPresenter
         // Für die Terminplaner-Notizen: die konkret reservierten Geräte und der Rückgabe-Hinweis.
         // Damit steht im Kalender des Ausleihenden dasselbe wie im Team-Kalender.
         $slotDeviceNames = $this->resourceNamesFor($mainResourceIds);
-        $slotReturnHint = $returnPlan !== null
-            ? 'Termin am ' . Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i') . ' Uhr'
-            : 'ohne gesonderten Termin bis zum Ausleihende';
+        $slotReturnHint = 'ohne gesonderten Termin bis zum Ausleihende';
+        if ($returnPlan !== null) {
+            $rLabel = Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i');
+            $slotReturnHint = ($returnPlan['mode'] ?? 'termin') === 'ablage'
+                ? 'Ablage am ' . $rLabel . ' Uhr (' . (string)$returnPlan['location_label'] . ')'
+                : 'Termin am ' . $rLabel . ' Uhr';
+        }
 
         $returnSlotData = null;
-        if ($returnPlan !== null) {
+        if ($returnPlan !== null && ($returnPlan['mode'] ?? 'termin') === 'ablage') {
+            // Selbst-Ablage: kein Terminplaner-Termin. Die Zeit wandert trotzdem in die return-Zeile,
+            // damit Reservierung, Mahnwesen und Rückgabe-Check denselben Zeitpunkt sehen wie der Nutzer.
+            $returnSlotData = $returnPlan;
+        } elseif ($returnPlan !== null) {
             $rb = $this->tpRequest('POST', '/api/book_slot.php', [], [
                 'member_id' => $returnPlan['member_id'],
                 'type_id' => $returnPlan['type_id'],
@@ -1067,16 +1147,19 @@ class ZhlBundleBookPresenter
         // (zhl-bundle-book.php?ajax=slots). Hier nur leichte Aktiv-Flags (kein Terminplaner-Call beim Laden).
         $pickupRid = $this->firstTypeResourceNeeding($db, $user, $mainItems, 'pickup', $altChoices);
         $einfRid = $this->firstTypeResourceNeeding($db, $user, $mainItems, 'einf', $altChoices);
-        $returnRid = $this->firstTypeResourceNeeding($db, $user, $mainItems, 'return', $altChoices);
+        // Rückgabe-Modell des Bundles (Termin und/oder Selbst-Ablage). Nicht mehr nur „ein Gerät mit
+        // persönlicher Pflicht-Rückgabe": jede Position, die überhaupt zurückgegeben wird, zählt.
+        $returnCfgView = $this->bundleReturnConfig($db, $user, $this->bundleCandidateIdsForItems($db, $mainItems, $altChoices));
         $pickupActive = $pickupRid > 0;
         $pickupMandatory = false;
         if ($pickupActive) {
             $pu = $this->lookupUebergabe($db, $pickupRid);
             $pickupMandatory = $this->pickupApplies($pu) && !$user->IsAdmin;
         }
-        // Rückgabe (SPEC-RUECKGABE): Pflicht bei persönlicher Rückgabe (Admins ausgenommen).
-        $returnActive = $returnRid > 0;
-        $returnMandatory = $returnActive && !$user->IsAdmin;
+        // Rückgabe: aktiv, sobald irgendeine Position zurückgegeben werden muss. „Pflicht-Termin" nur,
+        // wenn es keinen Ablage-Weg gibt — sonst entscheidet der Nutzer, und beides ist gültig.
+        $returnActive = (bool)$returnCfgView['applies'];
+        $returnMandatory = $returnActive && count($returnCfgView['modes']) === 1 && $returnCfgView['modes'][0] === 'termin';
         // Admin-Gruppe (Nutzer-Vorgabe 2026-07-15): keine Einführung nötig, unabhängig vom Zertifikatsstatus.
         $einfCertified = $einfRid > 0 && ($user->IsAdmin || $this->userIsCertified($db, $user->UserId, $einfRid));
         $einfActive = $einfRid > 0 && !$einfCertified;
@@ -1539,6 +1622,91 @@ class ZhlBundleBookPresenter
      * Kleinste effektive max. Nutzungsdauer (Tage) über die Bundle-Geräte: Gerät-Override
      * (zhl_uebergabe.max_nutzung_tage) sonst globaler Default (zhl_settings). 0 = keine Geräte.
      */
+    /**
+     * Vorlauffrist des Bundles = STRENGSTE Frist aller Kandidaten-Geräte, schon um die ZHL-Toleranz
+     * entspannt ({@see ZhlVorlauf}). Ein Bundle ist erst buchbar, wenn ALLE seine Geräte die Frist
+     * erfüllen — deshalb das Maximum. Admins haben keine Frist (AdminExcludedRule).
+     *
+     * Bis 09/2026 kannte der Bundle-Flow die Frist gar nicht: Der Kalender begann bei „heute" und der
+     * native Save lehnte danach ab.
+     *
+     * @param int[] $resourceIds Kandidaten (aus bundleRequirements)
+     */
+    private function bundleNoticeSeconds(UserSession $user, $db, array $resourceIds): int
+    {
+        if ($user->IsAdmin) {
+            return 0;
+        }
+        $ids = array_values(array_unique(array_map('intval', $resourceIds)));
+        $ids = array_values(array_filter($ids, fn ($i) => $i > 0));
+        if (empty($ids)) {
+            return 0;
+        }
+        // IDs stammen aus der eigenen Kandidaten-Auflösung, nicht aus dem Request → Inline-Liste sicher
+        // (gleiches Muster wie ZhlAvailabilityService::GetMinNoticeMap).
+        $cmd = new AdHocCommand(
+            'SELECT resource_id, min_notice_time_add FROM resources '
+            . 'WHERE min_notice_time_add IS NOT NULL AND min_notice_time_add > 0 '
+            . 'AND resource_id IN (' . implode(',', $ids) . ')'
+        );
+        $reader = $db->Query($cmd);
+        $max = 0;
+        while ($row = $reader->GetRow()) {
+            $max = max($max, ZhlVorlauf::EffektiverVorlauf((int)$row['resource_id'], (int)$row['min_notice_time_add']));
+        }
+        $reader->Free();
+        return $max;
+    }
+
+    /**
+     * Frühester buchbarer Tag des Bundles — tagesgenau: eine Tagesbuchung startet am Tagesanfang,
+     * die Frist endet aber mitten am Tag, also ist dieser Tag noch NICHT buchbar. Spiegelt
+     * ZhlBookPresenter::earliestBookableYmd().
+     *
+     * @return string|null 'Y-m-d', oder null ohne Frist
+     */
+    private function bundleEarliestYmd(UserSession $user, $db, int $leitId, int $noticeSec): ?string
+    {
+        if ($noticeSec <= 0) {
+            return null;
+        }
+        $tz = $user->Timezone;
+        $threshold = Date::Now()->ApplyDifference(TimeInterval::Parse($noticeSec)->Interval());
+        $ymd = $threshold->ToTimezone($tz)->Format('Y-m-d');
+        $bounds = $this->scheduleDayBounds($user, $this->resourceScheduleId($db, $leitId), $ymd);
+        if (Date::Parse($ymd . ' ' . $bounds['begin'], $tz)->LessThan($threshold)) {
+            $ymd = Date::Parse($ymd . ' 00:00:00', $tz)->AddDays(1)->Format('Y-m-d');
+        }
+        return $ymd;
+    }
+
+    /**
+     * Untergrenze für Abhol-/Einführungstermine dieses Bundles: der früheste buchbare Tag.
+     * Eigene Auflösung (Anforderungen → Kandidaten → strengste Frist → Anker-Schedule), damit die
+     * VM-Bauer sie ohne zusätzliche Parameter kennen.
+     */
+    private function bundleTerminFloorYmd($db, UserSession $user, array $mainItems, array $altChoices = []): ?string
+    {
+        if ($user->IsAdmin) {
+            return null;
+        }
+        [$requirements, $candidateIds] = $this->bundleRequirements($db, $user, $mainItems, $altChoices);
+        $leitId = $this->calendarAnchorId($requirements);
+        if ($leitId <= 0) {
+            return null;
+        }
+        return $this->bundleEarliestYmd($user, $db, $leitId, $this->bundleNoticeSeconds($user, $db, $candidateIds));
+    }
+
+    /** Liegt der Slot vor dem frühesten buchbaren Tag? null = keine Schranke. */
+    private function slotVorFrist(string $startUtc, ?string $earliestDayYmd, $tz): bool
+    {
+        if ($earliestDayYmd === null) {
+            return false;
+        }
+        return Date::Parse($startUtc, 'UTC')->ToTimezone($tz)->Format('Y-m-d') < $earliestDayYmd;
+    }
+
     private function bundleMaxNutzungDays($db, array $resourceIds): int
     {
         $ids = array_values(array_filter(array_map('intval', $resourceIds), fn($i) => $i > 0));
@@ -1674,18 +1842,6 @@ class ZhlBundleBookPresenter
         return null;
     }
 
-    /** Erstes aufgelöstes Gerät mit persönlicher Rückgabe (SPEC-RUECKGABE). */
-    private function firstResourceNeedingReturn($db, array $resourceIds): ?array
-    {
-        foreach ($resourceIds as $rid) {
-            $ueb = $this->lookupUebergabe($db, (int)$rid);
-            if ($this->returnApplies($ueb)) {
-                return ['resourceId' => (int)$rid] + $ueb;
-            }
-        }
-        return null;
-    }
-
     /** Pickup-VM für die Anzeige (Proxy über die Typ-Geräte des Bundles). */
     private function buildPickupVm($db, UserSession $user, array $mainItems, string $aroundYmd, string $loanEndYmd, $tz, array $altChoices = []): ?array
     {
@@ -1694,8 +1850,8 @@ class ZhlBundleBookPresenter
             return null;
         }
         $ueb = $this->lookupUebergabe($db, $rid);
-        $loanStartUtc = $this->slotCutoffUtc($aroundYmd, $tz);
-        $f = $this->fetchHandoverSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $loanStartUtc, $tz);
+        $loanStartUtc = $this->terminCeilingUtc($aroundYmd, $tz);
+        $f = $this->fetchHandoverSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $loanStartUtc, $tz, $this->bundleTerminFloorYmd($db, $user, $mainItems, $altChoices));
         // Task B: Abhol-Slots, deren Abholtag die Bundle-Geräte nicht durchgehend bis Nutzungsende frei
         // lässt, gar nicht erst anbieten (Reservierung beginnt am Abholtag → der native Save würde sie sonst
         // ablehnen). Filtert gegen die aufgelösten Pflicht-Ressourcen über [Abholtag … Nutzungsende].
@@ -1718,21 +1874,26 @@ class ZhlBundleBookPresenter
      */
     private function buildReturnVm($db, UserSession $user, array $mainItems, string $startYmd, string $endYmd, $tz, array $altChoices = []): ?array
     {
-        $rid = $this->firstTypeResourceNeeding($db, $user, $mainItems, 'return', $altChoices);
-        if ($rid <= 0) {
+        $cfg = $this->bundleReturnConfig($db, $user, $this->bundleCandidateIdsForItems($db, $mainItems, $altChoices));
+        if (!$cfg['applies']) {
             return null;
         }
-        $ueb = $this->lookupUebergabe($db, $rid);
+        $ueb = $this->lookupUebergabe($db, (int)$cfg['memberRid']);
         $floorUtc = $this->returnFloorUtc($startYmd, '09:00', $endYmd, $tz);
         $f = $this->fetchReturnSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $floorUtc, $tz);
-        $mandatory = !$user->IsAdmin;
+        // „mandatory" = ohne Termin geht nichts. Das gilt nur, wenn es keinen Ablage-Weg gibt.
+        $nurTermin = (count($cfg['modes']) === 1 && $cfg['modes'][0] === 'termin');
         return [
-            'mandatory' => $mandatory,
+            'applies' => true,
+            'modes' => $cfg['modes'],
+            'locations' => $cfg['locations'],
+            'mandatory' => $nurTermin,
             'days' => $this->groupPickupByDay($f['slots'], $tz),
             'typeId' => $f['typeId'],
             'memberId' => $f['memberId'],
             'earliestLabel' => $f['earliestLabel'],
-            'blocked' => ($mandatory && empty($f['slots'])),
+            'floorYmd' => Date::Parse($floorUtc, 'UTC')->ToTimezone($tz)->Format('Y-m-d'),
+            'blocked' => ($nurTermin && empty($f['slots'])),
         ];
     }
 
@@ -1747,8 +1908,8 @@ class ZhlBundleBookPresenter
             return ['certified' => true, 'slots' => [], 'blocked' => false];
         }
         $ueb = $this->lookupUebergabe($db, $rid);
-        $loanStartUtc = $this->slotCutoffUtc($aroundYmd, $tz);
-        $f = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $loanStartUtc, $tz);
+        $loanStartUtc = $this->terminCeilingUtc($aroundYmd, $tz);
+        $f = $this->fetchEinfuehrungSlots($ueb['einfuehrung_typ'], $ueb['tp_member_id'], $loanStartUtc, $tz, $this->bundleTerminFloorYmd($db, $user, $mainItems, $altChoices));
         // Codex-Fix (Task B): Einführungs-Slots NUR im „zusammen"-Modus gegen das Geräte-Fenster filtern.
         // Dann ist der Einführungs-Slot zugleich der Übergabetag → die Reservierung beginnt an diesem Tag,
         // also muss das Gerät ab da bis Nutzungsende frei sein. Im „getrennt"-Modus ist die Einführung ein
@@ -1808,6 +1969,136 @@ class ZhlBundleBookPresenter
             Log::Error('ZHL-Bundle Einführung: Auflösung für %s..%s fehlgeschlagen (%s) — typbasierter Rückfall', $start, $end, $e->getMessage());
         }
         return $this->firstTypeResourceNeeding($db, $user, $mainItems, 'einf', $altChoices);
+    }
+
+    /** Braucht das Gerät überhaupt eine Rückgabe-Angabe? (Räume und 'nicht_noetig' nicht.) */
+    private function returnStepApplies(array $ueb): bool
+    {
+        if (($ueb['rueckgabe'] ?? 'abgeben') === 'nicht_noetig') {
+            return false;
+        }
+        return ($ueb['abholung'] ?? 'abholen') !== 'nicht_noetig';
+    }
+
+    /** Darf das Gerät selbst abgelegt werden? Bei Pflicht-Übergabe nicht. */
+    private function ablageErlaubt(array $ueb): bool
+    {
+        return ($ueb['rueckgabe'] ?? 'abgeben') !== 'abgeben_persoenlich';
+    }
+
+    /** Erlaubte Ablageorte eines Geräts (Migration 038). Leer = keine Ablage. */
+    private function lookupAblageorte($db, int $rid): array
+    {
+        $out = [];
+        try {
+            $cmd = new AdHocCommand(
+                'SELECT l.id, l.slug, l.label, l.note FROM zhl_uebergabe_ablageort a '
+                . 'JOIN zhl_return_location l ON l.id = a.location_id '
+                . 'WHERE a.resource_id = @r AND l.active = 1 ORDER BY l.id'
+            );
+            $cmd->AddParameter(new Parameter('@r', $rid));
+            $reader = $db->Query($cmd);
+            while ($row = $reader->GetRow()) {
+                $out[] = [
+                    'id' => (int)$row['id'],
+                    'slug' => (string)$row['slug'],
+                    'label' => (string)$row['label'],
+                    'note' => $row['note'] !== null ? (string)$row['note'] : '',
+                ];
+            }
+            $reader->Free();
+        } catch (Exception $e) {
+            Log::Error('ZHL-Bundle Rückgabe: Ablageorte für res=%s nicht lesbar: %s', $rid, $e);
+        }
+        return $out;
+    }
+
+    /**
+     * Rückgabe-Modell des Bundles über eine Geräte-Liste.
+     *
+     * Ein Bundle wird als GANZES zurückgegeben, also:
+     *  - Rückgabe-Angabe nötig, sobald IRGENDEIN Gerät sie braucht,
+     *  - Selbst-Ablage nur, wenn KEIN Gerät eine persönliche Übergabe verlangt,
+     *  - Ablageorte = SCHNITTMENGE der erlaubten Orte aller rückgabepflichtigen Geräte. Enthält das
+     *    Bundle ein Videostudio-Gerät (Stativ, Objektiv …), bleibt nur das Videostudio übrig.
+     *
+     * Für die Anzeige kommen KANDIDATEN je Typ herein, beim Speichern die tatsächlich zugeteilten
+     * Einheiten. Die Anzeige ist damit die konservativere Sicht (Schnittmenge über mehr Geräte) und
+     * kann nichts versprechen, was der POST danach ablehnt.
+     *
+     * @param int[] $resourceIds
+     * @return array{applies:bool, modes:string[], locations:array[], memberRid:int}
+     */
+    private function bundleReturnConfig($db, UserSession $user, array $resourceIds): array
+    {
+        $applies = false;
+        $persoenlichNoetig = false;
+        $memberRid = 0;
+        $schnitt = null;
+        foreach (array_values(array_unique(array_map('intval', $resourceIds))) as $rid) {
+            if ($rid <= 0) {
+                continue;
+            }
+            $ueb = $this->lookupUebergabe($db, $rid);
+            if (!$this->returnStepApplies($ueb)) {
+                continue;
+            }
+            $applies = true;
+            if ($memberRid === 0) {
+                $memberRid = $rid;
+            }
+            if (!$this->ablageErlaubt($ueb)) {
+                $persoenlichNoetig = true;
+                continue;
+            }
+            $orte = $this->lookupAblageorte($db, $rid);
+            if ($schnitt === null) {
+                $schnitt = $orte;
+            } else {
+                $ids = array_column($orte, 'id');
+                $schnitt = array_values(array_filter($schnitt, fn ($o) => in_array($o['id'], $ids, true)));
+            }
+        }
+        // Admins brauchen keine Übergabe (Nutzer-Vorgabe 2026-07-15).
+        if ($user->IsAdmin) {
+            return ['applies' => false, 'modes' => [], 'locations' => [], 'memberRid' => 0];
+        }
+        $modes = [];
+        $orte = ($persoenlichNoetig || $schnitt === null) ? [] : $schnitt;
+        if ($applies) {
+            $modes[] = 'termin';
+            if (!empty($orte)) {
+                $modes[] = 'ablage';
+            }
+        }
+        return ['applies' => $applies, 'modes' => $modes, 'locations' => $orte, 'memberRid' => $memberRid];
+    }
+
+    /**
+     * Kandidaten-Geräte aller behaltenen Positionen — gleiche Iteration wie firstTypeResourceNeeding
+     * (inkl. optionaler Positionen, ohne nicht gewählte Alt-Optionen).
+     * @return int[]
+     */
+    private function bundleCandidateIdsForItems($db, array $mainItems, array $altChoices = []): array
+    {
+        [$autoGroups, $groupOptions] = $this->altGroupMeta($mainItems);
+        $ids = [];
+        foreach ($mainItems as $it) {
+            if ((int)$it['quantity'] <= 0) {
+                continue;
+            }
+            if ($this->altGroupItemExcluded($it, $autoGroups, $groupOptions, $altChoices)) {
+                continue;
+            }
+            if ($it['specific_resource_id'] !== null) {
+                $ids[] = (int)$it['specific_resource_id'];
+                continue;
+            }
+            foreach ($this->resourceIdsOfType($db, (string)$it['type_label']) as $rid) {
+                $ids[] = (int)$rid;
+            }
+        }
+        return array_values(array_unique($ids));
     }
 
     /**
@@ -1918,7 +2209,16 @@ class ZhlBundleBookPresenter
     {
         $tz = $user->Timezone;
         $scheduleId = $this->resourceScheduleId($db, $leitId);
+        // Pflicht-Anforderungen + Kandidaten-IDs (gemeinsame Wahrheitsquelle mit Task B / Slot-Filter).
+        [$requirements, $allIds] = $this->bundleRequirements($db, $user, $mainItems);
+        // Vorlauffrist des Bundles (strengste Frist aller Kandidaten) — bis 09/2026 fehlte sie hier
+        // komplett, der Kalender bot Tage an, die der native Save zwingend ablehnte.
         $earliestYmd = Date::Now()->ToTimezone($tz)->Format('Y-m-d');
+        $noticeSec = $this->bundleNoticeSeconds($user, $db, $allIds);
+        $fristYmd = $this->bundleEarliestYmd($user, $db, $leitId, $noticeSec);
+        if ($fristYmd !== null && $fristYmd > $earliestYmd) {
+            $earliestYmd = $fristYmd;
+        }
         $refYmd = ($aroundYmd > $earliestYmd) ? $aroundYmd : $earliestYmd;
         $ref = Date::Parse($refYmd . ' 00:00:00', $tz)->ToTimezone($tz);
         $year = (int)$ref->Format('Y');
@@ -1928,9 +2228,6 @@ class ZhlBundleBookPresenter
         $gridStart = $firstOfMonth->AddDays(-($dow - 1));
         $gridEnd = $gridStart->AddDays(42);
         $layout = (new ScheduleRepository())->GetLayout($scheduleId, new ScheduleLayoutFactory($tz));
-
-        // Pflicht-Anforderungen + Kandidaten-IDs (gemeinsame Wahrheitsquelle mit Task B / Slot-Filter).
-        [$requirements, $allIds] = $this->bundleRequirements($db, $user, $mainItems);
 
         // Belegung aller Kandidaten-Einheiten EINMAL über das Gitter-Fenster laden, nach Ressource indexieren.
         $byResource = $this->loadBusyMap($gridStart, $gridEnd, $allIds);
@@ -1963,6 +2260,9 @@ class ZhlBundleBookPresenter
             'nextMonth' => $firstOfMonth->AddDays(35)->ToTimezone($tz)->Format('Y-m-01'),
             'thisMonth' => Date::Now()->ToTimezone($tz)->Format('Y-m-01'),
             'weeks' => $weeks,
+            'minNoticeDays' => $noticeSec > 0 ? (int)ceil($noticeSec / 86400) : 0,
+            'earliestLabel' => $fristYmd !== null ? Date::Parse($fristYmd . ' 00:00:00', $tz)->Format('d.m.Y') : null,
+            'earliestYmd' => $fristYmd,
         ];
     }
 
@@ -2374,12 +2674,19 @@ class ZhlBundleBookPresenter
      * bietet die Anzeige Slots an (z. B. 08:30 am Starttag), die die Validierung gegen den
      * Schedule-Beginn (mainBeginUtc, z. B. 08:00) wieder verwirft → „Termin nicht mehr verfügbar".
      */
-    private function slotCutoffUtc(string $dayStart, $tz): string
+    /**
+     * Obergrenze für Abhol-/Einführungstermine: das ENDE des Starttags.
+     *
+     * Bundles sind immer Tagesbuchungen — der „Ausleihstart" ist kein echter Zeitpunkt, sondern „dieser
+     * Tag gehört dir". Die frühere 09:00-Schranke warf jede Übergabe am Starttag weg, obwohl die
+     * ZHL-Übergabezeiten nachmittags liegen; am frühesten buchbaren Tag blieb damit kein Slot übrig.
+     */
+    private function terminCeilingUtc(string $dayStart, $tz): string
     {
-        return Date::Parse($dayStart . ' 09:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+        return Date::Parse($dayStart . ' 00:00:00', $tz)->AddDays(1)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
     }
 
-    private function fetchEinfuehrungSlots(?string $typLabel, ?int $memberId, ?string $loanStartUtc, $tz): array
+    private function fetchEinfuehrungSlots(?string $typLabel, ?int $memberId, ?string $loanStartUtc, $tz, ?string $earliestDayYmd = null): array
     {
         $out = ['slots' => [], 'earliestLabel' => null, 'typeId' => null, 'memberId' => null];
         if ($typLabel === null || $typLabel === '') {
@@ -2401,6 +2708,11 @@ class ZhlBundleBookPresenter
                 $startUtc = $s['start_utc'] ?? null;
                 $endUtc = $s['end_utc'] ?? null;
                 if (!$startUtc) {
+                    continue;
+                }
+                // Vorlauffrist: im „Zusammen"-Modus ist der Einführungs-Slot zugleich die Übergabe und
+                // zieht den Reservierungsbeginn mit — vor der Frist hat er also keine Chance.
+                if ($this->slotVorFrist($startUtc, $earliestDayYmd, $tz)) {
                     continue;
                 }
                 if ($earliest === null || $startUtc < $earliest) {
@@ -2428,7 +2740,7 @@ class ZhlBundleBookPresenter
         return $out;
     }
 
-    private function fetchHandoverSlots(array $typeLabels, ?int $memberId, ?string $loanStartUtc, $tz): array
+    private function fetchHandoverSlots(array $typeLabels, ?int $memberId, ?string $loanStartUtc, $tz, ?string $earliestDayYmd = null): array
     {
         $out = ['slots' => [], 'earliestLabel' => null, 'typeId' => null, 'memberId' => null];
         $typeLabels = array_values(array_unique(array_filter(array_map('strval', $typeLabels), fn($l) => $l !== '')));
@@ -2452,6 +2764,11 @@ class ZhlBundleBookPresenter
                     $startUtc = $s['start_utc'] ?? null;
                     $endUtc = $s['end_utc'] ?? null;
                     if (!$startUtc) {
+                        continue;
+                    }
+                    // Die Reservierung beginnt am Abholtag → Slots vor der Frist würden beim Speichern
+                    // zwingend am MinNotice-Fehler scheitern. Gar nicht erst anbieten.
+                    if ($this->slotVorFrist($startUtc, $earliestDayYmd, $tz)) {
                         continue;
                     }
                     if ($earliest === null || $startUtc < $earliest) {
@@ -2575,7 +2892,10 @@ class ZhlBundleBookPresenter
             $rEnd = $returnSlot !== null ? (string)($returnSlot['end_utc'] ?? $returnSlot['start_utc']) : $loanEndUtc;
             $rBid = $returnSlot !== null ? ($returnSlot['booking_id'] ?? null) : null;
             $rStaff = ($returnSlot !== null && (int)($returnSlot['member_id'] ?? 0) > 0) ? (int)$returnSlot['member_id'] : null;
-            $insReturn = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@now,@now)');
+            // Gewählter Rückgabeweg (Migration 038): 'termin' oder 'ablage' am freigegebenen Ort.
+            $rMode = $returnSlot !== null ? (string)($returnSlot['mode'] ?? 'termin') : null;
+            $rLoc = ($returnSlot !== null && (int)($returnSlot['location_id'] ?? 0) > 0) ? (int)$returnSlot['location_id'] : null;
+            $insReturn = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, return_mode, return_location_id, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@rmode,@rloc,@now,@now)');
             $insReturn->AddParameter(new Parameter('@tok', $token));
             $insReturn->AddParameter(new Parameter('@type', 'return'));
             $insReturn->AddParameter(new Parameter('@rid', null));
@@ -2585,6 +2905,8 @@ class ZhlBundleBookPresenter
             $insReturn->AddParameter(new Parameter('@start', $rStart));
             $insReturn->AddParameter(new Parameter('@end', $rEnd));
             $insReturn->AddParameter(new Parameter('@status', 'confirmed'));
+            $insReturn->AddParameter(new Parameter('@rmode', $rMode));
+            $insReturn->AddParameter(new Parameter('@rloc', $rLoc));
             $insReturn->AddParameter(new Parameter('@now', $now));
             $db->Execute($insReturn);
             return true;
