@@ -136,11 +136,17 @@ class ZhlBookPresenter
         }
         // Rückgabe-Slots (SPEC-RUECKGABE): selber Typ wie Abholung, Floor = max(Endtag-Anfang, Start-Anker).
         $return = null;
-        if (!$user->IsAdmin && $this->returnApplies($ueb)) {
+        if (!$user->IsAdmin && $this->returnStepApplies($ueb)) {
             $floorUtc = $this->returnFloorUtc($start, $time, $end, $tz);
             $f = $this->fetchReturnSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $floorUtc, $tz);
-            $mandatory = !$user->IsAdmin;
-            $return = ['mandatory' => $mandatory, 'days' => $this->groupPickupByDay($f['slots'], $tz), 'earliestLabel' => $f['earliestLabel']];
+            // „mandatory" heißt hier: ohne Termin geht nichts. Das gilt nur, wenn es keinen Ablage-Weg gibt.
+            $hatAblage = $this->ablageErlaubt($ueb) && !empty($this->lookupAblageorte($db, $rid));
+            $return = [
+                'mandatory' => !$hatAblage,
+                'days' => $this->groupPickupByDay($f['slots'], $tz),
+                'earliestLabel' => $f['earliestLabel'],
+                'floorYmd' => Date::Parse($floorUtc, 'UTC')->ToTimezone($tz)->Format('Y-m-d'),
+            ];
         }
         echo json_encode(['pickup' => $pickup, 'einf' => $einf, 'return' => $return], JSON_UNESCAPED_UNICODE);
     }
@@ -400,9 +406,52 @@ class ZhlBookPresenter
             $pickupPlan = ['slot_id' => $pickupSlot, 'member_id' => $pickupMemberId, 'type_id' => $pickupTypeId, 'start_utc' => $pickupStartUtc, 'end_utc' => $pickupEndUtc];
         }
 
-        // --- Phase A: Rückgabe serverseitig auflösen (NICHT buchen). Bei Hauspost entfällt sie. ---
+        // --- Phase A: Rückgabe serverseitig auflösen (NICHT buchen). Bei Hauspost entfällt sie.
+        //     Zwei Wege (Nutzer-Entscheidung 2026-09-30): 'termin' = Terminplaner-Slot wie bisher,
+        //     'ablage' = der Nutzer legt das Gerät selbst zu einem von ihm gewählten Zeitpunkt an
+        //     einem freigegebenen Ort ab. Beide enden in derselben $returnPlan-Form; nur 'termin'
+        //     bucht später einen Slot im Terminplaner. ---
         $returnPlan = null;
-        if (!$hauspostActive && $this->returnApplies($ueb) && $returnSlot !== '') {
+        $returnMode = (string)$this->post('return_mode');
+        $ablageOrte = (!$hauspostActive && $this->returnStepApplies($ueb) && $this->ablageErlaubt($ueb))
+            ? $this->lookupAblageorte($db, $rid) : [];
+        if (!$hauspostActive && $this->returnStepApplies($ueb) && $returnMode === 'ablage' && !empty($ablageOrte)) {
+            $floorUtc = $this->returnFloorUtc($beginDate, $beginTime, $endDate, $tz);
+            $locId = (int)$this->post('return_location');
+            $ort = null;
+            foreach ($ablageOrte as $o) {
+                if ($o['id'] === $locId) {
+                    $ort = $o;
+                    break;
+                }
+            }
+            if ($ort === null) {
+                $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Bitte einen für dieses Gerät zugelassenen Ablageort wählen.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
+                return;
+            }
+            $dropYmd = $this->postYmdOrEmpty('return_drop_date');
+            $dropHm = $this->postHmOrEmpty('return_drop_time');
+            if ($dropYmd === '' || $dropHm === '') {
+                $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Bitte Datum und Uhrzeit angeben, wann du das Gerät ablegst.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
+                return;
+            }
+            $dropUtc = Date::Parse($dropYmd . ' ' . $dropHm, $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s');
+            if (strcmp($dropUtc, $floorUtc) < 0) {
+                $floorLabel = Date::Parse($floorUtc, 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i');
+                $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Die Ablage darf nicht vor dem Ende deiner Nutzung liegen (frühestens ' . $floorLabel . ' Uhr).'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
+                return;
+            }
+            $returnPlan = [
+                'mode' => 'ablage',
+                'slot_id' => null,
+                'member_id' => 0,
+                'type_id' => 0,
+                'location_id' => $ort['id'],
+                'location_label' => $ort['label'],
+                'start_utc' => $dropUtc,
+                'end_utc' => $dropUtc,
+            ];
+        } elseif (!$hauspostActive && $this->returnStepApplies($ueb) && $returnSlot !== '') {
             $floorUtc = $this->returnFloorUtc($beginDate, $beginTime, $endDate, $tz);
             $typeLabels = $this->handoverTypeLabels();
             $rf = $this->fetchReturnSlots($typeLabels, $ueb['tp_member_id'], $floorUtc, $tz);
@@ -426,7 +475,19 @@ class ZhlBookPresenter
             }
             $returnStartUtc = Date::Parse($rResolved['start_utc'], 'UTC')->Format('Y-m-d H:i:s');
             $returnEndUtc = $rResolved['end_utc'] !== null ? Date::Parse($rResolved['end_utc'], 'UTC')->Format('Y-m-d H:i:s') : $returnStartUtc;
-            $returnPlan = ['slot_id' => $returnSlot, 'member_id' => $returnMemberId, 'type_id' => $returnTypeId, 'start_utc' => $returnStartUtc, 'end_utc' => $returnEndUtc];
+            $returnPlan = ['mode' => 'termin', 'slot_id' => $returnSlot, 'member_id' => $returnMemberId, 'type_id' => $returnTypeId, 'location_id' => null, 'location_label' => null, 'start_utc' => $returnStartUtc, 'end_utc' => $returnEndUtc];
+        }
+
+        // Die Rückgabe-Angabe ist Pflicht (Nutzer-Entscheidung 2026-09-30) — aber nur, wenn wirklich ein
+        // Weg offensteht. Gibt es weder Ablageort noch freien Termin, bleibt es beim Altverhalten
+        // (Rückgabe-Zeile am Ausleihende), statt die Buchung in eine Sackgasse laufen zu lassen.
+        if (!$hauspostActive && !$user->IsAdmin && $this->returnStepApplies($ueb) && $returnPlan === null) {
+            $floorUtc = $this->returnFloorUtc($beginDate, $beginTime, $endDate, $tz);
+            $freieTermine = $this->fetchReturnSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $floorUtc, $tz)['slots'];
+            if (!empty($ablageOrte) || !empty($freieTermine)) {
+                $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Bitte festlegen, wie du das Gerät zurückgibst: persönlich zu einem Termin oder selbst ablegen.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
+                return;
+            }
         }
 
         // --- Reservierungsbeginn = ABHOLTAG: ab der Übergabe ist das Gerät physisch weg. Liegt der Abholtag
@@ -655,12 +716,21 @@ class ZhlBookPresenter
         // Rückgabe-Hinweis — damit im Kalender des Ausleihenden steht, was er bekommt und bis wann.
         $slotDeviceNames = array_values(array_filter([$this->resourceName($rid)]));
         $slotLoanEnd = Date::Parse($reservEndDate . ' ' . $reservEndTime, $tz);
-        $slotReturnHint = $returnPlan !== null
-            ? 'Termin am ' . Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i') . ' Uhr'
-            : 'ohne gesonderten Termin bis zum Ausleihende';
+        $slotReturnHint = 'ohne gesonderten Termin bis zum Ausleihende';
+        if ($returnPlan !== null) {
+            $rLabel = Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i');
+            $slotReturnHint = ($returnPlan['mode'] ?? 'termin') === 'ablage'
+                ? 'Ablage am ' . $rLabel . ' Uhr (' . (string)$returnPlan['location_label'] . ')'
+                : 'Termin am ' . $rLabel . ' Uhr';
+        }
 
         $returnSlotData = null;
-        if ($returnPlan !== null) {
+        if ($returnPlan !== null && ($returnPlan['mode'] ?? 'termin') === 'ablage') {
+            // Selbst-Ablage: kein Terminplaner-Termin, der Nutzer legt das Gerät selbst ab. Die Zeit
+            // wandert trotzdem in die return-Zeile, damit Reservierung, Mahnwesen und Rückgabe-Check
+            // denselben Zeitpunkt sehen wie der Nutzer.
+            $returnSlotData = $returnPlan;
+        } elseif ($returnPlan !== null) {
             try {
                 $rb = $this->tpRequest('POST', '/api/book_slot.php', [], [
                     'member_id' => $returnPlan['member_id'],
@@ -920,19 +990,43 @@ class ZhlBookPresenter
         // Rückgabe-Slot-Picker (SPEC-RUECKGABE) — nur bei persönlicher Rückgabe. Floor = max(Endtag-Anfang,
         // Start-Anker); selber Terminplaner-Typ wie die Abholung. 'blocked' = Pflicht ohne freien Slot (AK-9-Andockpunkt).
         $return = null;
-        if (!$user->IsAdmin && $this->returnApplies($ueb)) {
+        if (!$user->IsAdmin && $this->returnStepApplies($ueb)) {
             $floorUtc = $this->returnFloorUtc($beginDate, $beginTime, $endDate, $tz);
             $f = $this->fetchReturnSlots($this->handoverTypeLabels(), $ueb['tp_member_id'], $floorUtc, $tz);
-            $mandatory = !$user->IsAdmin;
+            // Zwei Wege (Nutzer-Entscheidung 2026-09-30): persönlicher Termin ODER selbst ablegen.
+            // Die Ablage steht nur, wenn dem Gerät Orte zugeordnet sind (Migration 038).
+            $orte = $this->ablageErlaubt($ueb) ? $this->lookupAblageorte($db, $rid) : [];
+            $modes = ['termin'];
+            if (!empty($orte)) {
+                $modes[] = 'ablage';
+            }
+            $postedMode = (string)$this->post('return_mode');
+            // Bei nur einem Weg ist die Wahl entschieden; stehen beide, muss der Nutzer sich festlegen.
+            $chosenMode = in_array($postedMode, $modes, true) ? $postedMode : (count($modes) === 1 ? $modes[0] : '');
+            $floorYmd = Date::Parse($floorUtc, 'UTC')->ToTimezone($tz)->Format('Y-m-d');
+            $mandatory = true;
             $return = [
                 'mode' => $ueb['rueckgabe'],
                 'applies' => true,
                 'mandatory' => $mandatory,
+                'modes' => $modes,
+                'chosenMode' => $chosenMode,
+                // Vorgekaute Flags fürs Template (Smarty-Ausdrücke mit |@count in einer &&-Kette
+                // sind eine Fehlerquelle — die Entscheidung fällt hier, nicht in der View).
+                'multiMode' => count($modes) > 1,
+                'singleMode' => count($modes) === 1 ? $modes[0] : '',
+                'terminOnly' => (count($modes) === 1 && $modes[0] === 'termin'),
+                'locations' => $orte,
+                'selectedLocation' => (int)$this->post('return_location'),
+                'dropDate' => $this->postYmdOrEmpty('return_drop_date'),
+                'dropTime' => $this->postHmOrEmpty('return_drop_time'),
+                'dropFloorYmd' => $floorYmd,
                 'slots' => $f['slots'],
                 'days' => $this->groupPickupByDay($f['slots'], $tz),
                 'earliestLabel' => $f['earliestLabel'],
                 'selected' => $this->post('return_slot'),
-                'blocked' => ($mandatory && empty($f['slots'])),
+                // Sackgasse nur, wenn der Termin-Weg der einzige ist und kein Slot frei ist.
+                'blocked' => ($mandatory && count($modes) === 1 && $modes[0] === 'termin' && empty($f['slots'])),
             ];
         }
 
@@ -2536,7 +2630,11 @@ class ZhlBookPresenter
             $rEnd = $returnSlot !== null ? (string)($returnSlot['end_utc'] ?? $returnSlot['start_utc']) : $loanEndUtc;
             $rBid = $returnSlot !== null ? ($returnSlot['booking_id'] ?? null) : null;
             $rStaff = ($returnSlot !== null && (int)($returnSlot['member_id'] ?? 0) > 0) ? (int)$returnSlot['member_id'] : null;
-            $insReturn = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@now,@now)');
+            // Gewählter Rückgabeweg (Migration 038): 'termin' = Terminplaner-Slot, 'ablage' = Selbstablage
+            // am freigegebenen Ort. Ohne Wahl bleibt beides NULL = Altverhalten (Anker Ausleihende).
+            $rMode = $returnSlot !== null ? (string)($returnSlot['mode'] ?? 'termin') : null;
+            $rLoc = ($returnSlot !== null && (int)($returnSlot['location_id'] ?? 0) > 0) ? (int)$returnSlot['location_id'] : null;
+            $insReturn = new AdHocCommand('INSERT INTO zhl_booking_handover (handover_token, type, resource_id, terminplaner_booking_id, staff_member_id, staff_role, scheduled_start_utc, scheduled_end_utc, status, return_mode, return_location_id, created_at, updated_at) VALUES (@tok,@type,@rid,@bid,@staff,@role,@start,@end,@status,@rmode,@rloc,@now,@now)');
             $insReturn->AddParameter(new Parameter('@tok', $token));
             $insReturn->AddParameter(new Parameter('@type', 'return'));
             $insReturn->AddParameter(new Parameter('@rid', null));
@@ -2546,6 +2644,8 @@ class ZhlBookPresenter
             $insReturn->AddParameter(new Parameter('@start', $rStart));
             $insReturn->AddParameter(new Parameter('@end', $rEnd));
             $insReturn->AddParameter(new Parameter('@status', 'confirmed'));
+            $insReturn->AddParameter(new Parameter('@rmode', $rMode));
+            $insReturn->AddParameter(new Parameter('@rloc', $rLoc));
             $insReturn->AddParameter(new Parameter('@now', $now));
             $db->Execute($insReturn);
 
@@ -2727,6 +2827,60 @@ class ZhlBookPresenter
     }
 
     /**
+     * Braucht die Buchung überhaupt eine Rückgabe-Angabe? (Nutzer-Entscheidung 2026-09-30: ja, für
+     * jedes Gerät außer 'nicht_noetig' — der Ausleihende soll sich beim Buchen festlegen, ob er
+     * persönlich übergibt oder selbst ablegt.)
+     */
+    private function returnStepApplies(array $ueb): bool
+    {
+        if (($ueb['rueckgabe'] ?? 'abgeben') === 'nicht_noetig') {
+            return false;
+        }
+        // Wird nie etwas ausgegeben, gibt es auch nichts zurückzugeben: Videostudio und
+        // Podcaststudio sind Räume (abholung='nicht_noetig'), keine Geräte. Ohne diese Klammer
+        // verlangte eine Raumbuchung plötzlich eine Rückgabe-Angabe.
+        return ($ueb['abholung'] ?? 'abholen') !== 'nicht_noetig';
+    }
+
+    /** Darf das Gerät selbst abgelegt werden? Bei Pflicht-Übergabe nicht. */
+    private function ablageErlaubt(array $ueb): bool
+    {
+        return ($ueb['rueckgabe'] ?? 'abgeben') !== 'abgeben_persoenlich';
+    }
+
+    /**
+     * Erlaubte Ablageorte des Geräts (Migration 038). Leer = keine Ablage, dann bleibt nur der
+     * persönliche Termin. Große Geräte sind hier bewusst auf das Videostudio eingeschränkt.
+     * @return array[] je Ort ['id','slug','label','note']
+     */
+    private function lookupAblageorte($db, int $rid): array
+    {
+        $out = [];
+        try {
+            $cmd = new AdHocCommand(
+                'SELECT l.id, l.slug, l.label, l.note FROM zhl_uebergabe_ablageort a '
+                . 'JOIN zhl_return_location l ON l.id = a.location_id '
+                . 'WHERE a.resource_id = @r AND l.active = 1 ORDER BY l.id'
+            );
+            $cmd->AddParameter(new Parameter('@r', $rid));
+            $reader = $db->Query($cmd);
+            while ($row = $reader->GetRow()) {
+                $out[] = [
+                    'id' => (int)$row['id'],
+                    'slug' => (string)$row['slug'],
+                    'label' => (string)$row['label'],
+                    'note' => $row['note'] !== null ? (string)$row['note'] : '',
+                ];
+            }
+            $reader->Free();
+        } catch (Exception $e) {
+            // Migration noch nicht gelaufen → keine Ablage anbieten statt die Seite zu zerlegen.
+            Log::Error('ZHL-Rückgabe: Ablageorte für res=%s nicht lesbar: %s', $rid, $e);
+        }
+        return $out;
+    }
+
+    /**
      * Floor für Rückgabe-Slots (SPEC-RUECKGABE): Slot-START muss >= diesem Wert liegen.
      * = max(Tagesanfang Endtag, Ausleihstart-Anker). Multi-Day → Endtag-00:00 gewinnt
      * (Same-Day-Rückgabe am Endtag, AK-8); Same-Day (begin==end) → Start-Anker gewinnt
@@ -2901,6 +3055,23 @@ class ZhlBookPresenter
     {
         $v = $this->post($key);
         return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : $default;
+    }
+
+    /** Gepostetes Datum für den Re-Render: gültiges 'Y-m-d' oder '' (nie eine stille Ersatzangabe). */
+    private function postYmdOrEmpty($key): string
+    {
+        $v = $this->post($key);
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+            return '';
+        }
+        return $v;
+    }
+
+    /** Gepostete Uhrzeit für den Re-Render: gültiges 'H:i' oder ''. */
+    private function postHmOrEmpty($key): string
+    {
+        $v = $this->post($key);
+        return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : '';
     }
 
     private function validDate($v, $tz)

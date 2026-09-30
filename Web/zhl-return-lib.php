@@ -165,10 +165,16 @@ function zhl_return_location_regenerate_token(int $id): ?string
  * (rueckgabe='abgeben_persoenlich') werden ausgeschlossen. Bereits gemeldete (offenes zhl_self_return)
  * werden mitgeliefert, aber markiert (already_reported), damit die UI sie „bereits gemeldet" zeigt.
  *
+ * Mit $locationId wird zusätzlich geprüft, ob das Gerät an DIESEM Ort abgelegt werden darf
+ * (zhl_uebergabe_ablageort, Migration 038): große Geräte gehören nur ins Videostudio, nicht in den
+ * Cateringwagen. Geräte ohne jede Zuordnung gelten als überall erlaubt — so bleibt die Seite
+ * funktionsfähig, solange der Seed noch nicht gelaufen ist.
+ *
  * @return array<int,array<string,mixed>> je Zeile: handover_id, reference_number, resource_id,
- *         resource_name, scheduled_end_utc, rueckgabe, rueckgabeort, already_reported(bool)
+ *         resource_name, scheduled_end_utc, rueckgabe, rueckgabeort, already_reported(bool),
+ *         location_allowed(bool), erlaubte_orte(string)
  */
-function zhl_return_open_items_for_user(int $userId): array
+function zhl_return_open_items_for_user(int $userId, int $locationId = 0): array
 {
     if ($userId <= 0) {
         return [];
@@ -184,7 +190,17 @@ function zhl_return_open_items_for_user(int $userId): array
                 u.rueckgabeort,
                 EXISTS(SELECT 1 FROM zhl_self_return sr
                        WHERE sr.handover_id = h.id AND sr.status = 'reported'
-                         AND (sr.resource_id = rr.resource_id OR sr.resource_id IS NULL)) AS already_reported
+                         AND (sr.resource_id = rr.resource_id OR sr.resource_id IS NULL)) AS already_reported,
+                CASE
+                    WHEN ? = 0 THEN 1
+                    WHEN NOT EXISTS(SELECT 1 FROM zhl_uebergabe_ablageort a
+                                    WHERE a.resource_id = rr.resource_id) THEN 1
+                    ELSE EXISTS(SELECT 1 FROM zhl_uebergabe_ablageort a
+                                WHERE a.resource_id = rr.resource_id AND a.location_id = ?)
+                END AS location_allowed,
+                (SELECT GROUP_CONCAT(l.label ORDER BY l.id SEPARATOR ' oder ')
+                   FROM zhl_uebergabe_ablageort a JOIN zhl_return_location l ON l.id = a.location_id
+                  WHERE a.resource_id = rr.resource_id AND l.active = 1) AS erlaubte_orte
          FROM zhl_booking_handover h
          JOIN reservation_instances ri ON ri.reference_number = h.reference_number
          JOIN reservation_series rs ON rs.series_id = ri.series_id
@@ -197,7 +213,7 @@ function zhl_return_open_items_for_user(int $userId): array
            AND COALESCE(u.rueckgabe, 'abgeben') <> ?
          ORDER BY h.scheduled_end_utc IS NULL, h.scheduled_end_utc, h.id, r.name"
     );
-    $stmt->execute([$userId, ZHL_RETURN_EXCLUDED_MODE]);
+    $stmt->execute([$locationId, $locationId, $userId, ZHL_RETURN_EXCLUDED_MODE]);
     return $stmt->fetchAll();
 }
 

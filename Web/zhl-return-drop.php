@@ -149,12 +149,14 @@ if ($location !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif (!$viaMagic && !hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) {
             $error = 'Sicherheitsprüfung fehlgeschlagen. Bitte die Seite neu laden.';
         } else {
-            $openItems = zhl_return_open_items_for_user((int)$user['user_id']);
+            $openItems = zhl_return_open_items_for_user((int)$user['user_id'], (int)$location['id']);
             // Schlüssel = Vorgang UND Gerät: eine Rückgabe-Zeile kann mehrere Geräte abdecken,
             // allein nach handover_id wären fünf von sechs Brillen unter den Tisch gefallen.
             $byId = [];
             foreach ($openItems as $it) {
-                if (!(int)$it['already_reported']) {
+                // Ort-Sperre auch serverseitig: ein großes Gerät darf nicht per manipuliertem
+                // Formular im Cateringwagen landen (Migration 038).
+                if (!(int)$it['already_reported'] && (int)$it['location_allowed']) {
                     $byId[(int)$it['handover_id'] . ':' . (int)$it['resource_id']] = $it;
                 }
             }
@@ -217,7 +219,7 @@ if ($location !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 // --- Items für die Anzeige (nach erfolgreicher Meldung neu, also frisch) ---------------------------
-$items = ($user !== null && $done === null) ? zhl_return_open_items_for_user((int)$user['user_id']) : [];
+$items = ($user !== null && $done === null) ? zhl_return_open_items_for_user((int)$user['user_id'], (int)$location['id']) : [];
 $userName = $user !== null ? trim((string)($user['fname'] ?? '') . ' ' . (string)($user['lname'] ?? '')) : '';
 // LB-Login mit Rücksprung auf DIESE Drop-Seite: ohne ?redirect= landet der Nutzer nach dem Login auf
 // dem Dashboard und der Ablageort-Kontext (loc) ginge verloren. Das Ziel ist ein relativer Pfad (gleiches
@@ -310,7 +312,7 @@ if ($location !== null) {
           </p>
 
           <?php
-          $selectable = array_filter($items, fn($it) => !(int)$it['already_reported']);
+          $selectable = array_filter($items, fn($it) => !(int)$it['already_reported'] && (int)$it['location_allowed']);
           if (empty($items)):
           ?>
             <div class="alert alert-light border">
@@ -331,21 +333,28 @@ if ($location !== null) {
               <p class="mb-2">Welche Medien legen Sie jetzt ab?</p>
               <?php foreach ($items as $it):
                   $reported = (int)$it['already_reported'];
+                  $falscherOrt = !(int)$it['location_allowed'];
+                  $gesperrt = $reported || $falscherOrt;
                   $hid = (int)$it['handover_id'] . ':' . (int)$it['resource_id'];
                   $rname = ($it['resource_name'] ?? '') !== '' ? (string)$it['resource_name'] : 'Gerät #' . (int)$it['resource_id'];
               ?>
-                <label class="item d-flex align-items-start gap-2 <?= $reported ? 'disabled' : '' ?>">
+                <label class="item d-flex align-items-start gap-2 <?= $gesperrt ? 'disabled' : '' ?>">
                   <input class="form-check-input mt-1" type="checkbox" name="items[]" value="<?= $h($hid) ?>"
-                         <?= $reported ? 'disabled' : 'checked' ?>>
+                         <?= $gesperrt ? 'disabled' : 'checked' ?>>
                   <span>
                     <strong><?= $h($rname) ?></strong>
                     <?php if ($reported): ?>
                       <span class="badge bg-secondary">bereits gemeldet</span>
+                    <?php elseif ($falscherOrt): ?>
+                      <span class="badge bg-warning text-dark">nicht an diesem Ort</span>
                     <?php endif; ?>
                     <br>
                     <span class="text-muted small">
                       Rückgabe bis: <?= $h($fmtLocal($it['scheduled_end_utc'] ?? null)) ?> Uhr
                       <?php if (($it['rueckgabeort'] ?? '') !== ''): ?> · regulärer Ort: <?= $h((string)$it['rueckgabeort']) ?><?php endif; ?>
+                      <?php if ($falscherOrt): ?><br>Dieses Gerät gehört nach
+                        <?= $h(($it['erlaubte_orte'] ?? '') !== '' ? (string)$it['erlaubte_orte'] : 'zum ZHL-Team') ?> —
+                        bitte dort ablegen und den QR-Code vor Ort scannen.<?php endif; ?>
                     </span>
                   </span>
                 </label>

@@ -347,10 +347,22 @@
 						{/if}
 					{/if}
 
-					{* --- Block C: persönliche Rückgabe (Slot-Picker, SPEC-RUECKGABE) — spiegelbildlich zur Abholung --- *}
+					{* --- Block C: Rückgabe. Zwei Wege (Nutzer-Entscheidung 2026-09-30): persönlicher Termin
+					   aus dem Terminplaner ODER Selbst-Ablage an einem für das Gerät freigegebenen Ort. --- *}
 					{if $Return && $Return.applies}
-						<div class="zhl-ff-return"{if $Hauspost && $Hauspost.allowed && $Fulfillment == 'hauspost'} style="display:none;"{/if}>
-						<div id="zhl-return-wrap" data-mandatory="{if $Return.mandatory}1{else}0{/if}">
+						<div class="zhl-ff-return" data-termin-required="{if $Return.terminOnly}1{else}0{/if}"{if $Hauspost && $Hauspost.allowed && $Fulfillment == 'hauspost'} style="display:none;"{/if}>
+						{if $Return.multiMode}
+							<div class="zhl-einf-pick" style="margin-top:10px;">
+								<div class="zhl-einf-head">Wie gibst du das Gerät zurück? <span class="zhl-req">*</span></div>
+								<div class="zhl-muted zhl-small" style="margin-bottom:8px;">Bis zum gewählten Rückgabezeitpunkt bleibt das Gerät auf dich gebucht — nicht nur bis zum Nutzungsende.</div>
+								<label class="zhl-pickup-pill"><input type="radio" name="return_mode" value="termin"{if $Return.chosenMode == 'termin'} checked{/if} required><span>Persönlich übergeben (Termin wählen)</span></label>
+								<label class="zhl-pickup-pill"><input type="radio" name="return_mode" value="ablage"{if $Return.chosenMode == 'ablage'} checked{/if} required><span>Selbst ablegen (Ort und Zeitpunkt wählen)</span></label>
+							</div>
+						{else}
+							<input type="hidden" name="return_mode" value="{$Return.singleMode|escape}">
+						{/if}
+						<div id="zhl-return-pane-termin">
+						<div id="zhl-return-wrap" data-mandatory="{if $Return.terminOnly}1{else}0{/if}">
 						{if $Return.days}
 							<div class="zhl-einf-pick zhl-pickup">
 								<div class="zhl-einf-head">Rückgabetermin wählen{if $Return.mandatory} <span class="zhl-req">*</span>{/if}</div>
@@ -379,6 +391,26 @@
 							</div>
 						{/if}
 						</div>{* /#zhl-return-wrap *}
+						</div>{* /#zhl-return-pane-termin *}
+						{if $Return.locations}
+							<div id="zhl-return-pane-ablage" style="display:none;">
+								<div class="zhl-einf-pick">
+									<div class="zhl-einf-head">Wo legst du es ab? <span class="zhl-req">*</span></div>
+									{foreach from=$Return.locations item=l}
+										<label class="zhl-pickup-pill"><input type="radio" name="return_location" value="{$l.id}"{if $Return.selectedLocation == $l.id} checked{/if}><span>{$l.label|escape}</span></label>
+									{/foreach}
+									{foreach from=$Return.locations item=l}
+										{if $l.note}<div class="zhl-muted zhl-small" style="margin-top:6px;"><strong>{$l.label|escape}:</strong> {$l.note|escape}</div>{/if}
+									{/foreach}
+									<div class="zhl-einf-head" style="margin-top:12px;">Wann legst du es ab? <span class="zhl-req">*</span></div>
+									<div class="zhl-muted zhl-small" style="margin-bottom:8px;">Frühestens am Ende deiner Nutzung. Vor Ort scannst du den QR-Code am Ablageort und machst ein Foto — erst die Prüfung durch das ZHL-Team schließt die Ausleihe ab.</div>
+									<div style="display:flex;gap:8px;flex-wrap:wrap;">
+										<input class="zhl-input" type="date" name="return_drop_date" min="{$Return.dropFloorYmd|escape}" value="{$Return.dropDate|escape}">
+										<input class="zhl-input" type="time" name="return_drop_time" value="{$Return.dropTime|escape}">
+									</div>
+								</div>
+							</div>
+						{/if}
 						</div>{* /.zhl-ff-return *}
 					{/if}
 				</div>
@@ -446,10 +478,18 @@
 	var pickupWrap = document.getElementById('zhl-pickup-wrap');
 	var einfWrap = document.getElementById('zhl-einf-wrap');
 	var returnWrap = document.getElementById('zhl-return-wrap');
+	var returnPaneTermin = document.getElementById('zhl-return-pane-termin');
+	var returnPaneAblage = document.getElementById('zhl-return-pane-ablage');
 	var ridEl = document.querySelector('input[name=resourceId]');
 	var fetchToken = 0;
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
 	function curFulfillment() { var v = 'pickup'; document.querySelectorAll('.zhl-ff-radio').forEach(function (r) { if (r.checked) { v = r.value; } }); return v; }
+	// Gewählter Rückgabeweg. Bei nur einem Weg trägt ein Hidden-Feld den Wert, sonst die Radios.
+	function curReturnMode() {
+		var v = '';
+		document.querySelectorAll('input[name=return_mode]').forEach(function (r) { if (r.type === 'hidden' || r.checked) { v = r.value; } });
+		return v;
+	}
 	function setSubmitBlocked(blocked, reason) { if (!submit) { return; } submit.disabled = blocked; submit.title = blocked && reason ? reason : ''; }
 	// Submit-Sperre als Zustand: Einführung blockiert immer (Pflicht), Abholung nur wenn NICHT Hauspost.
 	var pickupBlocked = false, einfBlocked = false, returnBlocked = false, slotsLoading = false;
@@ -459,7 +499,7 @@
 			if (durationExceeded) { setSubmitBlocked(true, durationReason); return; }
 		if (einfBlocked) { setSubmitBlocked(true, 'Kein Einführungstermin verfügbar — bitte anderen Ausleihstart wählen.'); return; }
 		if (pickupBlocked && curFulfillment() !== 'hauspost' && !combinedActive()) { setSubmitBlocked(true, 'Kein Abholtermin verfügbar — bitte anderen Ausleihstart wählen.'); return; }
-		if (returnBlocked && curFulfillment() !== 'hauspost') { setSubmitBlocked(true, 'Kein Rückgabetermin verfügbar — bitte anderes Ausleihende wählen.'); return; }
+		if (returnBlocked && curFulfillment() !== 'hauspost' && curReturnMode() === 'termin') { setSubmitBlocked(true, 'Kein Rückgabetermin verfügbar — bitte anderes Ausleihende wählen oder das Gerät selbst ablegen.'); return; }
 		setSubmitBlocked(false);
 	}
 	function recomputeBlockedFromDom() {
@@ -624,6 +664,15 @@
 				pickupBlocked = renderPickup(j.pickup);
 				einfBlocked = renderEinf(j.einf);
 				returnBlocked = renderReturn(j.return);
+				// Ablage-Datum mitziehen: der Floor wandert mit dem Ausleihende. Ein Datum, das
+				// dadurch zu früh wäre, wird geleert statt still falsch stehen zu bleiben.
+				if (returnPaneAblage && j.return && j.return.floorYmd) {
+					var dd = returnPaneAblage.querySelector('input[name=return_drop_date]');
+					if (dd) {
+						dd.min = j.return.floorYmd;
+						if (dd.value && dd.value < j.return.floorYmd) { dd.value = ''; }
+					}
+				}
 				slotsLoading = false;
 				applyFulfillment(); // ruft updateSubmitState() + deaktiviert pickup_slot/return_slot bei Hauspost
 			})
@@ -717,12 +766,24 @@
 			ffPickup.style.display = hidePickup ? 'none' : '';
 			ffPickup.querySelectorAll('input[name=pickup_slot]').forEach(function (el) { el.disabled = hidePickup; el.required = (!hidePickup && pMand); });
 		}
-		// Rückgabe (SPEC-RUECKGABE): bei Hauspost ausblenden (Rückversand per Post), sonst zeigen.
-		// Unabhängig von „Zusammen" (das betrifft nur Einführung+Abholung).
+		// Rückgabe: bei Hauspost ausblenden (Rückversand per Post), sonst den gewählten Weg zeigen.
+		// Unabhängig von „Zusammen" (das betrifft nur Einführung+Abholung). Solange bei zwei Wegen
+		// keiner gewählt ist, bleiben beide Bereiche zu — die Wahl ist der erste Schritt.
 		if (ffReturn) {
-			var rMand = returnWrap && returnWrap.getAttribute('data-mandatory') === '1';
+			var rMode = curReturnMode();
+			var terminActive = !isHp && rMode === 'termin';
+			var ablageActive = !isHp && rMode === 'ablage';
 			ffReturn.style.display = isHp ? 'none' : '';
-			ffReturn.querySelectorAll('input[name=return_slot]').forEach(function (el) { el.disabled = isHp; el.required = (!isHp && rMand); });
+			if (returnPaneTermin) { returnPaneTermin.style.display = terminActive ? '' : 'none'; }
+			if (returnPaneAblage) { returnPaneAblage.style.display = ablageActive ? '' : 'none'; }
+			// Ist der Termin-Weg aktiv, ist ein Slot Pflicht — und „kein Slot frei" sperrt den Submit.
+			if (returnWrap) { returnWrap.setAttribute('data-mandatory', terminActive ? '1' : '0'); }
+			ffReturn.querySelectorAll('input[name=return_slot]').forEach(function (el) { el.disabled = !terminActive; el.required = terminActive; });
+			if (returnPaneAblage) {
+				returnPaneAblage.querySelectorAll('input[name=return_location], input[name=return_drop_date], input[name=return_drop_time]').forEach(function (el) { el.disabled = !ablageActive; el.required = ablageActive; });
+			}
+			ffReturn.querySelectorAll('input[name=return_mode]').forEach(function (el) { if (el.type === 'radio') { el.disabled = isHp; el.required = !isHp; } });
+			recomputeBlockedFromDom();
 		}
 		if (ffHauspost) { ffHauspost.style.display = isHp ? '' : 'none'; ffHauspost.querySelectorAll('input').forEach(function (el) { el.required = isHp; }); }
 		if (isHp && hpTitel && projTitle && hpTitel.value === '') { hpTitel.value = projTitle.value; }
@@ -737,6 +798,7 @@
 		if (projTitle) { projTitle.addEventListener('input', function () { if (hpTitel && hpTitel.value === '') { hpTitel.value = projTitle.value; } }); }
 	}
 	hmRadios.forEach(function (r) { r.addEventListener('change', applyFulfillment); });
+	document.querySelectorAll('input[name=return_mode]').forEach(function (r) { r.addEventListener('change', applyFulfillment); });
 	applyFulfillment(); // immer initial → Submit-Zustand + Modus-Sichtbarkeit setzen
 
 	// --- Abhol-/Einführungs-Picker (AJAX-gerendert): Tag-Chip wählt Zeitliste (Event-Delegation). ---

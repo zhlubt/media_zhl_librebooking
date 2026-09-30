@@ -58,6 +58,11 @@ class ZhlUebergabeAdminPage extends SecurePage
             'notwendig' => 'Notwendig (Pflicht)',
         ];
 
+        // Ablageorte für die Selbst-Rückgabe (Migration 030) — je Gerät freigebbar (Migration 038).
+        // Große Geräte gehören nur ins Videostudio, kleine dürfen auch in den Cateringwagen.
+        $ORTE = $pdo->query('SELECT id, label FROM zhl_return_location WHERE active = 1 ORDER BY id')
+            ->fetchAll(PDO::FETCH_ASSOC);
+
         $flash = null;
         $flashErr = null;
         if ($this->IsPost() && $this->GetForm('action') === 'save') {
@@ -70,6 +75,11 @@ class ZhlUebergabeAdminPage extends SecurePage
             $rort = is_array($_POST['rueckgabeort'] ?? null) ? $_POST['rueckgabeort'] : [];
             $nut = is_array($_POST['max_nutzung'] ?? null) ? $_POST['max_nutzung'] : [];
             $puf = is_array($_POST['max_puffer'] ?? null) ? $_POST['max_puffer'] : [];
+            $ablage = is_array($_POST['ablageort'] ?? null) ? $_POST['ablageort'] : [];
+            $ortIds = [];
+            foreach ($ORTE as $o) {
+                $ortIds[(int)$o['id']] = true;
+            }
 
             // Nur echte, aktive Geräte zulassen (gegen DB gegengeprüft).
             $valid = [];
@@ -102,6 +112,17 @@ class ZhlUebergabeAdminPage extends SecurePage
                     $mnv = ($mn === '' || !ctype_digit($mn)) ? null : max(1, min(3650, (int)$mn));
                     $mpv = ($mp === '' || !ctype_digit($mp)) ? null : max(0, min(365, (int)$mp));
                     $up->execute([$rid, $a, $rg, $e, $hpv, $ao === '' ? null : mb_substr($ao, 0, 200), $ro === '' ? null : mb_substr($ro, 0, 200), $mnv, $mpv]);
+
+                    // Ablageorte je Gerät neu setzen: erst leeren, dann die angehakten schreiben.
+                    // Keine Zeile = keine Selbst-Ablage, dann bleibt nur der persönliche Termin.
+                    $pdo->prepare('DELETE FROM zhl_uebergabe_ablageort WHERE resource_id = ?')->execute([$rid]);
+                    $gewaehlt = is_array($ablage[$rid] ?? null) ? $ablage[$rid] : [];
+                    $insOrt = $pdo->prepare('INSERT INTO zhl_uebergabe_ablageort (resource_id, location_id, created_at) VALUES (?,?,NOW())');
+                    foreach (array_map('intval', $gewaehlt) as $lid) {
+                        if (!empty($ortIds[$lid])) {
+                            $insOrt->execute([$rid, $lid]);
+                        }
+                    }
                     $n++;
                 }
                 $pdo->commit();
@@ -141,6 +162,12 @@ class ZhlUebergabeAdminPage extends SecurePage
         $byType = [];
         foreach ($rows as $r) {
             $byType[$r['typ']][] = $r;
+        }
+
+        // resource_id => [location_id => true]
+        $ablageByRid = [];
+        foreach ($pdo->query('SELECT resource_id, location_id FROM zhl_uebergabe_ablageort') as $a) {
+            $ablageByRid[(int)$a['resource_id']][(int)$a['location_id']] = true;
         }
 
         // Legacy 'abholen' (und NULL/unbekannt) → im Editor als „persönlich" anzeigen, da der
@@ -227,6 +254,7 @@ class ZhlUebergabeAdminPage extends SecurePage
               <th class="text-center">Hauspost</th>
               <th>Abholort</th>
               <th>Rückgabeort</th>
+              <th title="Wo darf der Nutzer das Gerät selbst ablegen? Nichts angehakt = nur persönliche Rückgabe">Selbst ablegen</th>
               <th class="text-center" title="Max. Nutzungsdauer in Tagen — leer = globaler Standard">Max&nbsp;Tage</th>
               <th class="text-center" title="Max. Versatz Abholung/Rückgabe je Seite in Tagen — leer = globaler Standard">Puffer</th>
             </tr>
@@ -264,6 +292,14 @@ class ZhlUebergabeAdminPage extends SecurePage
               </td>
               <td><input class="form-control form-control-sm" type="text" name="abholort[<?= $rid ?>]" maxlength="200" value="<?= $h($d['abholort']) ?>" placeholder="z. B. Raum 4.2.38"></td>
               <td><input class="form-control form-control-sm" type="text" name="rueckgabeort[<?= $rid ?>]" maxlength="200" value="<?= $h($d['rueckgabeort']) ?>" placeholder="z. B. Rückgaberegal"></td>
+              <td style="white-space:nowrap">
+                <?php foreach ($ORTE as $o): $lid = (int)$o['id']; ?>
+                  <label class="form-check form-check-inline me-2 mb-0">
+                    <input class="form-check-input" type="checkbox" name="ablageort[<?= $rid ?>][]" value="<?= $lid ?>" <?= !empty($ablageByRid[$rid][$lid]) ? 'checked' : '' ?>>
+                    <span class="form-check-label small"><?= $h($o['label']) ?></span>
+                  </label>
+                <?php endforeach; ?>
+              </td>
               <td><input class="form-control form-control-sm text-center" type="number" min="1" max="3650" name="max_nutzung[<?= $rid ?>]" value="<?= $d['max_nutzung_tage'] !== null ? (int)$d['max_nutzung_tage'] : '' ?>" placeholder="Std" style="width:72px"></td>
               <td><input class="form-control form-control-sm text-center" type="number" min="0" max="365" name="max_puffer[<?= $rid ?>]" value="<?= $d['max_puffer_tage'] !== null ? (int)$d['max_puffer_tage'] : '' ?>" placeholder="Std" style="width:64px"></td>
             </tr>
