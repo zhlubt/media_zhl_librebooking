@@ -204,6 +204,9 @@
                                         <li id="navZhlAusleihen"><a class="dropdown-item"
                                                 href="{$Path}zhl-medienmanager-ausleihen.php">{translate key="ZhlNavAusleihen"}</a>
                                         </li>
+                                        <li id="navZhlBelegung"><a class="dropdown-item"
+                                                href="{$Path}schedule.php?sid=8">{translate key="ZhlNavBelegung"}</a>
+                                        </li>
                                     </ul>
                                 </li>
                             {/if}
