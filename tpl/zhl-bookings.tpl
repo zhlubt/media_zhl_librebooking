@@ -35,21 +35,21 @@
       <div class="card" style="margin-bottom:18px">
         <div class="card-head">
           <span class="ch-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
-          <h2>Offene Einführungs-Terminwünsche</h2>
+          <h2>Offene Terminwünsche</h2>
           <span class="ch-right muted">{$OpenRequestCount}</span>
         </div>
         <div class="card-body">
-          <p class="hint" style="margin-bottom:12px">Diese Anfragen betreffen eine <strong>Einführung</strong> und liegen beim ZHL-Medien-Team. Sobald Termine vorgeschlagen sind, kannst du hier (oder per E-Mail) einen auswählen — bis dahin ist nichts fest gebucht. Du kannst eine Anfrage zurückziehen.</p>
+          <p class="hint" style="margin-bottom:12px">Diese Anfragen (Einführung, Abholung oder Rückgabe) liegen beim ZHL-Medien-Team. Sobald Termine vorgeschlagen sind, kannst du hier (oder per E-Mail) einen auswählen — bis dahin ist kein Termin fest. Du kannst eine Anfrage zurückziehen.</p>
           {foreach from=$OpenRequests item=rq}
             <div class="zhl-ueb-item" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
               <div style="flex:1;min-width:200px">
-                <strong>{$rq.label|escape}</strong>{if $rq.isBundle} <span class="badge badge-ok">Bundle</span>{/if}{if $rq.isOffered} <span class="badge badge-ok">Termine vorgeschlagen</span>{/if}
+                <strong>{$rq.label|escape}</strong> <span class="badge badge-info">{$rq.purposeLabel|escape}</span>{if $rq.isBundle} <span class="badge badge-ok">Bundle</span>{/if}{if $rq.isOffered} <span class="badge badge-ok">Termine vorgeschlagen</span>{/if}
                 <div class="zhl-muted zhl-small">Wunsch: {$rq.fromLabel|escape} – {$rq.toLabel|escape}{if $rq.projectTitle != ''} · {$rq.projectTitle|escape}{/if}</div>
               </div>
               {if $rq.isOffered && $rq.token != ''}
                 <a class="btn btn-primary" href="{$Path}zhl-termin-auswahl.php?token={$rq.token|escape:'url'}">Termin wählen ▸</a>
               {/if}
-              <form method="post" action="{$Path}zhl-bookings.php" onsubmit="return confirm('Diesen Einführungs-Terminwunsch zurückziehen?');">
+              <form method="post" action="{$Path}zhl-bookings.php" onsubmit="return confirm('Diesen Terminwunsch zurückziehen?');">
                 {csrf_token}
                 <input type="hidden" name="action" value="cancel_request">
                 <input type="hidden" name="req_id" value="{$rq.id}">

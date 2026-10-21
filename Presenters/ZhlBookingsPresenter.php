@@ -134,6 +134,7 @@ class ZhlBookingsPresenter
                 'id' => (int)$r['id'],
                 'label' => (string)$r['label'],
                 'isBundle' => ($r['kind'] ?? 'single') === 'bundle',
+                'purposeLabel' => ZhlTerminRequest::Words($r['purpose'] ?? 'einf')['badge'],
                 'fromLabel' => $fmt($r['desired_start'] ?? null),
                 'toLabel' => $fmt($r['desired_end'] ?? null),
                 'projectTitle' => (string)($r['project_title'] ?? ''),
