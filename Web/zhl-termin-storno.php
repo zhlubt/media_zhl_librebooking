@@ -53,10 +53,11 @@ function zhl_ts_send_cancel($db, array $req, array $offer, string $tz): void
         $instructorEmail = trim((string)($offer['instructor_email'] ?? ''));
         $userName = trim(((string)($req['fname'] ?? '')) . ' ' . ((string)($req['lname'] ?? '')));
         $userEmail = trim((string)($req['email'] ?? ''));
-        $isReturn = (($req['purpose'] ?? 'einf') === 'return');
-        $terminWort = $isReturn ? 'Rückgabetermin' : 'Einführungstermin';
-        $wannWort = $isReturn ? 'Rückgabe' : 'Einführung';
-        $icsFile = $isReturn ? 'rueckgabe.ics' : 'einfuehrung.ics';
+        $words = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
+        $isReturn = $words['coordOnly'];
+        $terminWort = $words['termin'];
+        $wannWort = $words['wann'];
+        $icsFile = $words['icsFile'];
         $when = zhl_ts_fmt((string)$offer['start_utc'], $tz, 'd.m.Y H:i') . '–' . zhl_ts_fmt((string)$offer['end_utc'], $tz, 'H:i') . ' Uhr';
 
         $ics = ZhlIcs::Build([
@@ -140,8 +141,9 @@ if ($req !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string
 $tz = ($req !== null && (string)($req['timezone'] ?? '') !== '') ? (string)$req['timezone'] : 'Europe/Berlin';
 $status = $req !== null ? (string)$req['status'] : '';
 $label = $req !== null ? (string)($req['label'] ?? 'Gerät') : '';
-$pgIsReturn = ($req !== null && (($req['purpose'] ?? 'einf') === 'return'));
-$pgTerminWort = $pgIsReturn ? 'Rückgabetermin' : 'Einführungstermin';
+$pgWords = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
+$pgIsReturn = ($req !== null && $pgWords['coordOnly']);
+$pgTerminWort = $pgWords['termin'];
 $done = isset($_GET['done']);
 $chosen = null;
 if ($req !== null && (int)($req['chosen_offer_id'] ?? 0) > 0) {
@@ -169,7 +171,7 @@ if ($req !== null && (int)($req['chosen_offer_id'] ?? 0) > 0) {
     <div class="alert alert-success"><i class="bi bi-check-circle"></i> Der Termin wurde abgesagt. Alle Beteiligten wurden benachrichtigt.</div>
   <?php elseif ($status === 'confirmed' && $chosen !== null): ?>
     <p>Möchten Sie diesen <?= zhl_ts_h($pgTerminWort) ?> für <strong>„<?= zhl_ts_h($label) ?>"</strong> wirklich absagen?</p>
-    <p class="text-muted"><?= zhl_ts_h(zhl_ts_fmt((string)$chosen['start_utc'], $tz, 'd.m.Y H:i')) ?>–<?= zhl_ts_h(zhl_ts_fmt((string)$chosen['end_utc'], $tz, 'H:i')) ?> Uhr · <?= $pgIsReturn ? 'Rückgabe bei' : 'Einführung' ?>: <?= zhl_ts_h((string)($chosen['instructor_name'] ?? '')) ?></p>
+    <p class="text-muted"><?= zhl_ts_h(zhl_ts_fmt((string)$chosen['start_utc'], $tz, 'd.m.Y H:i')) ?>–<?= zhl_ts_h(zhl_ts_fmt((string)$chosen['end_utc'], $tz, 'H:i')) ?> Uhr · <?= $pgIsReturn ? zhl_ts_h($pgWords['wann']) . ' bei' : 'Einführung' ?>: <?= zhl_ts_h((string)($chosen['instructor_name'] ?? '')) ?></p>
     <p class="small text-muted">Die Absage gilt für alle Beteiligten (Sie und die <?= $pgIsReturn ? 'entgegennehmende' : 'einführende' ?> Person).</p>
     <form method="post">
       <input type="hidden" name="token" value="<?= zhl_ts_h($token) ?>">

@@ -8,7 +8,7 @@
       <span class="ph-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/></svg></span>
       <div class="ph-text">
         <h1>Ausleihen</h1>
-        <div class="ph-sub">Was geht demnächst raus, an wen, und wer ist zuständig.</div>
+        <div class="ph-sub">Was geht demnächst raus (oder ging zuletzt raus), an wen, und wer ist zuständig.</div>
       </div>
       <div class="ph-actions">
         <a class="btn btn-light" href="{$Path}zhl-medienmanager.php">Rückgaben</a>
@@ -23,6 +23,12 @@
       <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=30"{if $Filter == 'upcoming' && $Days == 30} class="active"{/if}>Kommend: 30d</a>
       <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=this_week"{if $Filter == 'this_week'} class="active"{/if}>Diese Woche</a>
       <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=active"{if $Filter == 'active'} class="active"{/if}>Derzeit ausgeliehen</a>
+    </div>
+    <div class="seg" role="tablist" style="margin-top:-8px">
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=7"{if $Filter == 'past' && $Days == 7} class="active"{/if}>Vergangen: 7d</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=14"{if $Filter == 'past' && $Days == 14} class="active"{/if}>14d</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=21"{if $Filter == 'past' && $Days == 21} class="active"{/if}>21d</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=28"{if $Filter == 'past' && $Days == 28} class="active"{/if}>28d</a>
       <span class="cnt" style="margin-left:auto;padding:6px 14px">{$RangeLabel|escape} · {$Total} Ausleihe{if $Total != 1}n{/if}</span>
     </div>
 
@@ -54,7 +60,7 @@
     {if $Total == 0}
       <div class="info-box">
         <span class="ib-ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="16 10 10.5 15.5 8 13"/></svg></span>
-        <span>In den nächsten {$Days} Tagen stehen keine Abholungen an.</span>
+        <span>{if $Filter == 'past'}In den letzten {$Days} Tagen hat keine Ausleihe begonnen.{elseif $Filter == 'active'}Derzeit ist nichts ausgeliehen.{elseif $Filter == 'this_week'}Diese Woche stehen keine Abholungen an.{else}In den nächsten {$Days} Tagen stehen keine Abholungen an.{/if}</span>
       </div>
     {else}
       {foreach from=$Groups item=day}

@@ -223,25 +223,34 @@
 						<input type="hidden" name="handover_mode" value="getrennt">
 					{/if}
 
-					{* Fulfillment-Wahl (C2): persönliche Abholung vs. Hauspost — nur wenn das Gerät Hauspost erlaubt. *}
+					{* Fulfillment-Wahl (C2): persönliche Abholung vs. Hauspost vs. Hausdienst — je nach Geräte-Flags.
+					   Hausdienst (2026-10-21) = einzeln beauftragter Transport großer Teile (Flipchart, Pinnwand). *}
 					{if $Hauspost && $Hauspost.allowed}
 						<div class="zhl-fulfillment" style="margin:14px 0;">
 							<div class="zhl-uplabel">Wie möchtest du das Material erhalten?</div>
 							<label class="zhl-attr-check">
-								<input type="radio" name="fulfillment" value="pickup" class="zhl-ff-radio"{if $Fulfillment != 'hauspost'} checked{/if}>
+								<input type="radio" name="fulfillment" value="pickup" class="zhl-ff-radio"{if $Fulfillment == 'pickup'} checked{/if}>
 								<span>{if $Abholung == 'ablageort'}<svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Am Ablageort abholen{elseif $Abholung == 'nicht_noetig'}<svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Selbst abholen (vor Ort){else}<svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 9.4 7.5 4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg> Persönlich abholen{/if}</span>
 							</label>
+							{if $Hauspost.hauspost}
 							<label class="zhl-attr-check">
 								<input type="radio" name="fulfillment" value="hauspost" class="zhl-ff-radio"{if $Fulfillment == 'hauspost'} checked{/if}>
 								<span><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/></svg> Per Hauspost verschicken</span>
 							</label>
+							{/if}
+							{if $Hauspost.hausdienst}
+							<label class="zhl-attr-check">
+								<input type="radio" name="fulfillment" value="hausdienst" class="zhl-ff-radio"{if $Fulfillment == 'hausdienst'} checked{/if}>
+								<span><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg> Vom Hausdienst bringen lassen <span class="zhl-muted zhl-small">(für große Teile wie Flipchart oder Pinnwand)</span></span>
+							</label>
+							{/if}
 						</div>
 					{else}
 						<input type="hidden" name="fulfillment" value="pickup">
 					{/if}
 
 					{* --- Block A: persönliche Abholung (Slot-Picker C1) --- *}
-					<div class="zhl-ff-pickup"{if $Hauspost && $Hauspost.allowed && $Fulfillment == 'hauspost'} style="display:none;"{/if}>
+					<div class="zhl-ff-pickup"{if $Hauspost && $Hauspost.allowed && $Fulfillment != 'pickup'} style="display:none;"{/if}>
 					{* Abhol-Slot-Picker (C1) — kompakt: Tag-Chips + scrollbare Zeit-Pills. Nur wenn Abholung nötig. *}
 					{if $Pickup}
 						<div id="zhl-pickup-wrap" data-mandatory="{if $Pickup.mandatory}1{else}0{/if}">
@@ -272,15 +281,27 @@
 							</div>
 						{/if}
 						</div>{* /#zhl-pickup-wrap *}
+						{* „Abholtermin anfragen" (2026-10-21): passt kein Termin, wird trotzdem gebucht und das Team meldet sich. *}
+						<div id="zhl-pickup-anfrage" style="margin-top:10px;">
+							<label class="zhl-attr-check">
+								<input type="checkbox" name="pickup_anfrage" value="1" id="zhl-pickup-anfrage-cb"{if $PickupAnfrage.checked} checked{/if}>
+								<span>Kein passender Abholtermin dabei? Termin mit dem Team vereinbaren</span>
+							</label>
+							<div id="zhl-pickup-anfrage-box"{if !$PickupAnfrage.checked} style="display:none;"{/if}>
+								<div class="zhl-field"><label>Wann kannst du das Material abholen? <span class="zhl-req">*</span></label>
+									<textarea class="zhl-input" name="pickup_wunsch" rows="2" maxlength="1000" placeholder="z. B. Mo–Mi ab 14 Uhr, Do ganztags">{$PickupAnfrage.wunsch|escape}</textarea></div>
+								<div class="zhl-muted zhl-small">Die Ausleihe wird gebucht, das Medien-Team schickt dir passende Abholtermine zur Auswahl.{if $Hauspost && $Hauspost.allowed} Alternativ kannst du oben Hauspost{if $Hauspost.hausdienst} oder Hausdienst{/if} wählen.{/if}</div>
+							</div>
+						</div>
 					{/if}
 					</div>{* /.zhl-ff-pickup *}
 
 					{* --- Block B: Hauspost-Zusatzformular (C2) — alle Felder Pflicht, wenn Hauspost gewählt --- *}
 					{if $Hauspost && $Hauspost.allowed}
-						<div class="zhl-ff-hauspost"{if $Fulfillment != 'hauspost'} style="display:none;"{/if}>
+						<div class="zhl-ff-hauspost"{if $Fulfillment == 'pickup'} style="display:none;"{/if}>
 							<div class="zhl-einf-pick">
-								<div class="zhl-einf-head">Angaben für den Hauspost-Versand</div>
-								<div class="zhl-muted zhl-small" style="margin-bottom:10px;">Der Versand wird vom Medienmanager geprüft. Transport organisiert Stefan Bauernschmitt. Bitte plane mindestens {$Hauspost.leadDays} Werktage Vorlauf ein.</div>
+								<div class="zhl-einf-head"><span class="zhl-ff-txt-hauspost">Angaben für den Hauspost-Versand</span><span class="zhl-ff-txt-hausdienst" style="display:none;">Angaben für den Hausdienst</span></div>
+								<div class="zhl-muted zhl-small" style="margin-bottom:10px;"><span class="zhl-ff-txt-hauspost">Der Versand wird vom Medienmanager geprüft. Transport organisiert Stefan Bauernschmitt.</span><span class="zhl-ff-txt-hausdienst" style="display:none;">Der Antrag wird vom Medienmanager geprüft, der Hausdienst wird für Anlieferung und Rückholung beauftragt.</span> Bitte plane mindestens {$Hauspost.leadDays} Werktage Vorlauf ein.</div>
 								<div class="zhl-field"><label>Termin des Einsatzes <span class="zhl-req">*</span></label>
 									<input class="zhl-input" type="text" name="einsatz_termin" maxlength="120" value="{$Hauspost.values.einsatz_termin|escape}" placeholder="z. B. 15.07.2026, 09–13 Uhr"></div>
 								<div class="zhl-field"><label>Raum des Einsatzorts <span class="zhl-req">*</span></label>
@@ -350,7 +371,7 @@
 					{* --- Block C: Rückgabe. Zwei Wege (Nutzer-Entscheidung 2026-09-30): persönlicher Termin
 					   aus dem Terminplaner ODER Selbst-Ablage an einem für das Gerät freigegebenen Ort. --- *}
 					{if $Return && $Return.applies}
-						<div class="zhl-ff-return" data-termin-required="{if $Return.terminOnly}1{else}0{/if}"{if $Hauspost && $Hauspost.allowed && $Fulfillment == 'hauspost'} style="display:none;"{/if}>
+						<div class="zhl-ff-return" data-termin-required="{if $Return.terminOnly}1{else}0{/if}"{if $Hauspost && $Hauspost.allowed && $Fulfillment != 'pickup'} style="display:none;"{/if}>
 						{if $Return.multiMode}
 							<div class="zhl-einf-pick" style="margin-top:10px;">
 								<div class="zhl-einf-head">Wie gibst du das Gerät zurück? <span class="zhl-req">*</span></div>
@@ -449,12 +470,12 @@
 					</div>
 
 					<div class="zhl-book-actions">
-					<button class="zhl-btn" type="submit" id="zhl-submit" {if $Einf.blocked || ($Pickup && $Pickup.blocked && $Fulfillment != 'hauspost') || ($Return && $Return.blocked && $Fulfillment != 'hauspost')}disabled{/if}>Verbindlich buchen ▸</button>
+					<button class="zhl-btn" type="submit" id="zhl-submit" {if $Einf.blocked || ($Pickup && $Pickup.blocked && $Fulfillment == 'pickup' && !$PickupAnfrage.checked) || ($Return && $Return.blocked && $Fulfillment == 'pickup')}disabled{/if}>Verbindlich buchen ▸</button>
 					{if $Einf.blocked}<span class="zhl-muted zhl-small" style="margin-left:10px;">Buchung erst möglich, wenn ein Einführungstermin frei ist.</span>{/if}
-					{if $Pickup && $Pickup.blocked && $Fulfillment != 'hauspost'}<span class="zhl-muted zhl-small" style="margin-left:10px;">Buchung erst möglich, wenn ein Abholtermin frei ist.</span>{/if}
-					{if $Return && $Return.blocked && $Fulfillment != 'hauspost'}<span class="zhl-muted zhl-small" style="margin-left:10px;">Buchung erst möglich, wenn ein Rückgabetermin frei ist.</span>{/if}
+					{if $Pickup && $Pickup.blocked && $Fulfillment == 'pickup' && !$PickupAnfrage.checked}<span class="zhl-muted zhl-small" style="margin-left:10px;">Buchung erst möglich, wenn ein Abholtermin frei ist.</span>{/if}
+					{if $Return && $Return.blocked && $Fulfillment == 'pickup'}<span class="zhl-muted zhl-small" style="margin-left:10px;">Buchung erst möglich, wenn ein Rückgabetermin frei ist.</span>{/if}
 				</div>
-				{if $Einf.blocked || ($Pickup && $Pickup.blocked && $Fulfillment != 'hauspost') || ($Return && $Return.blocked && $Fulfillment != 'hauspost')}
+				{if $Einf.blocked || ($Pickup && $Pickup.blocked && $Fulfillment == 'pickup' && !$PickupAnfrage.checked) || ($Return && $Return.blocked && $Fulfillment == 'pickup')}
 					<div class="zhl-ueb-item req" style="margin-top:14px;display:block;">
 						<strong>Kein passender Einführungstermin frei?</strong>
 						<span class="zhl-muted zhl-small">Frag einen Wunschtermin für die <strong>Einführung</strong> an — das ZHL-Medien-Team schlägt dir konkrete Termine vor, du wählst einen aus. Das Gerät buchst du danach selbst.</span>
@@ -484,6 +505,11 @@
 	var fetchToken = 0;
 	function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
 	function curFulfillment() { var v = 'pickup'; document.querySelectorAll('.zhl-ff-radio').forEach(function (r) { if (r.checked) { v = r.value; } }); return v; }
+	// Hauspost UND Hausdienst = Lieferung: keine persönliche Abholung/Rückgabe.
+	function isDelivery() { return curFulfillment() !== 'pickup'; }
+	var pickupAnfrageCb = document.getElementById('zhl-pickup-anfrage-cb');
+	var pickupAnfrageBox = document.getElementById('zhl-pickup-anfrage-box');
+	function pickupAnfrageActive() { return !!(pickupAnfrageCb && pickupAnfrageCb.checked) && !isDelivery(); }
 	// Gewählter Rückgabeweg. Bei nur einem Weg trägt ein Hidden-Feld den Wert, sonst die Radios.
 	function curReturnMode() {
 		var v = '';
@@ -498,8 +524,8 @@
 		if (slotsLoading) { setSubmitBlocked(true, 'Termine werden geladen …'); return; }
 			if (durationExceeded) { setSubmitBlocked(true, durationReason); return; }
 		if (einfBlocked) { setSubmitBlocked(true, 'Kein Einführungstermin verfügbar — bitte anderen Ausleihstart wählen.'); return; }
-		if (pickupBlocked && curFulfillment() !== 'hauspost' && !combinedActive()) { setSubmitBlocked(true, 'Kein Abholtermin verfügbar — bitte anderen Ausleihstart wählen.'); return; }
-		if (returnBlocked && curFulfillment() !== 'hauspost' && curReturnMode() === 'termin') { setSubmitBlocked(true, 'Kein Rückgabetermin verfügbar — bitte anderes Ausleihende wählen oder das Gerät selbst ablegen.'); return; }
+		if (pickupBlocked && !isDelivery() && !combinedActive() && !pickupAnfrageActive()) { setSubmitBlocked(true, 'Kein Abholtermin verfügbar — anderen Ausleihstart wählen oder unten einen Termin mit dem Team vereinbaren.'); return; }
+		if (returnBlocked && !isDelivery() && curReturnMode() === 'termin') { setSubmitBlocked(true, 'Kein Rückgabetermin verfügbar — bitte anderes Ausleihende wählen oder das Gerät selbst ablegen.'); return; }
 		setSubmitBlocked(false);
 	}
 	function recomputeBlockedFromDom() {
@@ -751,21 +777,31 @@
 	var combinedNote = document.querySelector('.zhl-combined-note');
 	function curMode() { var v = 'getrennt'; hmRadios.forEach(function (r) { if (r.checked) { v = r.value; } }); return v; }
 	// „Zusammen" aktiv? Dann steckt die Abholung im Einführungs-Slot → separater Abhol-Picker entfällt.
-	function combinedActive() { return hmRadios && hmRadios.length > 0 && curMode() === 'zusammen' && curFulfillment() !== 'hauspost'; }
+	function combinedActive() { return hmRadios && hmRadios.length > 0 && curMode() === 'zusammen' && !isDelivery(); }
 	function applyEinfRequired() {
 		if (!einfWrap) { return; }
 		var req = combinedActive() || einfWrap.getAttribute('data-required') === '1';
 		einfWrap.querySelectorAll('input[name=einf_slot]').forEach(function (el) { el.required = req; });
 	}
 	function applyFulfillment() {
-		var isHp = curFulfillment() === 'hauspost';
+		var isHp = isDelivery();
 		var zusammen = combinedActive();
 		var hidePickup = isHp || zusammen;
 		var pMand = pickupWrap && pickupWrap.getAttribute('data-mandatory') === '1';
+		var anfrage = pickupAnfrageActive();
 		if (ffPickup) {
 			ffPickup.style.display = hidePickup ? 'none' : '';
-			ffPickup.querySelectorAll('input[name=pickup_slot]').forEach(function (el) { el.disabled = hidePickup; el.required = (!hidePickup && pMand); });
+			// Mit „Termin mit dem Team vereinbaren" entfällt der Slot; der Wunschtext wird Pflicht.
+			ffPickup.querySelectorAll('input[name=pickup_slot]').forEach(function (el) { el.disabled = hidePickup || anfrage; el.required = (!hidePickup && !anfrage && pMand); });
+			if (pickupAnfrageBox) {
+				pickupAnfrageBox.style.display = anfrage ? '' : 'none';
+				pickupAnfrageBox.querySelectorAll('textarea').forEach(function (el) { el.disabled = !anfrage; el.required = anfrage; });
+			}
+			if (pickupWrap) { pickupWrap.style.opacity = anfrage ? '0.5' : ''; }
 		}
+		var ffKind = curFulfillment();
+		document.querySelectorAll('.zhl-ff-txt-hauspost').forEach(function (el) { el.style.display = ffKind === 'hausdienst' ? 'none' : ''; });
+		document.querySelectorAll('.zhl-ff-txt-hausdienst').forEach(function (el) { el.style.display = ffKind === 'hausdienst' ? '' : 'none'; });
 		// Rückgabe: bei Hauspost ausblenden (Rückversand per Post), sonst den gewählten Weg zeigen.
 		// Unabhängig von „Zusammen" (das betrifft nur Einführung+Abholung). Solange bei zwei Wegen
 		// keiner gewählt ist, bleiben beide Bereiche zu — die Wahl ist der erste Schritt.
@@ -798,6 +834,7 @@
 		if (projTitle) { projTitle.addEventListener('input', function () { if (hpTitel && hpTitel.value === '') { hpTitel.value = projTitle.value; } }); }
 	}
 	hmRadios.forEach(function (r) { r.addEventListener('change', applyFulfillment); });
+	if (pickupAnfrageCb) { pickupAnfrageCb.addEventListener('change', applyFulfillment); }
 	document.querySelectorAll('input[name=return_mode]').forEach(function (r) { r.addEventListener('change', applyFulfillment); });
 	applyFulfillment(); // immer initial → Submit-Zustand + Modus-Sichtbarkeit setzen
 

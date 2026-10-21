@@ -70,10 +70,14 @@ class ZhlLoanOverview
         $resourcesBySeries = self::loadResourcesBySeries($pdo, array_keys($seriesIds));
         $handoverType = $edge === self::EDGE_END ? 'return' : 'pickup';
         $handoverByRef = self::loadHandover($pdo, array_keys($refs), $handoverType);
+        // Andere Wege als der Übergabe-Termin (2026-10-21): ohne sie stand überall „Termin fehlt",
+        // obwohl Hauspost/Hausdienst beantragt oder ein Abholtermin beim Team angefragt war.
+        $transportByRef = self::loadTransport($pdo, array_keys($refs));
+        $requestByRef = $edge === self::EDGE_START ? self::loadPickupRequests($pdo, array_keys($refs)) : [];
 
         $rows = [];
         foreach ($filtered as $r) {
-            $rows[] = self::toRow($r, $edge, $resourcesBySeries, $handoverByRef, $tz, $startLocal, $endLocal);
+            $rows[] = self::toRow($r, $edge, $resourcesBySeries, $handoverByRef, $tz, $startLocal, $endLocal, $transportByRef, $requestByRef);
         }
         usort($rows, fn($a, $b) => strcmp($a['sortKey'], $b['sortKey']));
         return $rows;
@@ -164,6 +168,63 @@ class ZhlLoanOverview
     }
 
     /**
+     * Hauspost-/Hausdienst-Antrag je reference_number (der jüngste gewinnt).
+     * @return array<string,array{kind:string,status:string,anlieferort:string,abholort:string}>
+     */
+    private static function loadTransport(PDO $pdo, array $refs): array
+    {
+        if (!$refs) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($refs), '?'));
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT * FROM zhl_hauspost_request WHERE reference_number IN ($in) ORDER BY id"
+            );
+            $stmt->execute($refs);
+        } catch (Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $out[(string)$row['reference_number']] = [
+                'kind' => ($row['kind'] ?? 'hauspost') === 'hausdienst' ? 'hausdienst' : 'hauspost',
+                'status' => (string)($row['status'] ?? ''),
+                'anlieferort' => trim((string)($row['anlieferort'] ?? '')),
+                'abholort' => trim((string)($row['abholort_hauspost'] ?? '')),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Offene/bestätigte Abholtermin-Anfragen (zhl_termin_request, purpose=pickup) je reference_number.
+     * @return array<string,string> reference_number => status
+     */
+    private static function loadPickupRequests(PDO $pdo, array $refs): array
+    {
+        if (!$refs) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($refs), '?'));
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT reference_number, status FROM zhl_termin_request
+                 WHERE purpose = 'pickup' AND status IN ('open','offered','confirmed') AND reference_number IN ($in)
+                 ORDER BY id"
+            );
+            $stmt->execute($refs);
+        } catch (Throwable $e) {
+            return [];
+        }
+        $out = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $out[(string)$row['reference_number']] = (string)$row['status'];
+        }
+        return $out;
+    }
+
+    /**
      * Rang für den "am wenigsten fortgeschrittenen, noch aktionsbedürftigen" Status über
      * mehrere handover-Zeilen einer Bundle-Buchung. 'cancelled' ist bewusst der HÖCHSTE Rang
      * (letzte Wahl) — eine stornierte Zeile darf eine noch aktive (requested/confirmed) NIE
@@ -188,7 +249,9 @@ class ZhlLoanOverview
         array $handoverByRef,
         string $tz,
         Date $windowStart,
-        Date $windowEnd
+        Date $windowEnd,
+        array $transportByRef = [],
+        array $requestByRef = []
     ): array {
         $startLocal = $r->StartDate->ToTimezone($tz);
         $endLocal = $r->EndDate->ToTimezone($tz);
@@ -249,7 +312,15 @@ class ZhlLoanOverview
                 $handover = $row;
             }
         }
-        [$statusKey, $statusLabel, $badgeClass] = self::deriveStatus($needsPersonal, $handover);
+        $transport = $transportByRef[$ref] ?? null;
+        [$statusKey, $statusLabel, $badgeClass] = self::deriveStatus($needsPersonal, $handover, $transport, $requestByRef[$ref] ?? null, $edge);
+        if ($transport !== null) {
+            // Bei Lieferung zählt der Einsatzort, nicht der ZHL-Abholort.
+            $transportLoc = $edge === self::EDGE_END ? $transport['abholort'] : $transport['anlieferort'];
+            if ($transportLoc !== '') {
+                $location = $transportLoc;
+            }
+        }
 
         $borrower = trim((string)($r->OwnerFirstName ?? '') . ' ' . (string)($r->OwnerLastName ?? ''));
         if ($borrower === '') {
@@ -311,10 +382,20 @@ class ZhlLoanOverview
     }
 
     /** @return array{0:string,1:string,2:string} [statusKey, statusLabel, badgeCssClass] */
-    private static function deriveStatus(bool $needsPersonal, ?array $handover): array
+    private static function deriveStatus(bool $needsPersonal, ?array $handover, ?array $transport = null, ?string $pickupRequest = null, string $edge = self::EDGE_START): array
     {
+        // Hauspost/Hausdienst ersetzt die persönliche Übergabe in beide Richtungen.
+        if ($transport !== null) {
+            $weg = $transport['kind'] === 'hausdienst' ? 'Hausdienst' : 'Hauspost';
+            return ['transport', $weg . ($edge === self::EDGE_END ? ': Rückholung' : ' beantragt'), 'badge-info'];
+        }
         if (!$needsPersonal) {
             return ['none', 'Kein Termin nötig', 'badge-muted'];
+        }
+        if (!$handover && $pickupRequest !== null) {
+            return $pickupRequest === 'confirmed'
+                ? ['confirmed', 'Terminiert (vereinbart)', 'badge-ok']
+                : ['requested', 'Termin angefragt', 'badge-info'];
         }
         if (!$handover) {
             return ['missing', 'Termin fehlt', 'badge-warn'];

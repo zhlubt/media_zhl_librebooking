@@ -17,6 +17,7 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlDauerAusnahme.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminRequest.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
 /**
@@ -34,6 +35,9 @@ class ZhlBookPresenter
 
     /** @var array<int,int[]> memoisierter Geräte-Pool je angeklickter resource_id (pro Request). */
     private $poolCache = [];
+
+    /** @var array{checked:bool,wunsch:string} „Abholtermin anfragen" aus dem POST (für Re-Render + Save). */
+    private $pickupAnfrage = ['checked' => false, 'wunsch' => ''];
 
     public function __construct($page)
     {
@@ -170,8 +174,24 @@ class ZhlBookPresenter
         // Fulfillment-Wahl (C2): 'pickup' (Default, persönliche Abholung/Ablageort) oder 'hauspost' (Versand).
         // Hauspost ist ein EIGENSTÄNDIGES Geräte-Flag (Admin-Matrix) und gilt unabhängig vom Übergabe-Modus
         // — der Haken allein entscheidet (ZHL-Entscheidung 2026-06-26).
+        // Hausdienst (2026-10-21) ist der dritte Weg: große Teile (Flipchart, Pinnwand) bringt der
+        // Hausdienst, nicht die Hauspost. Gleiches Formular, gleiche Antragstabelle, eigenes Flag je Gerät.
         $hauspostAllowed = !empty($ueb['hauspost_allowed']);
-        $fulfillment = ($this->post('fulfillment') === 'hauspost' && $hauspostAllowed) ? 'hauspost' : 'pickup';
+        $hausdienstAllowed = !empty($ueb['hausdienst_allowed']);
+        $ffPost = (string)$this->post('fulfillment');
+        if ($ffPost === 'hauspost' && $hauspostAllowed) {
+            $fulfillment = 'hauspost';
+        } elseif ($ffPost === 'hausdienst' && $hausdienstAllowed) {
+            $fulfillment = 'hausdienst';
+        } else {
+            $fulfillment = 'pickup';
+        }
+        // „Abholtermin anfragen" (2026-10-21): passt kein angebotener Abholtermin, wird trotzdem gebucht
+        // und das Team vereinbart den Termin. Ohne Wunschangabe gilt der Haken nicht.
+        $this->pickupAnfrage = [
+            'checked' => $this->post('pickup_anfrage') === '1',
+            'wunsch' => mb_substr(trim((string)$this->post('pickup_wunsch')), 0, 1000),
+        ];
         // Hauspost-Formularwerte einsammeln (für Re-Render + ggf. Persistenz/Mail).
         $hpValues = [
             'einsatz_termin' => trim((string)$this->post('einsatz_termin')),
@@ -251,10 +271,8 @@ class ZhlBookPresenter
             return;
         }
         $titel = $projectTitle;
-        $desc = $this->uebergabeNote($ueb) . ' · Gerät: ' . ($type !== null ? $type : $resource->GetName());
-        if ($fulfillment === 'hauspost') {
-            $desc .= ' · Versand per Hauspost (Antrag wird vom Medienmanager geprüft)';
-        }
+        $deviceLabel = ($type !== null ? $type : $resource->GetName());
+        $desc = $this->uebergabeNote($ueb, $fulfillment) . ' · Gerät: ' . $deviceLabel;
 
         // --- Einführungs-Gate (US-16/US-20): Zertifikat ODER Terminplaner-Slot, je nach Gerät ---
         // Admin-Gruppe (Nutzer-Vorgabe 2026-07-15): keine Einführung nötig, unabhängig vom Zertifikatsstatus.
@@ -267,7 +285,7 @@ class ZhlBookPresenter
         // Abholung greift UND kein Hauspost. Dann ist der gewählte Einführungs-Slot zugleich der Übergabe-
         // termin — es wird KEIN zweiter Terminplaner-Slot gebucht.
         $handoverMode = ($this->post('handover_mode') === 'zusammen') ? 'zusammen' : 'getrennt';
-        $combined = ($handoverMode === 'zusammen') && ($fulfillment !== 'hauspost')
+        $combined = ($handoverMode === 'zusammen') && ($fulfillment === 'pickup')
             && $this->pickupApplies($ueb) && ($ueb['einfuehrung'] !== 'keine') && !$certified;
 
         // Abhol-Slot (C1) — für Re-Render und ggf. spätere Buchung. type_id/member_id werden NICHT
@@ -290,8 +308,18 @@ class ZhlBookPresenter
         // obwohl die Buchung mangels Pflicht-Abholtermin ohnehin scheitert.
         // Bei Hauspost (C2) entfällt die persönliche Abholung komplett — kein Abholtermin nötig.
         // Im „Zusammen"-Modus entfällt der separate Abholtermin (er steckt im Einführungs-Slot).
-        $pickupMandatory = ($fulfillment !== 'hauspost') && $this->pickupApplies($ueb) && !$user->IsAdmin && !$combined;
-        if ($pickupMandatory && $pickupSlot === '') {
+        $pickupMandatory = ($fulfillment === 'pickup') && $this->pickupApplies($ueb) && !$user->IsAdmin && !$combined;
+        // „Abholtermin anfragen" ersetzt den Slot: gilt nur für die persönliche Abholung und nur mit Wunschangabe.
+        $pickupAnfrageActive = $this->pickupAnfrage['checked'] && ($fulfillment === 'pickup') && $this->pickupApplies($ueb) && !$combined;
+        if ($pickupAnfrageActive && $this->pickupAnfrage['wunsch'] === '') {
+            $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Bitte schreib kurz, wann du das Material abholen kannst — das Team meldet sich dann mit einem Termin.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
+            return;
+        }
+        if ($pickupAnfrageActive) {
+            $pickupSlot = '';
+            $desc = $this->uebergabeNote($ueb, $fulfillment, true) . ' · Gerät: ' . $deviceLabel;
+        }
+        if ($pickupMandatory && $pickupSlot === '' && !$pickupAnfrageActive) {
             $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Für dieses Gerät ist eine persönliche Abholung Pflicht — bitte einen Abholtermin wählen.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
             return;
         }
@@ -300,7 +328,7 @@ class ZhlBookPresenter
         // bei Hauspost entfällt der Rückgabetermin (Rückversand per Post). Der „kein Slot frei"-Fall
         // ist bewusst NICHT hier verwoben — er greift erst über die leere Slot-Liste (Picker zeigt nichts),
         // sodass das parallele „Termin anfragen"-Feature dort andocken kann.
-        $returnMandatory = ($fulfillment !== 'hauspost') && $this->returnApplies($ueb) && !$user->IsAdmin;
+        $returnMandatory = ($fulfillment === 'pickup') && $this->returnApplies($ueb) && !$user->IsAdmin;
         if ($returnMandatory && $returnSlot === '') {
             $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Für dieses Gerät ist eine persönliche Rückgabe Pflicht — bitte einen Rückgabetermin wählen.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
             return;
@@ -309,7 +337,7 @@ class ZhlBookPresenter
         // --- Hauspost-Zweig (C2): Zusatzformular validieren + Vorlauf prüfen ---
         // Eigener Fulfillment-Pfad (Codex): KEIN Terminplaner-Abholtermin. Die native Reservierung
         // wird wie üblich angelegt; der Hauspost-Antrag + die Mail erst NACH dem Speichern.
-        $hauspostActive = ($fulfillment === 'hauspost');
+        $hauspostActive = ($fulfillment !== 'pickup');
         if ($hauspostActive) {
             $required = [
                 'einsatz_termin' => 'Termin des Einsatzes',
@@ -327,7 +355,7 @@ class ZhlBookPresenter
                 }
             }
             if (!empty($missing)) {
-                $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Für den Hauspost-Versand bitte alle Felder ausfüllen — es fehlt: ' . implode(', ', $missing) . '.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
+                $this->bindForm($user, $resource, $beginDate, $beginTime, $endDate, $endTime, $choice, ['Für ' . ($fulfillment === 'hausdienst' ? 'den Transport durch den Hausdienst' : 'den Hauspost-Versand') . ' bitte alle Felder ausfüllen — es fehlt: ' . implode(', ', $missing) . '.'], $attrValues, $projectTitle, $pickupSlot, $fulfillment, $hpValues);
                 return;
             }
             // Vorlauf-Regel: mind. lead_days Werktage zwischen heute und Einsatz. Best-effort, weil
@@ -852,14 +880,24 @@ class ZhlBookPresenter
             }
         }
 
-        // Hauspost (C2): Antrag speichern + Transport/Medien/Ausleihenden benachrichtigen.
+        // Hauspost/Hausdienst (C2): Antrag speichern + Transport/Medien/Ausleihenden benachrichtigen.
         // Mail-/DB-Fehler darf die erfolgreiche Buchung nie kippen → try/catch.
         if ($hauspostActive) {
             try {
-                $this->persistAndNotifyHauspost($db, $user, $rid, $ref, ($type !== null ? $type : (string)$resource->GetName()), $hpValues);
+                $this->persistAndNotifyHauspost($db, $user, $rid, $ref, ($type !== null ? $type : (string)$resource->GetName()), $hpValues, $fulfillment);
             } catch (Throwable $e) {
                 Log::Error('ZHL-Hauspost: Antrag/Mail nach erfolgreicher Buchung fehlgeschlagen (ref=%s, res=%s): %s', $ref, $rid, $e);
-                $warnings[] = 'Die Ausleihe ist gebucht, aber der Hauspost-Antrag/die Benachrichtigung konnte nicht final verarbeitet werden — bitte beim ZHL-Team melden.';
+                $warnings[] = 'Die Ausleihe ist gebucht, aber der Transport-Antrag/die Benachrichtigung konnte nicht final verarbeitet werden — bitte beim ZHL-Team melden.';
+            }
+        }
+
+        // Abholtermin-Anfrage: das Team vereinbart den Termin über die Termin-Aushandlung (purpose=pickup).
+        if ($pickupAnfrageActive) {
+            try {
+                $this->createPickupRequest($db, $user, $rid, $ref, $titel, $beginDate, $this->pickupAnfrage['wunsch'], $tz);
+            } catch (Throwable $e) {
+                Log::Error('ZHL-Abholanfrage nach erfolgreicher Buchung fehlgeschlagen (ref=%s, res=%s): %s', $ref, $rid, $e);
+                $warnings[] = 'Die Ausleihe ist gebucht, aber die Abholtermin-Anfrage konnte nicht weitergegeben werden — bitte beim ZHL-Team melden.';
             }
         }
 
@@ -874,6 +912,7 @@ class ZhlBookPresenter
                 'from' => $reservBeginDate,
                 'to' => $endDate,
                 'pickup' => $pickupPlan !== null,
+                'pickup_anfrage' => $pickupAnfrageActive,
                 'einf' => $einfPlan !== null,
                 'return' => $returnPlan !== null,
                 'warnings' => $warnings,
@@ -1032,15 +1071,18 @@ class ZhlBookPresenter
 
         // Hauspost-Alternative (C2) — eigenständiges Geräte-Flag, gilt unabhängig vom Übergabe-Modus.
         // Die Re-Render-Werte (a–f2) werden durchgereicht, damit ein Validierungsfehler die Eingaben behält.
+        // Hausdienst (2026-10-21) nutzt dasselbe Formular; 'allowed' = irgendein Transportweg offen.
         $hauspost = null;
-        if (!empty($ueb['hauspost_allowed'])) {
+        if (!empty($ueb['hauspost_allowed']) || !empty($ueb['hausdienst_allowed'])) {
             $cfg = $this->hauspostConfig();
             $hauspost = [
                 'allowed' => true,
+                'hauspost' => !empty($ueb['hauspost_allowed']),
+                'hausdienst' => !empty($ueb['hausdienst_allowed']),
                 'leadDays' => (int)($cfg['lead_days'] ?? 3),
                 'transportEmail' => (string)($cfg['transport_email'] ?? ''),
                 'medienEmail' => (string)($cfg['medien_email'] ?? ''),
-                'selected' => ($fulfillment === 'hauspost'),
+                'selected' => ($fulfillment !== 'pickup'),
                 'values' => [
                     'einsatz_termin' => (string)($hauspostValues['einsatz_termin'] ?? ''),
                     'einsatz_raum' => (string)($hauspostValues['einsatz_raum'] ?? ''),
@@ -1108,7 +1150,8 @@ class ZhlBookPresenter
             'rueckgabe' => $ueb['rueckgabe'],
             'rueckgabeort' => $ueb['rueckgabeort'] ?? null,
             'hauspost' => $hauspost,
-            'fulfillment' => ($fulfillment === 'hauspost') ? 'hauspost' : 'pickup',
+            'fulfillment' => in_array($fulfillment, ['hauspost', 'hausdienst'], true) ? $fulfillment : 'pickup',
+            'pickupAnfrage' => $this->pickupAnfrage,
             'combineEligible' => $combineEligible,
             'handoverMode' => $handoverModeView,
             'picker' => $picker,
@@ -2200,17 +2243,21 @@ class ZhlBookPresenter
      * und den Ausleihenden (CC). Wirft Exceptions an den Aufrufer hoch (dort in try/catch gekapselt,
      * damit eine bereits gespeicherte Buchung nie kippt).
      */
-    private function persistAndNotifyHauspost($db, UserSession $user, int $rid, string $referenceNumber, string $device, array $hp): void
+    private function persistAndNotifyHauspost($db, UserSession $user, int $rid, string $referenceNumber, string $device, array $hp, string $kind = 'hauspost'): void
     {
         $cfg = $this->hauspostConfig();
+        // Hausdienst = einzeln zu beauftragender Transport großer Teile; Hauspost = Paketweg für Kleines.
+        $isHausdienst = ($kind === 'hausdienst');
+        $wegName = $isHausdienst ? 'Hausdienst' : 'Hauspost';
 
         $ins = new AdHocCommand(
-            'INSERT INTO zhl_hauspost_request (reference_number, resource_id, user_id, einsatz_termin, einsatz_raum, einsatz_titel, liefer_fenster, rueckhol_fenster, anlieferort, abholort_hauspost, status, created_at) ' .
-            'VALUES (@ref,@rid,@uid,@termin,@raum,@titel,@liefer,@rueck,@anlief,@abhol,@status,@now)'
+            'INSERT INTO zhl_hauspost_request (reference_number, resource_id, user_id, kind, einsatz_termin, einsatz_raum, einsatz_titel, liefer_fenster, rueckhol_fenster, anlieferort, abholort_hauspost, status, created_at) ' .
+            'VALUES (@ref,@rid,@uid,@kind,@termin,@raum,@titel,@liefer,@rueck,@anlief,@abhol,@status,@now)'
         );
         $ins->AddParameter(new Parameter('@ref', $referenceNumber !== '' ? $referenceNumber : null));
         $ins->AddParameter(new Parameter('@rid', $rid));
         $ins->AddParameter(new Parameter('@uid', (int)$user->UserId));
+        $ins->AddParameter(new Parameter('@kind', $isHausdienst ? 'hausdienst' : 'hauspost'));
         $ins->AddParameter(new Parameter('@termin', $hp['einsatz_termin']));
         $ins->AddParameter(new Parameter('@raum', $hp['einsatz_raum']));
         $ins->AddParameter(new Parameter('@titel', $hp['einsatz_titel']));
@@ -2223,21 +2270,23 @@ class ZhlBookPresenter
         $db->Execute($ins);
 
         zhl_audit_log(array_merge(zhl_audit_actor($user), [
-            'action' => 'hauspost.request',
+            'action' => $isHausdienst ? 'hausdienst.request' : 'hauspost.request',
             'entity_type' => 'resource',
             'entity_id' => (string)$rid,
             'reference_number' => $referenceNumber,
-            'detail' => ['device' => $device, 'einsatz' => $hp['einsatz_titel'], 'status' => 'pending_review'],
+            'detail' => ['device' => $device, 'einsatz' => $hp['einsatz_titel'], 'status' => 'pending_review', 'kind' => $isHausdienst ? 'hausdienst' : 'hauspost'],
         ]));
 
         // --- Klartext-Mail ---
         $transportEmail = trim((string)($cfg['transport_email'] ?? ''));
         $medienEmail = trim((string)($cfg['medien_email'] ?? ''));
         $borrowerName = trim($user->FirstName . ' ' . $user->LastName);
+        // Der Geräte-Typ allein („Moderationsmaterial") sagt nicht, ob Flipchart oder Koffer kommt.
+        $units = $this->reservedResourceNames($referenceNumber);
 
         $to = [];
         if ($transportEmail !== '') {
-            $to[] = new EmailAddress($transportEmail, 'Transport (Hauspost)');
+            $to[] = new EmailAddress($transportEmail, 'Transport (' . $wegName . ')');
         }
         if ($medienEmail !== '') {
             $to[] = new EmailAddress($medienEmail, 'ZHL Medien');
@@ -2252,13 +2301,18 @@ class ZhlBookPresenter
         }
 
         $lines = [
-            'Es liegt ein neuer Hauspost-Versand-Antrag für analoge Medien vor.',
+            $isHausdienst
+                ? 'Es liegt ein neuer Antrag auf Transport durch den Hausdienst vor (große Teile, z. B. Flipchart/Pinnwand).'
+                : 'Es liegt ein neuer Hauspost-Versand-Antrag für analoge Medien vor.',
             '',
             'Dieser Antrag MUSS vom Medienmanager geprüft und freigegeben werden, bevor das Material',
-            'bereitgestellt und per Hauspost verschickt wird. Den Transport organisiert Stefan Bauernschmitt.',
+            $isHausdienst
+                ? 'bereitgestellt wird. Der Hausdienst muss für Anlieferung und Rückholung einzeln beauftragt werden.'
+                : 'bereitgestellt und per Hauspost verschickt wird. Den Transport organisiert Stefan Bauernschmitt.',
             '',
             'Buchungsnummer: ' . ($referenceNumber !== '' ? $referenceNumber : '(folgt)'),
-            'Gerät/Medium:   ' . $device,
+            'Gerät/Medium:   ' . $device . ($units ? ' (' . implode(', ', $units) . ')' : ''),
+            'Weg:            ' . $wegName,
             'Ausleihende(r): ' . $borrowerName . ' <' . $user->Email . '>',
             'Status:         pending_review',
             '',
@@ -2276,7 +2330,74 @@ class ZhlBookPresenter
         $body = implode("\n", $lines);
 
         $lang = !empty($user->LanguageCode) ? $user->LanguageCode : null;
-        ServiceLocator::GetEmailService()->Send(new ZhlHauspostEmail($to, $cc, $hp['einsatz_titel'], $body, $lang));
+        ServiceLocator::GetEmailService()->Send(new ZhlHauspostEmail($to, $cc, ($isHausdienst ? 'Hausdienst: ' : 'Hauspost-Versand: ') . $hp['einsatz_titel'], $body, $lang));
+    }
+
+    /**
+     * „Abholtermin anfragen": Die Buchung steht schon; das Team bietet über die Termin-Aushandlung
+     * (zhl-termin-anfrage-admin, purpose=pickup) konkrete Abholtermine an. Wunsch-Zeitraum = heute bis
+     * Ausleihstart, weil die Abholung davor liegen muss. Wirft an den Aufrufer (dort gekapselt).
+     */
+    private function createPickupRequest($db, UserSession $user, int $rid, string $ref, string $titel, string $beginDate, string $wunsch, $tz): void
+    {
+        require_once ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php';
+        $label = $this->resourceName($rid);
+        $todayYmd = Date::Now()->ToTimezone($tz)->Format('Y-m-d');
+        $fromYmd = strcmp($beginDate, $todayYmd) < 0 ? $beginDate : $todayYmd;
+        $reqId = ZhlTerminRequest::Create($db, [
+            'user_id' => (int)$user->UserId,
+            'kind' => 'single',
+            'purpose' => 'pickup',
+            'resource_id' => $rid,
+            'bundle_id' => null,
+            'label' => $label !== '' ? $label : ('Gerät ' . $rid),
+            'desired_start' => Date::Parse($fromYmd . ' 00:00:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
+            'desired_end' => Date::Parse($beginDate . ' 23:59:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
+            'project_title' => $titel,
+            'message' => $wunsch,
+            'reference_number' => $ref,
+        ]);
+        if ($reqId <= 0) {
+            throw new RuntimeException('Abholtermin-Anfrage konnte nicht gespeichert werden');
+        }
+        zhl_audit_log(array_merge(zhl_audit_actor($user), [
+            'action' => 'termin.request.create',
+            'entity_type' => 'resource',
+            'entity_id' => (string)$rid,
+            'reference_number' => $ref,
+            'detail' => ['label' => $label, 'purpose' => 'pickup', 'request_id' => $reqId],
+        ]));
+
+        $to = ZhlTerminRequest::RecipientEmail();
+        if ($to === '') {
+            Log::Error('ZHL-Abholanfrage: keine medien_email konfiguriert — Mail übersprungen (ref=%s).', $ref);
+            return;
+        }
+        $name = trim($user->FirstName . ' ' . $user->LastName);
+        $base = rtrim((string)Configuration::Instance()->GetScriptUrl(), '/');
+        $base = $base !== '' ? $base . '/' : '/Web/';
+        $body = implode("\n", [
+            'Es ist eine Ausleihe gebucht, für die noch kein Abholtermin feststeht.',
+            'Kein angebotener Termin hat gepasst. Bitte konkrete Abholtermine anbieten:',
+            '  ' . $base . 'zhl-termin-anfrage-admin.php',
+            '',
+            'Buchung:         ' . $base . 'zhl-buchung-admin.php?ref=' . rawurlencode($ref),
+            'Gerät:           ' . $label,
+            'Ausleihstart:    ' . Date::Parse($beginDate . ' 00:00:00', $tz)->Format('d.m.Y'),
+            'Projekt:         ' . ($titel !== '' ? $titel : '—'),
+            'Ausleihende(r):  ' . $name . ' <' . $user->Email . '>',
+            '',
+            'Wann es passt:',
+            $wunsch,
+            '',
+            'ZHL Medienausleihe',
+        ]);
+        $cc = [];
+        if (trim((string)$user->Email) !== '') {
+            $cc[] = new EmailAddress($user->Email, $name !== '' ? $name : $user->Email);
+        }
+        $lang = !empty($user->LanguageCode) ? $user->LanguageCode : null;
+        ServiceLocator::GetEmailService()->Send(new ZhlTerminRequestEmail([new EmailAddress($to, 'ZHL Medien')], $cc, 'ZHL Medienausleihe — Abhol-Terminwunsch: ' . $label, $body, $lang));
     }
 
     /** GET/POST an den Terminplaner (X-API-Key). @return array|null dekodiertes JSON */
@@ -2895,8 +3016,8 @@ class ZhlBookPresenter
 
     private function lookupUebergabe($db, int $rid): array
     {
-        $def = ['abholung' => 'abholen', 'abholort' => null, 'einfuehrung' => 'keine', 'einfuehrung_typ' => null, 'tp_member_id' => null, 'vorlauf_toleranz_h' => 0, 'booking_mode' => 'day', 'hauspost_allowed' => false, 'rueckgabe' => 'abgeben', 'rueckgabeort' => null, 'max_nutzung_tage' => null, 'max_puffer_tage' => null];
-        $cmd = new AdHocCommand('SELECT abholung, abholort, einfuehrung, einfuehrung_typ, tp_member_id, vorlauf_toleranz_h, booking_mode, hauspost_allowed, rueckgabe, rueckgabeort, max_nutzung_tage, max_puffer_tage FROM zhl_uebergabe WHERE resource_id = @r LIMIT 1');
+        $def = ['abholung' => 'abholen', 'abholort' => null, 'einfuehrung' => 'keine', 'einfuehrung_typ' => null, 'tp_member_id' => null, 'vorlauf_toleranz_h' => 0, 'booking_mode' => 'day', 'hauspost_allowed' => false, 'hausdienst_allowed' => false, 'rueckgabe' => 'abgeben', 'rueckgabeort' => null, 'max_nutzung_tage' => null, 'max_puffer_tage' => null];
+        $cmd = new AdHocCommand('SELECT abholung, abholort, einfuehrung, einfuehrung_typ, tp_member_id, vorlauf_toleranz_h, booking_mode, hauspost_allowed, hausdienst_allowed, rueckgabe, rueckgabeort, max_nutzung_tage, max_puffer_tage FROM zhl_uebergabe WHERE resource_id = @r LIMIT 1');
         $cmd->AddParameter(new Parameter('@r', $rid));
         $reader = $db->Query($cmd);
         $row = $reader->GetRow();
@@ -2913,6 +3034,7 @@ class ZhlBookPresenter
             'vorlauf_toleranz_h' => (int)($row['vorlauf_toleranz_h'] ?? 0),
             'booking_mode' => (string)($row['booking_mode'] ?? 'day'),
             'hauspost_allowed' => (bool)($row['hauspost_allowed'] ?? false),
+            'hausdienst_allowed' => (bool)($row['hausdienst_allowed'] ?? false),
             'rueckgabe' => (string)($row['rueckgabe'] ?? 'abgeben'),
             'rueckgabeort' => $row['rueckgabeort'] !== null && $row['rueckgabeort'] !== '' ? (string)$row['rueckgabeort'] : null,
             'max_nutzung_tage' => $row['max_nutzung_tage'] !== null ? (int)$row['max_nutzung_tage'] : null,
@@ -2942,11 +3064,21 @@ class ZhlBookPresenter
         }
     }
 
-    /** Notiz für die Reservierungs-Beschreibung aus der Übergabe-Konfiguration. */
-    private function uebergabeNote(array $ueb): string
+    /**
+     * Notiz für die Reservierungs-Beschreibung. Beschreibt den TATSÄCHLICH gewählten Weg, nicht nur
+     * die Geräte-Voreinstellung: bei Hauspost/Hausdienst entfällt die Abholung, und vorher stand hier
+     * „Abholung (persönlich) … Versand per Hauspost" nebeneinander (Paul 2026-10-21).
+     */
+    private function uebergabeNote(array $ueb, string $fulfillment = 'pickup', bool $pickupAnfrage = false): string
     {
         $parts = [];
-        if ($ueb['abholung'] === 'abholen_persoenlich') {
+        if ($fulfillment === 'hauspost') {
+            $parts[] = 'Versand per Hauspost (Antrag wird vom Medienmanager geprüft)';
+        } elseif ($fulfillment === 'hausdienst') {
+            $parts[] = 'Transport durch den Hausdienst (Antrag wird vom Medienmanager geprüft)';
+        } elseif ($pickupAnfrage) {
+            $parts[] = 'Abholung (persönlich), Termin wird mit dem Team vereinbart';
+        } elseif ($ueb['abholung'] === 'abholen_persoenlich') {
             $parts[] = 'Abholung (persönlich)' . ($ueb['abholort'] ? ': ' . $ueb['abholort'] : '');
         } elseif ($ueb['abholung'] === 'abholen') {
             $parts[] = 'Abholung' . ($ueb['abholort'] ? ': ' . $ueb['abholort'] : '');

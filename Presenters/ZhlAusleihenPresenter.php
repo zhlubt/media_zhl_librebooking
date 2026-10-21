@@ -12,7 +12,8 @@ require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
 /**
  * Presenter „Ausleihen" — Agenda für den Ausleihe-Manager: was geht in den nächsten
- * 7/14/30 Tagen raus, an wen, und wer ist für die persönliche Übergabe zuständig.
+ * 7/14/30 Tagen raus, was ging in den letzten 7/14/21/28 Tagen raus, an wen, und wer ist
+ * für die persönliche Übergabe zuständig.
  * Datenquelle ist [[ZhlLoanOverview]] (native Reservierungen, NICHT nur handover-Zeilen).
  */
 class ZhlAusleihenPresenter
@@ -55,6 +56,11 @@ class ZhlAusleihenPresenter
                 }
             }
             $rangeLabel = 'Derzeit ausgeliehen';
+        } elseif ($filter === 'past') {
+            // Rückblick: Ausleihen, die in den letzten $days Tagen begonnen haben (heute eingeschlossen).
+            $fromLocal = $todayLocal->AddDays(-$days + 1);
+            $rows = ZhlLoanOverview::Load($fromLocal, $todayLocal->AddDays(1), ZhlLoanOverview::EDGE_START, $pdo, $tz);
+            $rangeLabel = $fromLocal->Format('d.m.') . '–' . $todayLocal->Format('d.m.Y');
         } else {
             // upcoming (default)
             $windowEndLocal = $todayLocal->AddDays($days);
@@ -88,6 +94,9 @@ class ZhlAusleihenPresenter
         unset($r);
 
         $days_grouped = ZhlLoanOverview::GroupByDay($rows, $todayLocal);
+        if ($filter === 'past') {
+            $days_grouped = array_reverse($days_grouped); // neueste zuerst
+        }
 
         $this->page->BindAusleihen([
             'days' => $days,

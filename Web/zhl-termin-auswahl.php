@@ -61,9 +61,10 @@ if ($req === null) {
     http_response_code(404);
 }
 // Zweck (Rückgabe vs. Einführung) — steuert alle Beschriftungen auf dieser Seite.
-$pgIsReturn = ($req !== null && (($req['purpose'] ?? 'einf') === 'return'));
-$pgTerminWort = $pgIsReturn ? 'Rückgabetermin' : 'Einführungstermin';
-$pgWannWort = $pgIsReturn ? 'Rückgabe' : 'Einführung';
+$pgWords = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
+$pgIsReturn = ($req !== null && $pgWords['coordOnly']);
+$pgTerminWort = $pgWords['termin'];
+$pgWannWort = $pgWords['wann'];
 
 $error = null;
 $flash = null;
@@ -95,8 +96,9 @@ if ($req !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 // (1) Offer-Gate: genau ein Gewinner für DIESES Angebot (deckt Doppel-Submit desselben
                 //     Angebots ab). (2) Request-Gate: genau ein Gewinner pro ANFRAGE (deckt zwei parallel
                 //     bestätigte VERSCHIEDENE Angebote ab) — der Verlierer zieht sein Angebot zurück.
-                $isReturn = (($req['purpose'] ?? 'einf') === 'return');
-                $icsUid = ($isReturn ? 'zhl-return-' : 'zhl-einf-') . bin2hex(random_bytes(16)) . '@media.zhl-ubt.de';
+                $words = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
+                $isReturn = $words['coordOnly']; // Rückgabe ODER Abholung: reine Terminkoordination
+                $icsUid = $words['icsPrefix'] . bin2hex(random_bytes(16)) . '@media.zhl-ubt.de';
                 $wonOffer = ZhlTerminRequest::ClaimOffer($db, $rid, $offerId, $icsUid);
                 if (!$wonOffer) {
                     $error = 'Dieser Termin wurde gerade vergeben oder die Anfrage ist bereits bestätigt.';
@@ -162,10 +164,11 @@ function zhl_ta_send_invite($db, array $req, array $offer, string $token, string
         $instructorEmail = trim((string)($offer['instructor_email'] ?? ''));
         $userName = trim(((string)($req['fname'] ?? '')) . ' ' . ((string)($req['lname'] ?? '')));
         $userEmail = trim((string)($req['email'] ?? ''));
-        $isReturn = (($req['purpose'] ?? 'einf') === 'return');
-        $terminWort = $isReturn ? 'Rückgabetermin' : 'Einführungstermin';
-        $wannWort = $isReturn ? 'Rückgabe' : 'Einführung';
-        $icsFile = $isReturn ? 'rueckgabe.ics' : 'einfuehrung.ics';
+        $words = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
+        $isReturn = $words['coordOnly'];
+        $terminWort = $words['termin'];
+        $wannWort = $words['wann'];
+        $icsFile = $words['icsFile'];
         $stornoLink = zhl_ta_base() . 'zhl-termin-storno.php?token=' . urlencode($token);
 
         $ics = ZhlIcs::Build([
@@ -175,7 +178,7 @@ function zhl_ta_send_invite($db, array $req, array $offer, string $token, string
             'start_utc' => (string)$offer['start_utc'],
             'end_utc' => (string)$offer['end_utc'],
             'summary' => 'ZHL ' . $wannWort . ': ' . $label,
-            'description' => ($isReturn ? 'Persönliche Rückgabe für die Medienausleihe.' : 'Einführung für die Medienausleihe.') . (($offer['note'] ?? '') !== '' ? ' Hinweis: ' . (string)$offer['note'] : ''),
+            'description' => ($isReturn ? 'Persönliche ' . $wannWort . ' für die Medienausleihe.' : 'Einführung für die Medienausleihe.') . (($offer['note'] ?? '') !== '' ? ' Hinweis: ' . (string)$offer['note'] : ''),
             'location' => ($offer['note'] ?? '') !== '' ? (string)$offer['note'] : 'ZHL Medien, Universität Bayreuth',
             'organizer_name' => $instructorName,
             'organizer_email' => $instructorEmail,
@@ -188,13 +191,13 @@ function zhl_ta_send_invite($db, array $req, array $offer, string $token, string
         if ($isReturn) {
             $lines = [
                 ($userName !== '' ? 'Hallo ' . $userName . ',' : 'Hallo,'), '',
-                'Ihr Rückgabetermin für „' . $label . '" ist vereinbart:',
+                'Ihr ' . $terminWort . ' für „' . $label . '" ist vereinbart:',
                 '  ' . $startLocal . '–' . $endLocal . ' Uhr',
-                '  Rückgabe bei: ' . $instructorName,
+                '  ' . $wannWort . ' bei: ' . $instructorName,
                 (($offer['note'] ?? '') !== '' ? '  Hinweis: ' . (string)$offer['note'] : ''),
                 '',
                 'Die Termineinladung für Ihren Kalender ist als Datei (' . $icsFile . ') angehängt.',
-                'Bitte bringen Sie das Gerät zum vereinbarten Termin zurück.',
+                (($req['purpose'] ?? '') === 'pickup') ? 'Bitte holen Sie das Material zum vereinbarten Termin ab.' : 'Bitte bringen Sie das Gerät zum vereinbarten Termin zurück.',
                 '',
                 'Termin doch absagen? Über diesen Link wird der Termin für alle Beteiligten storniert:',
                 '  ' . $stornoLink,
@@ -293,7 +296,7 @@ if ($req !== null && $status === 'confirmed' && (int)($req['chosen_offer_id'] ??
         <div class="card-body">
           <h2 class="h6"><i class="bi bi-calendar-check text-success"></i> Ihr Termin steht</h2>
           <p class="mb-1"><strong><?= zhl_ta_h(zhl_ta_fmt((string)$chosen['start_utc'], $tz, 'd.m.Y H:i')) ?>–<?= zhl_ta_h(zhl_ta_fmt((string)$chosen['end_utc'], $tz, 'H:i')) ?> Uhr</strong></p>
-          <p class="mb-1"><?= $pgIsReturn ? 'Rückgabe bei' : 'Einführung' ?>: <?= zhl_ta_h((string)($chosen['instructor_name'] ?? '')) ?></p>
+          <p class="mb-1"><?= $pgIsReturn ? zhl_ta_h($pgWannWort) . ' bei' : 'Einführung' ?>: <?= zhl_ta_h((string)($chosen['instructor_name'] ?? '')) ?></p>
           <?php if (($chosen['note'] ?? '') !== ''): ?><p class="text-muted small">Hinweis: <?= zhl_ta_h((string)$chosen['note']) ?></p><?php endif; ?>
           <hr>
           <?php if ($pgIsReturn): ?>

@@ -29,11 +29,41 @@ class ZhlTerminRequest
         return $mail;
     }
 
+    /** Erlaubte Zwecke: Einführung, Rückgabe (AK-9), Abholung (2026-10-21). */
+    public const PURPOSES = ['einf', 'return', 'pickup'];
+
+    public static function NormalizePurpose(?string $purpose): string
+    {
+        return in_array($purpose, self::PURPOSES, true) ? (string)$purpose : 'einf';
+    }
+
+    /**
+     * Beschriftungen je Zweck — EINE Stelle für Auswahl-, Storno- und Admin-Seite.
+     * 'coordOnly' = reine Terminkoordination (Mail + ICS): KEINE Studio-Reservierung, KEIN Zertifikat.
+     * Rückgabe und Abholung sind das; nur die Einführung schaltet frei.
+     * @return array{coordOnly:bool,termin:string,wann:string,wunsch:string,wer:string,badge:string,icsPrefix:string,icsFile:string}
+     */
+    public static function Words(?string $purpose): array
+    {
+        switch (self::NormalizePurpose($purpose)) {
+            case 'return':
+                return ['coordOnly' => true, 'termin' => 'Rückgabetermin', 'wann' => 'Rückgabe', 'wunsch' => 'Rückgabe-Terminwunsch',
+                    'wer' => 'Rückgabe entgegennehmen', 'badge' => 'Rückgabe', 'icsPrefix' => 'zhl-return-', 'icsFile' => 'rueckgabe.ics'];
+            case 'pickup':
+                return ['coordOnly' => true, 'termin' => 'Abholtermin', 'wann' => 'Abholung', 'wunsch' => 'Abhol-Terminwunsch',
+                    'wer' => 'Übergabe macht', 'badge' => 'Abholung', 'icsPrefix' => 'zhl-pickup-', 'icsFile' => 'abholung.ics'];
+            default:
+                return ['coordOnly' => false, 'termin' => 'Einführungstermin', 'wann' => 'Einführung', 'wunsch' => 'Einführungs-Terminwunsch',
+                    'wer' => 'Einführung macht', 'badge' => 'Einführung', 'icsPrefix' => 'zhl-einf-', 'icsFile' => 'einfuehrung.ics'];
+        }
+    }
+
     /**
      * Neue Anfrage anlegen.
      * @param array{user_id:int,kind:string,resource_id:?int,bundle_id:?int,label:string,
      *              desired_start:?string,desired_end:?string,project_title:string,message:?string,
-     *              purpose?:string} $d  purpose = 'einf' (Default) | 'return'
+     *              purpose?:string,reference_number?:string} $d  purpose = 'einf' (Default) | 'return' | 'pickup';
+     *              reference_number verknüpft eine Abhol-Anfrage mit der bereits angelegten Buchung
      * @return int neue id (0 bei Fehler)
      */
     public static function Create($db, array $d): int
@@ -41,12 +71,12 @@ class ZhlTerminRequest
         try {
             $cmd = new AdHocCommand(
                 'INSERT INTO zhl_termin_request ' .
-                '(user_id, kind, purpose, resource_id, bundle_id, label, desired_start, desired_end, project_title, message, status, created_at) ' .
-                'VALUES (@uid, @kind, @purpose, @resid, @bunid, @label, @dstart, @dend, @ptitle, @msg, @stat, @created)'
+                '(user_id, kind, purpose, resource_id, bundle_id, label, desired_start, desired_end, project_title, message, status, reference_number, created_at) ' .
+                'VALUES (@uid, @kind, @purpose, @resid, @bunid, @label, @dstart, @dend, @ptitle, @msg, @stat, @refnum, @created)'
             );
             $cmd->AddParameter(new Parameter('@uid', (int)$d['user_id']));
             $cmd->AddParameter(new Parameter('@kind', ($d['kind'] === 'bundle' ? 'bundle' : 'single')));
-            $cmd->AddParameter(new Parameter('@purpose', (($d['purpose'] ?? 'einf') === 'return' ? 'return' : 'einf')));
+            $cmd->AddParameter(new Parameter('@purpose', self::NormalizePurpose($d['purpose'] ?? 'einf')));
             $cmd->AddParameter(new Parameter('@resid', isset($d['resource_id']) && $d['resource_id'] ? (int)$d['resource_id'] : null));
             $cmd->AddParameter(new Parameter('@bunid', isset($d['bundle_id']) && $d['bundle_id'] ? (int)$d['bundle_id'] : null));
             $cmd->AddParameter(new Parameter('@label', mb_substr((string)$d['label'], 0, 190)));
@@ -55,6 +85,7 @@ class ZhlTerminRequest
             $cmd->AddParameter(new Parameter('@ptitle', mb_substr((string)($d['project_title'] ?? ''), 0, 190)));
             $cmd->AddParameter(new Parameter('@msg', ($d['message'] ?? null) !== null ? mb_substr((string)$d['message'], 0, 4000) : null));
             $cmd->AddParameter(new Parameter('@stat', 'open'));
+            $cmd->AddParameter(new Parameter('@refnum', ($d['reference_number'] ?? '') !== '' ? (string)$d['reference_number'] : null));
             $cmd->AddParameter(new Parameter('@created', gmdate('Y-m-d H:i:s')));
             // ExecuteInsert führt aus UND liefert die Auto-Increment-Id (Database hat KEIN LastInsertId()).
             return (int)$db->ExecuteInsert($cmd);

@@ -35,10 +35,11 @@ class ZhlAusleihenPage extends SecurePage implements IZhlAusleihenPage
         }
 
         $daysParam = (int)$this->GetQuerystring('days');
-        $days = in_array($daysParam, [7, 14, 30], true) ? $daysParam : 14;
+        // 21/28 gibt es für den Rückblick (Paul 2026-10-21: „was wurde in den letzten 7/14/21/28 Tagen ausgeliehen").
+        $days = in_array($daysParam, [7, 14, 21, 28, 30], true) ? $daysParam : 14;
 
         $filterParam = (string)($this->GetQuerystring('filter') ?? 'upcoming');
-        $filter = in_array($filterParam, ['upcoming', 'this_week', 'active'], true) ? $filterParam : 'upcoming';
+        $filter = in_array($filterParam, ['upcoming', 'this_week', 'active', 'past'], true) ? $filterParam : 'upcoming';
 
         $this->presenter->PageLoad($user, $days, $filter);
         $this->Set('EndedFlash', $this->GetQuerystring('beendet') === '1');

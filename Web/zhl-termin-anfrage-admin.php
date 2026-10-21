@@ -195,9 +195,10 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
         $offers = ZhlTerminRequest::ListOffers($db, $rid);
         $openOffers = array_values(array_filter($offers, fn($o) => ($o['status'] ?? '') === 'open'));
         $isOffered = ($r['status'] ?? '') === 'offered';
-        $isReturn = (($r['purpose'] ?? 'einf') === 'return');
-        $werLabel = $isReturn ? 'Rückgabe entgegennehmen' : 'Einführung macht';
-        $wannLabel = $isReturn ? 'Rückgabe' : 'Einführung'; ?>
+        $words = ZhlTerminRequest::Words($r['purpose'] ?? 'einf');
+        $isReturn = $words['coordOnly'];
+        $werLabel = $words['wer'];
+        $wannLabel = $words['wann']; ?>
     <div class="card req-card shadow-sm mb-3">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -205,7 +206,7 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
             <div class="fw-semibold">
               <i class="bi <?= $isBundle ? 'bi-box-seam' : 'bi-camera-video' ?> text-success"></i>
               <?= $h($r['label']) ?>
-              <?php if ($isReturn): ?><span class="badge text-bg-warning">Rückgabe</span><?php else: ?><span class="badge text-bg-light border">Einführung</span><?php endif; ?>
+              <?php if ($isReturn): ?><span class="badge text-bg-warning"><?= $h($words['badge']) ?></span><?php else: ?><span class="badge text-bg-light border">Einführung</span><?php endif; ?>
               <?php if ($isBundle): ?><span class="badge text-bg-secondary">Bundle</span><?php endif; ?>
               <?php if ($isOffered): ?><span class="badge badge-offered">Angebote raus</span><?php endif; ?>
             </div>
@@ -216,6 +217,9 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
             <div class="text-muted small">
               Von: <?= $h(trim(((string)($r['fname'] ?? '')) . ' ' . ((string)($r['lname'] ?? '')))) ?> &lt;<?= $h((string)($r['email'] ?? '')) ?>&gt;
             </div>
+            <?php if (($r['purpose'] ?? '') === 'pickup' && (string)($r['reference_number'] ?? '') !== ''): ?>
+              <div class="text-muted small">Die Ausleihe ist schon gebucht: <a href="zhl-buchung-admin.php?ref=<?= $h(rawurlencode((string)$r['reference_number'])) ?>">Buchungsakte öffnen</a></div>
+            <?php endif; ?>
           </div>
           <span class="text-muted small">#<?= $rid ?></span>
         </div>
@@ -389,8 +393,9 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
                 return false;
             }
             $tz = !empty($u['timezone']) ? (string)$u['timezone'] : 'Europe/Berlin';
-            $isReturn = (($req['purpose'] ?? 'einf') === 'return');
-            $wannWort = $isReturn ? 'Rückgabe' : 'Einführung';
+            $words = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
+            $isReturn = $words['coordOnly'];
+            $wannWort = $words['wann'];
             $offers = ZhlTerminRequest::ListOffers($db, (int)$req['id'], 'open');
             $name = trim(((string)($u['fname'] ?? '')) . ' ' . ((string)($u['lname'] ?? '')));
             $label = (string)$req['label'];
@@ -414,8 +419,8 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
             }
             $lines = array_merge($lines, $isReturn ? [
                 '',
-                'Nach Ihrer Auswahl erhalten Sie (und die entgegennehmende Person) eine Kalendereinladung.',
-                'Die Ausleihe selbst richtet das ZHL-Medien-Team ein.',
+                'Nach Ihrer Auswahl erhalten Sie (und die zuständige Person) eine Kalendereinladung.',
+                (($req['purpose'] ?? '') === 'pickup') ? 'Die Ausleihe selbst ist bereits gebucht.' : 'Die Ausleihe selbst richtet das ZHL-Medien-Team ein.',
                 '', 'Viele Grüße', 'ZHL Medienausleihe',
             ] : [
                 '',
@@ -443,7 +448,7 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
             }
             $name = trim(((string)($u['fname'] ?? '')) . ' ' . ((string)($u['lname'] ?? '')));
             $label = (string)$req['label'];
-            $wunschWort = (($req['purpose'] ?? 'einf') === 'return') ? 'Rückgabe-Terminwunsch' : 'Einführungs-Terminwunsch';
+            $wunschWort = ZhlTerminRequest::Words($req['purpose'] ?? 'einf')['wunsch'];
             $lines = [
                 ($name !== '' ? 'Hallo ' . $name . ',' : 'Hallo,'), '',
                 'leider können wir Ihren ' . $wunschWort . ' für „' . $label . '" derzeit nicht umsetzen.',

@@ -425,7 +425,53 @@ function zhl_handover_staff_names(array $typeLabels): array
             ];
         }
     }
+    // lesson_slots.php liefert nur Personen, die GERADE freie Termine haben und aktiv sind. Ohne
+    // Gedächtnis stand dann „Hilfskraft" statt des Namens (Ashqi Ahmed, 2026-10-21). Deshalb jeden
+    // gesehenen Namen merken (zhl_tp_member, Migration 039) und fehlende aus dem Gedächtnis ergänzen.
+    zhl_tp_member_remember($map);
+    foreach (zhl_tp_member_all() as $id => $known) {
+        if (!isset($map[$id])) {
+            $map[$id] = $known;
+        } elseif ($map[$id]['name'] === null) {
+            $map[$id]['name'] = $known['name'];
+        }
+    }
     return $map;
+}
+
+/** Gesehene Terminplaner-Namen festhalten. Best effort: ohne Tabelle (vor Migration 039) still nichts. */
+function zhl_tp_member_remember(array $map): void
+{
+    try {
+        $st = zhl_handover_db()->prepare(
+            'INSERT INTO zhl_tp_member (member_id, name, role, updated_at) VALUES (?, ?, ?, UTC_TIMESTAMP())
+             ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), updated_at = VALUES(updated_at)'
+        );
+        foreach ($map as $id => $m) {
+            if ((int)$id > 0 && ($m['name'] ?? null) !== null) {
+                $st->execute([(int)$id, mb_substr((string)$m['name'], 0, 190), (string)$m['role']]);
+            }
+        }
+    } catch (Throwable $e) {
+        Log::Debug('ZHL: zhl_tp_member nicht beschreibbar: %s', $e->getMessage());
+    }
+}
+
+/** @return array<int,array{name:?string,role:string}> alle gemerkten Namen (leer, wenn die Tabelle fehlt). */
+function zhl_tp_member_all(): array
+{
+    $out = [];
+    try {
+        foreach (zhl_handover_db()->query('SELECT member_id, name, role FROM zhl_tp_member') as $r) {
+            $out[(int)$r['member_id']] = [
+                'name' => trim((string)$r['name']) ?: null,
+                'role' => ($r['role'] ?? '') === 'primary' ? 'primary' : 'backup',
+            ];
+        }
+    } catch (Throwable $e) {
+        Log::Debug('ZHL: zhl_tp_member nicht lesbar: %s', $e->getMessage());
+    }
+    return $out;
 }
 
 /**

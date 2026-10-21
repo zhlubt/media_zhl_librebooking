@@ -48,7 +48,8 @@ class ZhlHauspostEmail extends EmailMessage
 
     public function Subject()
     {
-        return 'ZHL Medienausleihe — Hauspost-Versand: ' . $this->zhlTitel;
+        // Der Aufrufer liefert den Weg mit („Hauspost-Versand: …" bzw. „Hausdienst: …").
+        return 'ZHL Medienausleihe — ' . $this->zhlTitel;
     }
 
     public function Body()
