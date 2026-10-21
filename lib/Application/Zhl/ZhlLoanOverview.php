@@ -187,6 +187,10 @@ class ZhlLoanOverview
         }
         $out = [];
         foreach ($stmt->fetchAll() as $row) {
+            // Abgelehnte/zurückgezogene Anträge ersetzen den Übergabetermin nicht mehr.
+            if (in_array((string)($row['status'] ?? ''), ['declined', 'rejected', 'cancelled'], true)) {
+                continue;
+            }
             $out[(string)$row['reference_number']] = [
                 'kind' => ($row['kind'] ?? 'hauspost') === 'hausdienst' ? 'hausdienst' : 'hauspost',
                 'status' => (string)($row['status'] ?? ''),

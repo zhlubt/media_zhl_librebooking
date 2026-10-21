@@ -172,7 +172,7 @@ if ($req !== null && (int)($req['chosen_offer_id'] ?? 0) > 0) {
   <?php elseif ($status === 'confirmed' && $chosen !== null): ?>
     <p>Möchten Sie diesen <?= zhl_ts_h($pgTerminWort) ?> für <strong>„<?= zhl_ts_h($label) ?>"</strong> wirklich absagen?</p>
     <p class="text-muted"><?= zhl_ts_h(zhl_ts_fmt((string)$chosen['start_utc'], $tz, 'd.m.Y H:i')) ?>–<?= zhl_ts_h(zhl_ts_fmt((string)$chosen['end_utc'], $tz, 'H:i')) ?> Uhr · <?= $pgIsReturn ? zhl_ts_h($pgWords['wann']) . ' bei' : 'Einführung' ?>: <?= zhl_ts_h((string)($chosen['instructor_name'] ?? '')) ?></p>
-    <p class="small text-muted">Die Absage gilt für alle Beteiligten (Sie und die <?= $pgIsReturn ? 'entgegennehmende' : 'einführende' ?> Person).</p>
+    <p class="small text-muted">Die Absage gilt für alle Beteiligten (Sie und die <?= $pgIsReturn ? ((($req['purpose'] ?? '') === 'pickup') ? 'übergebende' : 'entgegennehmende') : 'einführende' ?> Person).</p>
     <form method="post">
       <input type="hidden" name="token" value="<?= zhl_ts_h($token) ?>">
       <input type="hidden" name="action" value="cancel">

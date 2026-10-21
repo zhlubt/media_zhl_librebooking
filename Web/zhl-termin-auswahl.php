@@ -300,7 +300,11 @@ if ($req !== null && $status === 'confirmed' && (int)($req['chosen_offer_id'] ??
           <?php if (($chosen['note'] ?? '') !== ''): ?><p class="text-muted small">Hinweis: <?= zhl_ta_h((string)$chosen['note']) ?></p><?php endif; ?>
           <hr>
           <?php if ($pgIsReturn): ?>
+            <?php if (($req['purpose'] ?? '') === 'pickup'): ?>
+            <p class="mb-2 text-muted">Bitte holen Sie das Material zum vereinbarten Termin ab. Sie (und die übergebende Person) haben eine Kalendereinladung per E-Mail erhalten. Die Ausleihe selbst ist bereits gebucht.</p>
+            <?php else: ?>
             <p class="mb-2 text-muted">Bitte bringen Sie das Gerät zum vereinbarten Termin zurück. Sie (und die entgegennehmende Person) haben eine Kalendereinladung per E-Mail erhalten. Die Ausleihe selbst richtet das ZHL-Medien-Team ein.</p>
+            <?php endif; ?>
           <?php else: ?>
             <p class="mb-2"><strong>Nächster Schritt — Gerät buchen:</strong><br>
               Bitte buchen Sie Ihre Ressource selbst ab <strong><?= zhl_ta_h(zhl_ta_fmt((string)$chosen['end_utc'], $tz, 'd.m.Y H:i')) ?> Uhr</strong> (wenn die Einführung zu Ende ist).</p>
