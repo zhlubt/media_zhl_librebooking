@@ -57,7 +57,10 @@ class ZhlLoanOverview
             foreach ($reservations as $r) {
                 $allRefs[(string)$r->ReferenceNumber] = true;
             }
-            $requestByRef = self::loadPickupRequests($pdo, array_keys($allRefs));
+            // In Paketen: der Filter „Derzeit ausgeliehen" schaut 180 Tage zurück.
+            foreach (array_chunk(array_keys($allRefs), 500) as $chunk) {
+                $requestByRef += self::loadPickupRequests($pdo, $chunk);
+            }
         }
 
         $filtered = [];
