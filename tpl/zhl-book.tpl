@@ -290,7 +290,7 @@
 							<div id="zhl-pickup-anfrage-box"{if !$PickupAnfrage.checked} style="display:none;"{/if}>
 								<div class="zhl-field"><label>Wann kannst du das Material abholen? <span class="zhl-req">*</span></label>
 									<textarea class="zhl-input" name="pickup_wunsch" rows="2" maxlength="1000" placeholder="z. B. Mo–Mi ab 14 Uhr, Do ganztags">{$PickupAnfrage.wunsch|escape}</textarea></div>
-								<div class="zhl-muted zhl-small">Die Ausleihe wird gebucht, das Medien-Team schickt dir passende Abholtermine zur Auswahl.{if $Hauspost && $Hauspost.allowed} Alternativ kannst du oben Hauspost{if $Hauspost.hausdienst} oder Hausdienst{/if} wählen.{/if}</div>
+								<div class="zhl-muted zhl-small">Die Ausleihe wird gebucht, das Medien-Team schickt dir passende Abholtermine ab deinem Ausleihstart zur Auswahl.{if $Hauspost && $Hauspost.allowed} Alternativ kannst du oben Hauspost{if $Hauspost.hausdienst} oder Hausdienst{/if} wählen.{/if}</div>
 							</div>
 						</div>
 					{/if}
@@ -509,7 +509,8 @@
 	function isDelivery() { return curFulfillment() !== 'pickup'; }
 	var pickupAnfrageCb = document.getElementById('zhl-pickup-anfrage-cb');
 	var pickupAnfrageBox = document.getElementById('zhl-pickup-anfrage-box');
-	function pickupAnfrageActive() { return !!(pickupAnfrageCb && pickupAnfrageCb.checked) && !isDelivery(); }
+	// Im „zusammen"-Modus steckt die Abholung im Einführungstermin; dann gilt die Anfrage nicht (wie serverseitig).
+	function pickupAnfrageActive() { return !!(pickupAnfrageCb && pickupAnfrageCb.checked) && !isDelivery() && !combinedActive(); }
 	// Gewählter Rückgabeweg. Bei nur einem Weg trägt ein Hidden-Feld den Wert, sonst die Radios.
 	function curReturnMode() {
 		var v = '';

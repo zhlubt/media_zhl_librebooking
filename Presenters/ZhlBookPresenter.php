@@ -894,7 +894,7 @@ class ZhlBookPresenter
         // Abholtermin-Anfrage: das Team vereinbart den Termin über die Termin-Aushandlung (purpose=pickup).
         if ($pickupAnfrageActive) {
             try {
-                $this->createPickupRequest($db, $user, $rid, $ref, $titel, $beginDate, $this->pickupAnfrage['wunsch'], $tz);
+                $this->createPickupRequest($db, $user, $rid, $ref, $titel, $reservBeginDate, $endDate, $this->pickupAnfrage['wunsch'], $tz);
             } catch (Throwable $e) {
                 Log::Error('ZHL-Abholanfrage nach erfolgreicher Buchung fehlgeschlagen (ref=%s, res=%s): %s', $ref, $rid, $e);
                 $warnings[] = 'Die Ausleihe ist gebucht, aber die Abholtermin-Anfrage konnte nicht weitergegeben werden — bitte beim ZHL-Team melden.';
@@ -2335,15 +2335,15 @@ class ZhlBookPresenter
 
     /**
      * „Abholtermin anfragen": Die Buchung steht schon; das Team bietet über die Termin-Aushandlung
-     * (zhl-termin-anfrage-admin, purpose=pickup) konkrete Abholtermine an. Wunsch-Zeitraum = heute bis
-     * Ausleihstart, weil die Abholung davor liegen muss. Wirft an den Aufrufer (dort gekapselt).
+     * (zhl-termin-anfrage-admin, purpose=pickup) konkrete Abholtermine an. Wunsch-Zeitraum = die
+     * gebuchte Zeit: Eine Abholung davor ließe das Gerät im System frei (die Admin-Seite erzwingt das).
+     * Wirft an den Aufrufer (dort gekapselt).
      */
-    private function createPickupRequest($db, UserSession $user, int $rid, string $ref, string $titel, string $beginDate, string $wunsch, $tz): void
+    private function createPickupRequest($db, UserSession $user, int $rid, string $ref, string $titel, string $beginDate, string $endDate, string $wunsch, $tz): void
     {
         require_once ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php';
         $label = $this->resourceName($rid);
-        $todayYmd = Date::Now()->ToTimezone($tz)->Format('Y-m-d');
-        $fromYmd = strcmp($beginDate, $todayYmd) < 0 ? $beginDate : $todayYmd;
+        $fromYmd = $beginDate;
         $reqId = ZhlTerminRequest::Create($db, [
             'user_id' => (int)$user->UserId,
             'kind' => 'single',
@@ -2352,7 +2352,7 @@ class ZhlBookPresenter
             'bundle_id' => null,
             'label' => $label !== '' ? $label : ('Gerät ' . $rid),
             'desired_start' => Date::Parse($fromYmd . ' 00:00:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
-            'desired_end' => Date::Parse($beginDate . ' 23:59:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
+            'desired_end' => Date::Parse($endDate . ' 23:59:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
             'project_title' => $titel,
             'message' => $wunsch,
             'reference_number' => $ref,

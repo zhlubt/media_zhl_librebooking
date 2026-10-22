@@ -55,7 +55,8 @@ class ZhlHauspostEmail extends EmailMessage
     public function Body()
     {
         return ZhlEmailLayout::WrapText([
-            'title' => 'Hauspost-Versand',
+            // Der Titel folgt dem Weg, den der Aufrufer im Betreff-Präfix mitgibt.
+            'title' => strpos($this->zhlTitel, 'Hausdienst') === 0 ? 'Transport durch den Hausdienst' : 'Hauspost-Versand',
             'subtitle' => $this->zhlTitel,
             'text' => $this->zhlBody,
         ]);

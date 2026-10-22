@@ -202,8 +202,9 @@ class ZhlLoanOverview
     }
 
     /**
-     * Offene/bestätigte Abholtermin-Anfragen (zhl_termin_request, purpose=pickup) je reference_number.
-     * @return array<string,string> reference_number => status
+     * Offene/bestätigte Abholtermin-Anfragen (zhl_termin_request, purpose=pickup) je reference_number,
+     * bei bestätigten mit dem gewählten Angebot (Zeit + Person).
+     * @return array<string,array{status:string,start_utc:?string,staff:?string}>
      */
     private static function loadPickupRequests(PDO $pdo, array $refs): array
     {
@@ -213,9 +214,11 @@ class ZhlLoanOverview
         $in = implode(',', array_fill(0, count($refs), '?'));
         try {
             $stmt = $pdo->prepare(
-                "SELECT reference_number, status FROM zhl_termin_request
-                 WHERE purpose = 'pickup' AND status IN ('open','offered','confirmed') AND reference_number IN ($in)
-                 ORDER BY id"
+                "SELECT t.reference_number, t.status, o.start_utc, o.instructor_name
+                 FROM zhl_termin_request t
+                 LEFT JOIN zhl_termin_offer o ON o.id = t.chosen_offer_id
+                 WHERE t.purpose = 'pickup' AND t.status IN ('open','offered','confirmed') AND t.reference_number IN ($in)
+                 ORDER BY t.id"
             );
             $stmt->execute($refs);
         } catch (Throwable $e) {
@@ -223,7 +226,12 @@ class ZhlLoanOverview
         }
         $out = [];
         foreach ($stmt->fetchAll() as $row) {
-            $out[(string)$row['reference_number']] = (string)$row['status'];
+            $confirmed = ((string)$row['status']) === 'confirmed';
+            $out[(string)$row['reference_number']] = [
+                'status' => (string)$row['status'],
+                'start_utc' => $confirmed && !empty($row['start_utc']) ? (string)$row['start_utc'] : null,
+                'staff' => $confirmed && trim((string)($row['instructor_name'] ?? '')) !== '' ? trim((string)$row['instructor_name']) : null,
+            ];
         }
         return $out;
     }
@@ -317,7 +325,8 @@ class ZhlLoanOverview
             }
         }
         $transport = $transportByRef[$ref] ?? null;
-        [$statusKey, $statusLabel, $badgeClass] = self::deriveStatus($needsPersonal, $handover, $transport, $requestByRef[$ref] ?? null, $edge);
+        $pickupRequest = (!$handover && $needsPersonal) ? ($requestByRef[$ref] ?? null) : null;
+        [$statusKey, $statusLabel, $badgeClass] = self::deriveStatus($needsPersonal, $handover, $transport, $pickupRequest['status'] ?? null, $edge);
         if ($transport !== null) {
             // Bei Lieferung zählt der Einsatzort, nicht der ZHL-Abholort.
             $transportLoc = $edge === self::EDGE_END ? $transport['abholort'] : $transport['anlieferort'];
@@ -344,9 +353,11 @@ class ZhlLoanOverview
         // Tagesgruppe herausreißen noch fälschlich in eine andere hineinziehen.
         $effective = $edge === self::EDGE_END ? $endLocal : $startLocal;
         $scheduledField = $edge === self::EDGE_END ? 'scheduled_end_utc' : 'scheduled_start_utc';
-        if ($handover && !empty($handover[$scheduledField])) {
+        // Ein mit dem Team vereinbarter Abholtermin (Anfrage bestätigt) zählt wie ein gebuchter Slot.
+        $scheduledUtc = ($handover && !empty($handover[$scheduledField])) ? (string)$handover[$scheduledField] : ($pickupRequest['start_utc'] ?? null);
+        if ($scheduledUtc !== null) {
             try {
-                $scheduled = Date::Parse((string)$handover[$scheduledField], 'UTC')->ToTimezone($tz);
+                $scheduled = Date::Parse($scheduledUtc, 'UTC')->ToTimezone($tz);
                 if ($scheduled->GreaterThanOrEqual($windowStart) && $scheduled->LessThan($windowEnd)) {
                     $effective = $scheduled;
                 }
@@ -371,6 +382,7 @@ class ZhlLoanOverview
             'badgeClass' => $badgeClass,
             'staffMemberId' => isset($handover['staff_member_id']) ? (int)$handover['staff_member_id'] : null,
             'staffRole' => $handover['staff_role'] ?? null,
+            'staffNameDirect' => $pickupRequest['staff'] ?? null,
             'handoverId' => isset($handover['id']) ? (int)$handover['id'] : null,
             'handoverToken' => $handover['handover_token'] ?? null,
             'handoverResourceId' => isset($handover['resource_id']) ? (int)$handover['resource_id'] : null,
@@ -391,7 +403,7 @@ class ZhlLoanOverview
         // Hauspost/Hausdienst ersetzt die persönliche Übergabe in beide Richtungen.
         if ($transport !== null) {
             $weg = $transport['kind'] === 'hausdienst' ? 'Hausdienst' : 'Hauspost';
-            return ['transport', $weg . ($edge === self::EDGE_END ? ': Rückholung' : ' beantragt'), 'badge-info'];
+            return ['transport', $edge === self::EDGE_END ? 'Rückholung per ' . $weg . ' beantragt' : $weg . ' beantragt', 'badge-info'];
         }
         if (!$needsPersonal) {
             return ['none', 'Kein Termin nötig', 'badge-muted'];

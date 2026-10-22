@@ -57,9 +57,10 @@ class ZhlAusleihenPresenter
             }
             $rangeLabel = 'Derzeit ausgeliehen';
         } elseif ($filter === 'past') {
-            // Rückblick: Ausleihen, die in den letzten $days Tagen begonnen haben (heute eingeschlossen).
+            // Rückblick: Ausleihen, die in den letzten $days Tagen begonnen haben, bis JETZT (nicht bis
+            // Mitternacht — sonst stünde eine Ausleihe ab 16 Uhr morgens schon unter „Vergangen").
             $fromLocal = $todayLocal->AddDays(-$days + 1);
-            $rows = ZhlLoanOverview::Load($fromLocal, $todayLocal->AddDays(1), ZhlLoanOverview::EDGE_START, $pdo, $tz);
+            $rows = ZhlLoanOverview::Load($fromLocal, Date::Now()->ToTimezone($tz), ZhlLoanOverview::EDGE_START, $pdo, $tz);
             $rangeLabel = $fromLocal->Format('d.m.') . '–' . $todayLocal->Format('d.m.Y');
         } else {
             // upcoming (default)
@@ -83,7 +84,11 @@ class ZhlAusleihenPresenter
         }
         foreach ($rows as &$r) {
             $r['devicesLabel'] = implode(', ', $r['devices']);
-            if ($r['staffMemberId'] && isset($staffNames[$r['staffMemberId']])) {
+            if (!empty($r['staffNameDirect'])) {
+                // Mit dem Team vereinbarter Abholtermin: die Person steht im gewählten Angebot.
+                $r['staffName'] = $r['staffNameDirect'];
+                $r['staffRoleLabel'] = null;
+            } elseif ($r['staffMemberId'] && isset($staffNames[$r['staffMemberId']])) {
                 $r['staffName'] = $staffNames[$r['staffMemberId']]['name'];
                 $r['staffRoleLabel'] = $staffNames[$r['staffMemberId']]['role'] === 'primary' ? 'Hilfskraft' : 'Team';
             } else {
