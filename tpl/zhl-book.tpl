@@ -290,7 +290,7 @@
 							<div id="zhl-pickup-anfrage-box"{if !$PickupAnfrage.checked} style="display:none;"{/if}>
 								<div class="zhl-field"><label>Wann kannst du das Material abholen? <span class="zhl-req">*</span></label>
 									<textarea class="zhl-input" name="pickup_wunsch" rows="2" maxlength="1000" placeholder="z. B. Mo–Mi ab 14 Uhr, Do ganztags">{$PickupAnfrage.wunsch|escape}</textarea></div>
-								<div class="zhl-muted zhl-small">Die Ausleihe wird gebucht, das Medien-Team schickt dir passende Abholtermine ab deinem Ausleihstart zur Auswahl.{if $Hauspost && $Hauspost.allowed} Alternativ kannst du oben Hauspost{if $Hauspost.hausdienst} oder Hausdienst{/if} wählen.{/if}</div>
+								<div class="zhl-muted zhl-small">Die Ausleihe wird gebucht, das Medien-Team schickt dir passende Abholtermine ab deinem Ausleihstart zur Auswahl.{if $Hauspost && $Hauspost.allowed} Alternativ kannst du oben {if $Hauspost.hauspost && $Hauspost.hausdienst}Hauspost oder Hausdienst{elseif $Hauspost.hausdienst}den Hausdienst{else}die Hauspost{/if} wählen.{/if}</div>
 							</div>
 						</div>
 					{/if}
