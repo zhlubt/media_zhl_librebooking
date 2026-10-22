@@ -894,7 +894,9 @@ class ZhlBookPresenter
         // Abholtermin-Anfrage: das Team vereinbart den Termin über die Termin-Aushandlung (purpose=pickup).
         if ($pickupAnfrageActive) {
             try {
-                $this->createPickupRequest($db, $user, $rid, $ref, $titel, $reservBeginDate, $endDate, $this->pickupAnfrage['wunsch'], $tz);
+                $this->createPickupRequest($db, $user, $rid, $ref, $titel,
+                    Date::Parse($reservBeginDate . ' ' . $reservBeginTime, $tz), Date::Parse($reservEndDate . ' ' . $reservEndTime, $tz),
+                    $this->pickupAnfrage['wunsch']);
             } catch (Throwable $e) {
                 Log::Error('ZHL-Abholanfrage nach erfolgreicher Buchung fehlgeschlagen (ref=%s, res=%s): %s', $ref, $rid, $e);
                 $warnings[] = 'Die Ausleihe ist gebucht, aber die Abholtermin-Anfrage konnte nicht weitergegeben werden — bitte beim ZHL-Team melden.';
@@ -2339,11 +2341,10 @@ class ZhlBookPresenter
      * gebuchte Zeit: Eine Abholung davor ließe das Gerät im System frei (die Admin-Seite erzwingt das).
      * Wirft an den Aufrufer (dort gekapselt).
      */
-    private function createPickupRequest($db, UserSession $user, int $rid, string $ref, string $titel, string $beginDate, string $endDate, string $wunsch, $tz): void
+    private function createPickupRequest($db, UserSession $user, int $rid, string $ref, string $titel, Date $reservBegin, Date $reservEnd, string $wunsch): void
     {
         require_once ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php';
         $label = $this->resourceName($rid);
-        $fromYmd = $beginDate;
         $reqId = ZhlTerminRequest::Create($db, [
             'user_id' => (int)$user->UserId,
             'kind' => 'single',
@@ -2351,8 +2352,8 @@ class ZhlBookPresenter
             'resource_id' => $rid,
             'bundle_id' => null,
             'label' => $label !== '' ? $label : ('Gerät ' . $rid),
-            'desired_start' => Date::Parse($fromYmd . ' 00:00:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
-            'desired_end' => Date::Parse($endDate . ' 23:59:00', $tz)->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
+            'desired_start' => $reservBegin->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
+            'desired_end' => $reservEnd->ToTimezone('UTC')->Format('Y-m-d H:i:s'),
             'project_title' => $titel,
             'message' => $wunsch,
             'reference_number' => $ref,
@@ -2383,7 +2384,7 @@ class ZhlBookPresenter
             '',
             'Buchung:         ' . $base . 'zhl-buchung-admin.php?ref=' . rawurlencode($ref),
             'Gerät:           ' . $label,
-            'Ausleihstart:    ' . Date::Parse($beginDate . ' 00:00:00', $tz)->Format('d.m.Y'),
+            'Gebucht:         ' . $reservBegin->Format('d.m.Y H:i') . ' bis ' . $reservEnd->Format('d.m.Y H:i') . ' Uhr (Abholtermin muss darin liegen)',
             'Projekt:         ' . ($titel !== '' ? $titel : '—'),
             'Ausleihende(r):  ' . $name . ' <' . $user->Email . '>',
             '',

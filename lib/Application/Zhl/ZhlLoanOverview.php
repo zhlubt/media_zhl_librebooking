@@ -48,9 +48,29 @@ class ZhlLoanOverview
             true
         );
 
+        // Bestätigte Abhol-Anfragen VOR dem Kantenfilter laden: ein vereinbarter Abholtermin liegt in der
+        // Reservierung, kann also nach deren Beginn liegen. Die Ausleihe gehört dann an den Tag der
+        // Abholung, nicht an den Reservierungsbeginn (Codex-Review 2026-10-22).
+        $requestByRef = [];
+        if ($edge === self::EDGE_START && $reservations) {
+            $allRefs = [];
+            foreach ($reservations as $r) {
+                $allRefs[(string)$r->ReferenceNumber] = true;
+            }
+            $requestByRef = self::loadPickupRequests($pdo, array_keys($allRefs));
+        }
+
         $filtered = [];
         foreach ($reservations as $r) {
             $edgeDate = $edge === self::EDGE_END ? $r->EndDate : $r->StartDate;
+            $agreed = $requestByRef[(string)$r->ReferenceNumber]['start_utc'] ?? null;
+            if ($agreed !== null) {
+                try {
+                    $edgeDate = Date::Parse($agreed, 'UTC');
+                } catch (Throwable $e) {
+                    // Fallback bleibt der Reservierungsbeginn.
+                }
+            }
             if (!$edgeDate->LessThan($endLocal) || $edgeDate->LessThan($startLocal)) {
                 continue;
             }
@@ -73,7 +93,6 @@ class ZhlLoanOverview
         // Andere Wege als der Übergabe-Termin (2026-10-21): ohne sie stand überall „Termin fehlt",
         // obwohl Hauspost/Hausdienst beantragt oder ein Abholtermin beim Team angefragt war.
         $transportByRef = self::loadTransport($pdo, array_keys($refs));
-        $requestByRef = $edge === self::EDGE_START ? self::loadPickupRequests($pdo, array_keys($refs)) : [];
 
         $rows = [];
         foreach ($filtered as $r) {

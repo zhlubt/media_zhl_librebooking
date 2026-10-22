@@ -59,6 +59,42 @@ class ZhlTerminRequest
     }
 
     /**
+     * Reserviertes Fenster (UTC 'Y-m-d H:i:s') der Buchung zu einer Abhol-Anfrage, oder null (storniert/fehlt).
+     * @return array{start:string,end:string}|null
+     */
+    public static function ReservationWindow($db, string $ref): ?array
+    {
+        if ($ref === '') {
+            return null;
+        }
+        try {
+            $cmd = new AdHocCommand('SELECT start_date, end_date FROM reservation_instances WHERE reference_number = @resref LIMIT 1');
+            $cmd->AddParameter(new Parameter('@resref', $ref));
+            $reader = $db->Query($cmd);
+            $row = $reader->GetRow();
+            $reader->Free();
+            return is_array($row) ? ['start' => (string)$row['start_date'], 'end' => (string)$row['end_date']] : null;
+        } catch (Throwable $e) {
+            Log::Error('ZHL-TerminRequest: Buchungsfenster für %s nicht lesbar: %s', $ref, $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Liegt ein Abholtermin (purpose=pickup) in der AKTUELL reservierten Zeit? Davor wäre das Gerät im
+     * System frei, obwohl es schon ausgegeben ist. Geprüft beim Anbieten UND beim Bestätigen, weil die
+     * Buchung dazwischen verkürzt oder storniert werden kann. Andere Zwecke: immer true.
+     */
+    public static function PickupOfferFits($db, array $req, string $startUtc, string $endUtc): bool
+    {
+        if (($req['purpose'] ?? '') !== 'pickup') {
+            return true;
+        }
+        $win = self::ReservationWindow($db, (string)($req['reference_number'] ?? ''));
+        return $win !== null && $startUtc >= $win['start'] && $endUtc <= $win['end'];
+    }
+
+    /**
      * Neue Anfrage anlegen.
      * @param array{user_id:int,kind:string,resource_id:?int,bundle_id:?int,label:string,
      *              desired_start:?string,desired_end:?string,project_title:string,message:?string,

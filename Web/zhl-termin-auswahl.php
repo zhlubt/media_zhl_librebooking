@@ -91,6 +91,9 @@ if ($req !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $offer = $offerId > 0 ? ZhlTerminRequest::GetOffer($db, $offerId) : null;
             if ($offer === null || (int)$offer['request_id'] !== $rid || (string)$offer['status'] !== 'open') {
                 $error = 'Dieser Termin ist nicht mehr verfügbar. Bitte einen anderen wählen.';
+            } elseif (!ZhlTerminRequest::PickupOfferFits($db, $req, (string)$offer['start_utc'], (string)$offer['end_utc'])) {
+                // Abholung: Buchung wurde seit dem Angebot verkürzt oder storniert → Termin passt nicht mehr.
+                $error = 'Dieser Abholtermin passt nicht mehr zu deiner Buchung. Bitte melde dich beim ZHL-Medien-Team.';
             } else {
                 // Gewinner-Claim: zufällige UID dient zugleich als Nonce.
                 // (1) Offer-Gate: genau ein Gewinner für DIESES Angebot (deckt Doppel-Submit desselben

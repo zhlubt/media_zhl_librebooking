@@ -368,11 +368,11 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
         // reservierten Zeit liegen. Davor wäre das Gerät im System noch frei, obwohl es schon
         // ausgegeben ist (Codex-Review 2026-10-22). Wer früher abholen soll: erst die Buchung verlängern.
         if (($req['purpose'] ?? '') === 'pickup') {
-            $win = $this->reservationWindow($db, (string)($req['reference_number'] ?? ''));
+            $win = ZhlTerminRequest::ReservationWindow($db, (string)($req['reference_number'] ?? ''));
             if ($win === null) {
                 return [null, 'Die zugehörige Buchung wurde nicht gefunden (storniert?). Bitte die Anfrage ablehnen.'];
             }
-            if ($startUtc < $win['start'] || $endUtc > $win['end']) {
+            if (!ZhlTerminRequest::PickupOfferFits($db, $req, $startUtc, $endUtc)) {
                 $fmt = fn (string $u): string => Date::Parse($u, 'UTC')->ToTimezone($tz)->Format('d.m.Y H:i');
                 return [null, 'Der Abholtermin muss in der gebuchten Zeit liegen (' . $fmt($win['start']) . ' bis ' . $fmt($win['end']) . ' Uhr). Für eine frühere Abholung zuerst die Buchung verlängern.'];
             }
@@ -395,25 +395,6 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
             'detail' => ['req' => (int)$req['id'], 'instructor' => $instructorUid, 'start' => $startUtc],
         ]));
         return ['Termin angeboten. „Angebote senden" schickt sie dem Nutzer.', null];
-    }
-
-    /** Reserviertes Fenster (UTC) einer Buchung oder null. @return array{start:string,end:string}|null */
-    private function reservationWindow($db, string $ref): ?array
-    {
-        if ($ref === '') {
-            return null;
-        }
-        try {
-            $cmd = new AdHocCommand('SELECT start_date, end_date FROM reservation_instances WHERE reference_number = @resref LIMIT 1');
-            $cmd->AddParameter(new Parameter('@resref', $ref));
-            $reader = $db->Query($cmd);
-            $row = $reader->GetRow();
-            $reader->Free();
-            return is_array($row) ? ['start' => (string)$row['start_date'], 'end' => (string)$row['end_date']] : null;
-        } catch (Throwable $e) {
-            Log::Error('ZHL-TerminRequest: Buchungsfenster für %s nicht lesbar: %s', $ref, $e->getMessage());
-            return null;
-        }
     }
 
     /** Mail an den Nutzer mit allen offenen Angeboten + login-freiem Auswahllink. */
