@@ -74,18 +74,6 @@
     {/if}
 
     {if $IsAccessible}
-        <div class="toast-container position-fixed bottom-0 end-0 p-3">
-            <div id="defaultSetToast" class="toast align-items-center bg-primary text-white border-0 d-none" role="alert"
-                aria-live="assertive" aria-atomic="true">
-                <div class="d-flex">
-                    <div class="toast-body">
-                        <i class="bi bi-check-circle-fill me-2"></i>{translate key=DefaultScheduleSet}
-                    </div>
-                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"
-                        aria-label="{translate key=Close}"></button>
-                </div>
-            </div>
-        </div>
         {block name="schedule_control"}
             <div class="row">
                 {assign var=titleWidth value="col-sm-12 col-12"}
@@ -107,9 +95,9 @@
                                 <a href="#"
                                     class="schedule-style me-2 d-inline-flex align-items-center{if $ScheduleStyle == ScheduleStyle::Standard->value} active{/if}"
                                     id="schedule_standard" schedule-display="{ScheduleStyle::Standard->value}"
-                                    title="{translate key='StandardScheduleDisplay'}">
-                                    <img class="schedule_icon shadow-sm" src="img/table.png"
-                                        alt="{translate key='StandardScheduleDisplay'}" />
+                                    title="{if $IsMobile && !$IsTablet}{translate key='CondensedWeekScheduleDisplay'}{else}{translate key='StandardScheduleDisplay'}{/if}">
+                                    <img class="schedule_icon shadow-sm" src="{if $IsMobile && !$IsTablet}img/table-week.png{else}img/table.png{/if}"
+                                        alt="{if $IsMobile && !$IsTablet}{translate key='CondensedWeekScheduleDisplay'}{else}{translate key='StandardScheduleDisplay'}{/if}" />
                                 </a>
                                 <a href="#"
                                     class="schedule-style me-2 d-inline-flex align-items-center{if $ScheduleStyle == ScheduleStyle::Tall->value} active{/if}"
@@ -118,26 +106,34 @@
                                     <img class="schedule_icon shadow-sm" src="img/table-tall.png"
                                         alt="{translate key='TallScheduleDisplay'}" />
                                 </a>
+                                {if !$IsMobile || $IsTablet}
                                 <a href="#"
-                                    class="schedule-style d-none d-md-inline-flex me-2 align-items-center{if $ScheduleStyle == ScheduleStyle::Wide->value} active{/if}"
+                                    class="schedule-style d-inline-flex me-2 align-items-center{if $ScheduleStyle == ScheduleStyle::Wide->value} active{/if}"
                                     id="schedule_wide" schedule-display="{ScheduleStyle::Wide->value}"
                                     title="{translate key='WideScheduleDisplay'}">
                                     <img class="schedule_icon shadow-sm" src="img/table-wide.png"
                                         alt="{translate key='WideScheduleDisplay'}" />
                                 </a>
                                 <a href="#"
-                                    class="schedule-style d-none d-md-inline-flex align-items-center{if $ScheduleStyle == ScheduleStyle::CondensedWeek->value} active{/if}"
+                                    class="schedule-style d-inline-flex align-items-center{if $ScheduleStyle == ScheduleStyle::CondensedWeek->value} active{/if}"
                                     id="schedule_week" schedule-display="{ScheduleStyle::CondensedWeek->value}"
                                     title="{translate key='CondensedWeekScheduleDisplay'}">
                                     <img class="schedule_icon shadow-sm" src="img/table-week.png"
                                         alt="{translate key='CondensedWeekScheduleDisplay'}" />
                                 </a>
+                                {/if}
                             </div>
                             {if isset($SubscriptionUrl) && $SubscriptionUrl != null && $ShowSubscription && $LoggedIn}
+                                {assign var="atomUrl" value=$SubscriptionUrl->GetAtomUrl()}
+                                {assign var="icalUrl" value=$SubscriptionUrl->GetWebcalUrl()}
                                 <div class="d-flex align-items-center"><i class="bi bi-rss-fill link-primary me-1"></i>
-                                    <a class="link-primary me-1" target="_blank" href="{$SubscriptionUrl->GetAtomUrl()}">Atom</a>
+                                    <a class="link-primary me-1" target="_blank" href="{$atomUrl|escape:'html'}"
+                                        title="{translate key=UrlCopiedToClipboard}"
+                                        onclick="copyUrlToClipboard('{$atomUrl|escape:'javascript'|escape:'html'}'); return false;">Atom</a>
                                     <div class="vr me-1"></div>
-                                    <a class="link-primary" target="_blank" href="{$SubscriptionUrl->GetWebcalUrl()}">iCalendar</a>
+                                    <a class="link-primary" target="_blank" href="{$icalUrl|escape:'html'}"
+                                        title="{translate key=UrlCopiedToClipboard}"
+                                        onclick="copyUrlToClipboard('{$icalUrl|escape:'javascript'|escape:'html'}'); return false;">iCalendar</a>
                                 </div>
                             {/if}
                         {/block}
@@ -166,7 +162,7 @@
                 </div>
             </div>
 
-            <div id="individualDates" class="collapse">
+            <div id="individualDates" class="collapse mb-3">
                 <div class="d-flex justify-content-center align-items-center mt-2">
                     <div class="form-check form-switch">
                         <input class="form-check-input" type='checkbox' id='multidateselect' />

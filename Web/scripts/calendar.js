@@ -16,9 +16,6 @@ function Calendar(opts) {
   };
 
   // Helper functions for FullCalendar v6
-  function normalizeLocale(locale) {
-    return (locale || document.documentElement.lang || 'en').replace('_', '-');
-  }
 
   function mapCurrentViewToLegacy(viewType) {
     switch (viewType) {
@@ -93,7 +90,7 @@ function Calendar(opts) {
       weekNumbers: _options.showWeekNumbers,
       initialView: mapLegacyViewToCurrent(_options.view),
       initialDate: _options.defaultDate,
-      locale: normalizeLocale(_options.locale),
+      locale: document.documentElement.lang.slice(0, 2) || 'en',
       events: {
         url: _options.eventsUrl,
         extraParams: function () {
@@ -104,6 +101,10 @@ function Calendar(opts) {
         if (!_.isEmpty(info.event.id) && !$(info.el).hasClass('unreservable')) {
           $(info.el).attachReservationPopup(info.event.id);
         }
+
+        var eventBackgroundColor = info.event.backgroundColor;
+        var eventTextColor = info.event.textColor;
+
         var startStr;
         // Use currentStart to maintain a stable URL across all main views
         switch (info.view.type) {
@@ -123,6 +124,30 @@ function Calendar(opts) {
         var finalUrl = info.event.url ? info.event.url.replace('[redirect]', redirect) : null;
         if (finalUrl) {
           info.el.setAttribute('href', finalUrl);
+        }
+
+        var styleTargets = [info.el];
+        var innerAnchor = info.el.querySelector('a.fc-event, a.fc-daygrid-event, a.fc-timegrid-event, a.fc-list-event');
+        if (innerAnchor) {
+          styleTargets.push(innerAnchor);
+        }
+
+        if (eventBackgroundColor) {
+          styleTargets.forEach(function (target) {
+            target.style.setProperty('background-color', eventBackgroundColor);
+            target.style.setProperty('border-color', eventBackgroundColor);
+          });
+        }
+        if (eventTextColor) {
+          styleTargets.forEach(function (target) {
+            target.style.setProperty('color', eventTextColor);
+          });
+
+          info.el
+            .querySelectorAll('.fc-event-main, .fc-event-title, .fc-event-time, .fc-list-event-title a')
+            .forEach(function (el) {
+              el.style.setProperty('color', eventTextColor, 'important');
+            });
         }
       },
       eventClick: function (info) {
@@ -407,9 +432,9 @@ function Calendar(opts) {
       handleTimeClick();
     } else {
       dayDialog.removeClass('d-none');
-      // Hide the create button if the filter is schedule
+      // Hide the create button only when the filter is exactly the schedule root option
       var calendarFilterVal = $('#calendarFilter').val();
-      if (calendarFilterVal && calendarFilterVal.startsWith('s')) {
+      if (calendarFilterVal === 's') {
         $('#dayDialogCreate').hide();
       } else {
         $('#dayDialogCreate').show();
@@ -430,8 +455,13 @@ function Calendar(opts) {
     var url = _options.getSubscriptionUrl + '&rid=' + rid + '&sid=' + sid + '&gid=' + gid;
     ajaxGet(
       url,
-      function () {},
+      function () {
+        // Disable the button while it may still reflect the previous filter's URL.
+        $('#subscribeToCalendar').prop('disabled', true);
+      },
       function (response) {
+        // Re-enabling happens by replacement: the button lives inside #calendarSubscription
+        // and is rendered fresh, enabled, and carrying the current filter's URL.
         $('#calendarSubscription').html(response);
       }
     );

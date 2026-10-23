@@ -179,9 +179,8 @@
         {/if}
 
         <div class="row">
-          {if $ShowPersistLoginPrompt}
-            <label class="check"><input type="checkbox" {formname key=PERSIST_LOGIN}> <span data-en="Stay signed in">Angemeldet bleiben</span></label>
-          {else}<span></span>{/if}
+          {* ZHL: „Angemeldet bleiben“ entfällt mit LibreBooking 7.1.0 (GHSA-mvjx-72w3-wqhp). Leerer Span hält das Layout. *}
+          <span></span>
           {if $ShowForgotPasswordPrompt}
             <a class="forgot" href="{$ForgotPasswordUrl}" {if isset($ForgotPasswordUrlNew)}{$ForgotPasswordUrlNew}{/if} data-en="Forgot password?">Passwort vergessen?</a>
           {/if}

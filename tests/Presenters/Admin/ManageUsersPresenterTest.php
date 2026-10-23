@@ -116,6 +116,8 @@ class ManageUsersPresenterTest extends TestBase
 
     public function testGetsSelectedResourcesFromPageAndAssignsPermission()
     {
+        $this->fakeUser->IsAdmin = true;
+
         $resourcesThatShouldRemainUnchanged = [5, 10];
         $adminManageableIds = [1, 2, 4, 20, 30];
         $submittedResourceIds = ['1_0', '4_0'];
@@ -159,6 +161,8 @@ class ManageUsersPresenterTest extends TestBase
 
     public function testViewPermissionsPreservedSeparatelyFromFullPermissions()
     {
+        $this->fakeUser->IsAdmin = true;
+
         // Admin can manage resources [1, 2, 3]
         // User has full=[1, 5], view=[2, 6]
         // Admin submits full=[1], view=[3]
@@ -202,35 +206,196 @@ class ManageUsersPresenterTest extends TestBase
         $this->assertEquals($this->userRepo->_UpdatedUser, $user);
     }
 
-    public function testResetPasswordEncryptsAndUpdates()
+    public function testActivateIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+        $this->page->_UserId = 809;
+
+        $this->presenter->Activate();
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testActivatesUserWhenApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = true;
+        $userId = 809;
+        $user = new FakeUser($userId);
+        $user->SetStatus(AccountStatus::INACTIVE);
+
+        $this->page->_UserId = $userId;
+        $this->userRepo->_User = $user;
+
+        $this->presenter->Activate();
+
+        $this->assertEquals(AccountStatus::ACTIVE, $user->StatusId());
+        $this->assertSame($user, $this->userRepo->_UpdatedUser);
+        $this->assertEquals(Resources::GetInstance()->GetString('Active'), $this->page->_JsonResponse);
+    }
+
+    public function testDeactivateIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+        $this->page->_UserId = 809;
+
+        $this->presenter->Deactivate();
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testDeactivatesUserWhenApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = true;
+        $userId = 809;
+        $user = new FakeUser($userId);
+
+        $this->page->_UserId = $userId;
+        $this->userRepo->_User = $user;
+
+        $this->presenter->Deactivate();
+
+        $this->assertEquals(AccountStatus::INACTIVE, $user->StatusId());
+        $this->assertSame($user, $this->userRepo->_UpdatedUser);
+        $this->assertEquals(Resources::GetInstance()->GetString('Inactive'), $this->page->_JsonResponse);
+    }
+
+    public function testChangeColorIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+        $this->page->_UserId = 809;
+
+        $this->presenter->ChangeColor();
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testChangesColorWhenApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = true;
+        $this->fakeConfig->SetKey(ConfigKeys::SCHEDULE_USE_PER_USER_COLORS, 'true');
+        $userId = 809;
+        $color = '#123456';
+        $user = new FakeUser($userId);
+
+        $this->page->_UserId = $userId;
+        $this->page->_ReservationColor = $color;
+        $this->userRepo->_User = $user;
+
+        $this->presenter->ChangeColor();
+
+        $this->assertEquals($color, $user->GetPreferences()->Get(UserPreferences::RESERVATION_COLOR));
+        $this->assertSame($user, $this->userRepo->_UpdatedUser);
+    }
+
+    public function testChangeColorRejectsInvalidColor()
+    {
+        $this->fakeUser->IsAdmin = true;
+        $this->fakeConfig->SetKey(ConfigKeys::SCHEDULE_USE_PER_USER_COLORS, 'true');
+        $userId = 809;
+        $user = new FakeUser($userId);
+
+        $this->page->_UserId = $userId;
+        $this->page->_ReservationColor = '#123456\" onmouseover=\"alert(1)';
+        $this->userRepo->_User = $user;
+
+        $this->presenter->ChangeColor();
+
+        $this->assertNull($user->GetPreferences()->Get(UserPreferences::RESERVATION_COLOR));
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testChangeCreditsIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+        $this->page->_UserId = 809;
+
+        $this->presenter->ChangeCredits();
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testChangesCreditsWhenApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = true;
+        $userId = 809;
+        $creditCount = 25;
+        $user = new FakeUser($userId);
+
+        $this->page->_UserId = $userId;
+        $this->page->_Value = $creditCount;
+        $this->userRepo->_User = $user;
+
+        $this->presenter->ChangeCredits();
+
+        $this->assertEquals($creditCount, $user->GetCurrentCredits());
+        $this->assertSame($user, $this->userRepo->_UpdatedUser);
+    }
+
+    public function testChangePermissionsIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+        $this->page->_UserId = 809;
+
+        $this->presenter->ChangePermissions();
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testExportUsersIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $this->presenter->ExportUsers();
+
+        $this->assertFalse($this->page->_ShowedExportCsv);
+    }
+
+    public function testImportUsersIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $this->manageUsersService->expects($this->never())
+                                 ->method('AddUser');
+        $this->manageUsersService->expects($this->never())
+                                 ->method('LoadUser');
+
+        $this->presenter->ImportUsers();
+
+        $this->assertEquals(0, $this->page->_ImportResult->importCount);
+        $this->assertEquals(['User is not an admin'], $this->page->_ImportResult->messages);
+    }
+
+    public function testInviteUsersIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+        $this->page->_InvitedEmails = 'invitee@email.com';
+
+        $this->presenter->InviteUsers();
+
+        $this->assertEquals(0, count($this->fakeEmailService->_Messages));
+    }
+
+    public function testResetPasswordDelegatesToService()
     {
         $password = 'password';
-        $salt = 'salt';
-        $encrypted = 'encrypted';
         $userId = 123;
 
         $this->page->_UserId = $userId;
-
         $this->page->_Password = $password;
 
-        $this->encryption->expects($this->once())
-                         ->method('Salt')
-                         ->willReturn($salt);
-
-        $this->encryption->expects($this->once())
-                         ->method('Encrypt')
-                         ->with($this->equalTo($password), $this->equalTo($salt))
-                         ->willReturn($encrypted);
-
-        $user = new User();
-
-        $this->userRepo->_User = $user;
+        $this->manageUsersService->expects($this->once())
+                                 ->method('UpdatePassword')
+                                 ->with($this->equalTo($userId), $this->equalTo($password));
 
         $this->presenter->ResetPassword();
-
-        $this->assertEquals($encrypted, $user->encryptedPassword);
-        $this->assertEquals($salt, $user->passwordSalt);
-        $this->assertEquals($this->userRepo->_UpdatedUser, $user);
     }
 
     public function testCanUpdateUser()
@@ -493,6 +658,18 @@ class ManageUsersPresenterTest extends TestBase
 class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
 {
     /**
+     * @var CsvImportResult
+     */
+    public $_ImportResult;
+    /**
+     * @var bool
+     */
+    public $_ShowedExportCsv = false;
+    /**
+     * @var string
+     */
+    public $_InvitedEmails = '';
+    /**
      * @var int
      */
     public $_UserId;
@@ -582,6 +759,8 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
      */
     public $_UserGroup;
     public $_JsonResponse;
+    public $_ReservationColor = '';
+    public $_Value = '';
     /**
      * @var User
      */
@@ -711,12 +890,12 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
 
     public function GetReservationColor()
     {
-        return '';
+        return $this->_ReservationColor;
     }
 
     public function GetValue()
     {
-        return '';
+        return $this->_Value;
     }
 
     public function GetName()
@@ -742,17 +921,17 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
 
     public function SetImportResult($importResult)
     {
-        // TODO: Implement SetImportResult() method.
+        $this->_ImportResult = $importResult;
     }
 
     public function GetInvitedEmails()
     {
-        return '';
+        return $this->_InvitedEmails;
     }
 
     public function ShowExportCsv()
     {
-        // TODO: Implement ShowExportCsv() method.
+        $this->_ShowedExportCsv = true;
     }
 
     public function BindStatusDescriptions()

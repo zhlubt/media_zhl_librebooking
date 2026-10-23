@@ -63,10 +63,11 @@ interface IConfigurationFile
     public function GetAdminEmail();
 
     /**
-     * Enables ics subscriptionwith a random key if no key is set.
+     * Enables ics subscription with a random key if no key is set.
+     * @param string|null $configFilePath Path to rewrite; defaults to the live config file.
      * @return void
      */
-    public function EnableSubscription();
+    public function EnableSubscription(?string $configFilePath = null);
 }
 
 /**
@@ -91,7 +92,7 @@ class Configuration implements IConfiguration
     public const DEFAULT_CONFIG_ID = 'librebooking';
     public const CONFIG_FILE_PATH = ROOT_DIR . 'config/config.php';
     public const ENV_FILE_PATH = ROOT_DIR . '.env';
-    public const VERSION = '5.1.0';
+    public const VERSION = '7.1.0';
 
     protected function __construct()
     {
@@ -262,11 +263,12 @@ class Configuration implements IConfiguration
 
     /**
      * Enables ICS subscription with a random key if no key is set.
+     * @param string|null $configFilePath Path to rewrite; defaults to the live config file.
      * @return void
      */
-    public function EnableSubscription()
+    public function EnableSubscription(?string $configFilePath = null)
     {
-        $this->File(self::DEFAULT_CONFIG_ID)->EnableSubscription();
+        $this->File(self::DEFAULT_CONFIG_ID)->EnableSubscription($configFilePath);
     }
 
     /**
@@ -369,9 +371,9 @@ class ConfigurationFile implements IConfigurationFile
                     $entry = $match['entry'];
                     $isLegacyKey = $match['isLegacy'];
 
-                    if ($entry && !empty($entry['key'])) {
-                        $section = $entry['section'] ?? null;
-                        $finalKey = $entry['key'];
+                    if ($entry !== null) {
+                        $section = $entry->section;
+                        $finalKey = $entry->key;
 
                         if ($section !== null && $section !== '') {
                             // Always rewrite sectioned keys into the canonical section bucket,
@@ -406,9 +408,9 @@ class ConfigurationFile implements IConfigurationFile
             $entry = $match['entry'];
             $isLegacyKey = $match['isLegacy'];
 
-            if ($entry && !empty($entry['key'])) {
-                $finalKey = $entry['key'];
-                $section = $entry['section'] ?? null;
+            if ($entry !== null) {
+                $finalKey = $entry->key;
+                $section = $entry->section;
 
                 if ($section !== null && $section !== '' && str_starts_with($finalKey, $section . '.')) {
                     $keyWithinSection = substr($finalKey, strlen($section) + 1);
@@ -437,7 +439,7 @@ class ConfigurationFile implements IConfigurationFile
     }
 
     /**
-     * @return array{entry: ?array, isLegacy: bool}
+     * @return array{entry: ?ConfigKey, isLegacy: bool}
      */
     private function FindConfigEntry(string $key): array
     {
@@ -485,14 +487,16 @@ class ConfigurationFile implements IConfigurationFile
 
             $converter = $this->GetDefaultConverter($configDef);
             if (!$converter->IsValid($value)) {
-                error_log("[CONFIG] Invalid type for '{$fullKey}'. Should be '{$configDef['type']}', using default.");
-                $validated[$key] = $configDef['default'];
+                error_log("[CONFIG] Invalid type for '{$fullKey}'. Should be '{$configDef->type}', using default.");
+                $validated[$key] = $configDef->default;
                 continue;
             }
 
-            if (isset($configDef['choices']) && !array_key_exists($value, $configDef['choices'])) {
-                error_log("[CONFIG] Invalid value '$value' for '{$fullKey}'. Should be one of the following options: [" . implode(', ', array_map(fn ($key, $value) => "{$key} => {$value}", array_keys($configDef['choices']), $configDef['choices'])) . ']');
-                $validated[$key] = $configDef['default'];
+            if ($configDef->choices !== null
+                && !$configDef->allowCustom
+                && !array_key_exists($value, $configDef->choices)) {
+                error_log("[CONFIG] Invalid value '$value' for '{$fullKey}'. Should be one of the following options: [" . implode(', ', array_map(fn ($key, $value) => "{$key} => {$value}", array_keys($configDef->choices), $configDef->choices)) . ']');
+                $validated[$key] = $configDef->default;
                 continue;
             }
 
@@ -513,22 +517,17 @@ class ConfigurationFile implements IConfigurationFile
      */
     public function GetKey($configDef, $converter = null)
     {
-        if (!is_array($configDef) || !isset($configDef['key'])) {
-            throw new InvalidArgumentException(sprintf(
-                'Config definition not found for: %s',
-                json_encode($configDef, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-            ));
-        }
+        $configKey = $this->NormalizeConfigDef($configDef);
 
         $value = null;
-        $fullKey = $configDef['key'];
-        $section = $configDef['section'] ?? null;
-        $converter = $converter ?? $this->GetDefaultConverter($configDef);
+        $fullKey = $configKey->key;
+        $section = $configKey->section;
+        $converter = $converter ?? $this->GetDefaultConverter($configKey);
 
-        $envKey = ConfigKeysMeta::envKeyForConfig(config: $configDef);
+        $envKey = ConfigKeysMeta::envKeyForConfig(config: $configKey);
         $envValue = $envKey !== null ? env($envKey) : null;
 
-        if (!empty($envValue)) {
+        if ($envValue !== null && $envValue !== '') {
             $value = $envValue;
         } elseif ($section !== null && $section !== '') {
             $sectionKey = str_starts_with($fullKey, $section . '.') ? substr($fullKey, strlen($section) + 1) : $fullKey;
@@ -542,19 +541,40 @@ class ConfigurationFile implements IConfigurationFile
         }
 
         if ($value === null || $value === '') {
-            if (array_key_exists('default', $configDef)) {
-                $value = $configDef['default'];
-            } else {
-                $value = null;
-            }
+            $value = $configKey->default;
         }
 
         return $this->Convert($value, $converter);
     }
 
-    private function GetDefaultConverter(array $config): ?IConvert
+    /**
+     * Normalizes a config definition into a typed ConfigKey.
+     *
+     * Accepts either a ConfigKey or a legacy associative-array definition such as
+     * ConfigKeys::APP_TITLE. Left untyped so anything else falls through to the
+     * descriptive InvalidArgumentException rather than a raw TypeError.
+     *
+     * @param ConfigKey|array<string, mixed>|mixed $configDef
+     */
+    protected function NormalizeConfigDef($configDef): ConfigKey
     {
-        return match ($config['type'] ?? ConfigSettingType::String) {
+        if ($configDef instanceof ConfigKey) {
+            return $configDef;
+        }
+
+        if (is_array($configDef) && array_key_exists('key', $configDef)) {
+            return ConfigKey::fromArray($configDef);
+        }
+
+        throw new InvalidArgumentException(sprintf(
+            'Config definition not found for: %s',
+            json_encode($configDef, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+        ));
+    }
+
+    private function GetDefaultConverter(ConfigKey $config): ?IConvert
+    {
+        return match ($config->type) {
             ConfigSettingType::Integer => new IntConverter(),
             ConfigSettingType::Boolean => new BooleanConverter(),
             ConfigSettingType::String => new StringConverter(),
@@ -661,23 +681,72 @@ class ConfigurationFile implements IConfigurationFile
      * This method updates the configuration file to include a new ICS subscription key.
      * If the key already exists, it does nothing.
      *
+     * @param string|null $configFilePath Path to rewrite; defaults to the live config file.
      * @return void
      */
-    public function EnableSubscription()
+    public function EnableSubscription(?string $configFilePath = null)
     {
-        $icsKey = $this->GetKey(ConfigKeys::ICS_SUBSCRIPTION_KEY);
-        if (!empty($icsKey)) {
+        $newKey = self::GenerateSubscriptionKeyIfNeeded(
+            $this->GetKey(ConfigKeys::ICS_ENABLED, new BooleanConverter()),
+            $this->GetKey(ConfigKeys::ICS_SUBSCRIPTION_KEY)
+        );
+
+        if ($newKey === null) {
             return;
         }
 
-        $configFile = ROOT_DIR . 'config/config.php';
+        $configFilePath ??= ROOT_DIR . 'config/config.php';
 
-        if (file_exists($configFile)) {
-            $newKey = '$conf[\'settings\'][\'ics\'][\'subscription.key\'] = \'' . BookedStringHelper::Random(20) . '\';';
-            $str = file_get_contents($configFile);
-            $str = str_replace('$conf[\'settings\'][\'ics\'][\'subscription.key\'] = \'\';', $newKey, $str);
-            file_put_contents($configFile, $str);
-            Configuration::SetInstance(null);
+        if (!is_readable($configFilePath)) {
+            return;
         }
+
+        $contents = file_get_contents($configFilePath);
+
+        if ($contents === false) {
+            return;
+        }
+
+        // Matches the current `'subscription.key' => '',` nested-array entry.
+        $updated = preg_replace(
+            '/([\'"]subscription\.key[\'"]\s*=>\s*)([\'"])\2/',
+            '${1}${2}' . $newKey . '${2}',
+            $contents,
+            1,
+            $count
+        );
+
+        if ($updated === null || $count === 0) {
+            return;
+        }
+
+        // Checking is_writable() first keeps the common read-only-config case from
+        // emitting a warning, but the return value still has to be checked because
+        // the write can fail for reasons the check cannot see.
+        if (!is_writable($configFilePath) || file_put_contents($configFilePath, $updated) === false) {
+            Log::Error('Could not write the generated ICS subscription key to %s', $configFilePath);
+            return;
+        }
+
+        Configuration::SetInstance(null);
+    }
+
+    /**
+     * Shared gate for ICS subscription key generation: returns a freshly generated
+     * key when ICS is enabled and no key is set yet, or null when nothing should change.
+     * Used both here (patching the live config file) and by ManageConfigurationPresenter
+     * (patching the in-memory settings array before it writes the config file).
+     *
+     * @param bool $icsEnabled
+     * @param string|null $existingKey
+     * @return string|null
+     */
+    public static function GenerateSubscriptionKeyIfNeeded(bool $icsEnabled, ?string $existingKey): ?string
+    {
+        if (!$icsEnabled || !empty($existingKey)) {
+            return null;
+        }
+
+        return BookedStringHelper::Random(32);
     }
 }

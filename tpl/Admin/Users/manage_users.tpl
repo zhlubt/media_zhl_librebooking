@@ -5,36 +5,45 @@
     <div class="border-bottom mb-3 clearfix">
         <div class="dropdown admin-header-more float-end">
             <div class="btn-group btn-group-sm">
-                <a href="#" id="add-user" class="add-link add-user add-group btn btn-primary">
-                    <i class="bi bi-plus-circle-fill me-1"></i>
-                    {translate key="AddUser"}
-                </a>
+                {if $CanCreateUsers}
+                    <a href="#" id="add-user" class="add-link add-user add-group btn btn-primary">
+                        <i class="bi bi-plus-circle-fill me-1"></i>
+                        {translate key="AddUser"}
+                    </a>
+                {/if}
 
+                {if $CanCreateUsers or $CanExportUsers}
                 <button class="btn btn-primary btn-sm dropdown-toggle" type="button" id="moreUserActions"
                     data-bs-toggle="dropdown" aria-expanded="false" aria-label="{translate key='More'}">
                     <i class="bi bi-three-dots"></i>
                 </button>
 
                 <ul class="dropdown-menu" aria-labelledby="moreUserActions">
-                    <li>
-                        <a href="#" id="invite-users" class="dropdown-item">
-                            <i class="bi bi-send me-1"></i>
-                            {translate key="InviteUsers"}
-                        </a>
-                    </li>
-                    <li>
-                        <a href="#" id="import-users" class="dropdown-item">
-                            <i class="bi bi-download me-1"></i>
-                            {translate key="Import"}
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{$ExportUrl}" download id="export-users" class="dropdown-item" target="_blank">
-                            <i class="bi bi-upload me-1"></i>
-                            {translate key="Export"}
-                        </a>
-                    </li>
+                    {if $CanCreateUsers}
+                        <li>
+                            <a href="#" id="invite-users" class="dropdown-item">
+                                <i class="bi bi-send me-1"></i>
+                                {translate key="InviteUsers"}
+                            </a>
+                        </li>
+                        <li>
+                            <a href="#" id="import-users" class="dropdown-item">
+                                <i class="bi bi-download me-1"></i>
+                                {translate key="Import"}
+                            </a>
+                        </li>
+                    {/if}
+                    {if $CanExportUsers}
+                        <li>
+                            <a href="{$ExportUrl}" download id="export-users" class="dropdown-item" target="_blank"
+                                rel="noopener noreferrer">
+                                <i class="bi bi-upload me-1"></i>
+                                {translate key="Export"}
+                            </a>
+                        </li>
+                    {/if}
                 </ul>
+                {/if}
             </div>
         </div>
         <h1 class="float-start">{translate key=ManageUsers}</h1>
@@ -82,16 +91,18 @@
                                 <th class="action">{translate key='Color'}</th>
                             {/if}
                             <th>{translate key='Actions'}</th>
-                            <th class="action-delete">
-                                <div class="form-check checkbox-single">
-                                    <input class="form-check-input" type="checkbox" id="delete-all"
-                                        aria-label="{translate key=All}" title="{translate key=All}" />
-                                </div>
-                                <a href="#" id="delete-selected" class="d-none" title="{translate key=Delete}">
-                                    <span class="visually-hidden">{translate key=Delete}</span>
-                                    <span class="bi bi-trash3-fill text-danger icon remove"></span>
-                                </a>
-                            </th>
+                            {if $CanDeleteUsers}
+                                <th class="action-delete">
+                                    <div class="form-check checkbox-single">
+                                        <input class="form-check-input" type="checkbox" id="delete-all"
+                                            aria-label="{translate key=All}" title="{translate key=All}" />
+                                    </div>
+                                    <a href="#" id="delete-selected" class="d-none" title="{translate key=Delete}">
+                                        <span class="visually-hidden">{translate key=Delete}</span>
+                                        <span class="bi bi-trash3-fill text-danger icon remove"></span>
+                                    </a>
+                                </th>
+                            {/if}
                             {assign var=attributes value=$AttributeList}
                             {if $attributes|default:array()|count > 0}
                                 <th>{translate key='More'}
@@ -115,15 +126,24 @@
                                     {format_date date=$user->DateCreated key=short_datetime timezone=$Timezone}</td>
                                 <td data-order="{format_date date=$user->LastLogin format='Y-m-d H:i' timezone=$Timezone}">
                                     {format_date date=$user->LastLogin key=short_datetime timezone=$Timezone}</td>
-                                <td class="action"><a href="#"
-                                        class="update changeStatus link-primary">{$statusDescriptions[$user->StatusId]}</a>
-                                    {indicator id="userStatusIndicator"}
+                                <td class="action">
+                                    {if $CanChangeUserStatus}
+                                        <a href="#"
+                                            class="update changeStatus link-primary">{$statusDescriptions[$user->StatusId]}</a>
+                                        {indicator id="userStatusIndicator"}
+                                    {else}
+                                        {$statusDescriptions[$user->StatusId]}
+                                    {/if}
                                 </td>
                                 {if $CreditsEnabled}
                                     <td class="text-end">
-                                        <span class="propertyValue inlineUpdate changeCredits fw-bold text-decoration-underline"
-                                            data-type="number" data-pk="{$id}" data-value="{$user->CurrentCreditCount}"
-                                            data-name="{FormKeys::CREDITS}">{$user->CurrentCreditCount}</span>
+                                        {if $CanChangeCredits}
+                                            <span class="propertyValue inlineUpdate changeCredits fw-bold text-decoration-underline"
+                                                data-type="number" data-pk="{$id}" data-value="{$user->CurrentCreditCount}"
+                                                data-name="{FormKeys::CREDITS}">{$user->CurrentCreditCount}</span>
+                                        {else}
+                                            <span class="fw-bold">{$user->CurrentCreditCount}</span>
+                                        {/if}
                                         <a href="credit_log.php?{QueryStringKeys::USER_ID}={$id}"
                                             title="{translate key=CreditHistory}" class="link-primary">
                                             <span class="no-color">{translate key=CreditHistory}</span>
@@ -133,66 +153,94 @@
                                 {/if}
                                 {if $PerUserColors}
                                     <td class="action">
-                                        <a href="#" class="update changeColor link-primary">{translate key='Edit'}</a>
-                                        {if !empty($user->ReservationColor)}
-                                            <div class="user-color update changeColor rounded"
-                                                style="background-color:{$user->ReservationColor}">
-                                                &nbsp;
-                                            </div>
+                                        {if $CanChangeColors}
+                                            <a href="#" class="update changeColor link-primary">{translate key='Edit'}</a>
+                                            {if !empty($user->ReservationColor)}
+                                                <div class="user-color update changeColor rounded"
+                                                    style="background-color:{$user->ReservationColor|escape:'html'}">
+                                                    &nbsp;
+                                                </div>
+                                            {/if}
+                                        {else}
+                                            {if !empty($user->ReservationColor)}
+                                                <div class="user-color rounded"
+                                                    style="background-color:{$user->ReservationColor|escape:'html'}">
+                                                    &nbsp;
+                                                </div>
+                                            {/if}
                                         {/if}
                                     </td>
                                 {/if}
 
                                 <td width="100">
                                     <div class="btn-group btn-group-sm">
-                                        <button type="button" class="btn btn-primary update edit">
-                                            <span class="visually-hidden">{translate key=Update}</span>
-                                            <i class="bi bi-pencil-square"></i></button>
+                                        {if $CanEditUsers}
+                                            <button type="button" class="btn btn-primary update edit">
+                                                <span class="visually-hidden">{translate key=Update}</span>
+                                                <i class="bi bi-pencil-square"></i></button>
+                                        {/if}
                                         <button type="button" class="btn btn-primary dropdown-toggle"
                                             data-bs-toggle="dropdown">
                                             <span class="visually-hidden">{translate key=More}</span>
                                         </button>
                                         <ul class="dropdown-menu" role="menu">
-                                            <li role="presentation"><a role="menuitem" href="#"
-                                                    class="dropdown-item update edit">{translate key="Edit"}</a>
-                                            </li>
-                                            <li role="presentation"><a role="menuitem" href="#"
-                                                    class="dropdown-item update changePermissions">{translate key="Permissions"}</a>
-                                            </li>
+                                            {if $CanEditUsers}
+                                                <li role="presentation"><a role="menuitem" href="#"
+                                                        class="dropdown-item update edit">{translate key="Edit"}</a>
+                                                </li>
+                                            {/if}
+                                            {if $CanChangePermissions}
+                                                <li role="presentation"><a role="menuitem" href="#"
+                                                        class="dropdown-item update changePermissions">{translate key="Permissions"}</a>
+                                                </li>
+                                            {/if}
                                             <li role="presentation"><a role="menuitem" href="#"
                                                     class="dropdown-item update changeGroups">{translate key="Groups"}</a>
                                             </li>
                                             <li role="presentation"><a role="menuitem" href="#"
                                                     class="dropdown-item update viewReservations">{translate key="Reservations"}</a>
                                             </li>
-                                            <li role="presentation"><a role="menuitem" href="#"
-                                                    class="dropdown-item update resetPassword">{translate key="ChangePassword"}</a>
-                                            </li>
+                                            {if $CanChangePasswords}
+                                                <li role="presentation"><a role="menuitem" href="#"
+                                                        class="dropdown-item update resetPassword">{translate key="ChangePassword"}</a>
+                                                </li>
+                                            {/if}
 
                                         </ul>
                                     </div>
-                                    |
-                                    <span class="inline">
-                                        <a href="#" class="update delete">
-                                            <span class="visually-hidden">{translate key=Delete}</span>
-                                            <span class="bi bi-trash3-fill text-danger icon remove"></span>
-                                        </a>
-                                    </span>
+                                    {if $CanDeleteUsers}
+                                        |
+                                        <span class="inline">
+                                            <a href="#" class="update delete">
+                                                <span class="visually-hidden">{translate key=Delete}</span>
+                                                <span class="bi bi-trash3-fill text-danger icon remove"></span>
+                                            </a>
+                                        </span>
+                                    {/if}
                                 </td>
-                                <td class="action-delete">
-                                    <div class="form-check checkbox-single">
-                                        <input {formname key=USER_ID multi=true} class="delete-multiple form-check-input"
-                                            type="checkbox" id="delete{$id}" value="{$id}"
-                                            aria-label="{translate key=Delete}" title="{translate key=Delete}" />
-                                    </div>
-                                </td>
+                                {if $CanDeleteUsers}
+                                    <td class="action-delete">
+                                        <div class="form-check checkbox-single">
+                                            <input {formname key=USER_ID multi=true} class="delete-multiple form-check-input"
+                                                type="checkbox" id="delete{$id}" value="{$id}"
+                                                aria-label="{translate key=Delete}" title="{translate key=Delete}" />
+                                        </div>
+                                    </td>
+                                {/if}
 
                                 {if $attributes|default:array()|count > 0}
                                     <td class="customAttributes" userId="{$id}">
                                         {assign var=changeAttributeAction value=ManageUsersActions::ChangeAttribute}
                                         {assign var=attributeUrl value="`$smarty.server.SCRIPT_NAME`?action=`$changeAttributeAction`"}
                                         {foreach from=$AttributeList item=attribute}
-                                            {include file='Admin/InlineAttributeEdit.tpl' url=$attributeUrl id=$id attribute=$attribute value=$user->GetAttributeValue($attribute->Id())}
+                                            {if $CanChangeAttributes}
+                                                {include file='Admin/InlineAttributeEdit.tpl' url=$attributeUrl id=$id attribute=$attribute value=$user->GetAttributeValue($attribute->Id())}
+                                            {elseif $attribute->AppliesToEntity($id)}
+                                                <div class="mb-0 d-inline-block">
+                                                    <label class="inline fw-bold">{$attribute->Label()}</label>
+                                                    {$user->GetAttributeValue($attribute->Id())|escape}
+                                                </div>
+                                            {/if}
                                         {/foreach}
                                     </td>
                                 {/if}
@@ -204,6 +252,7 @@
         </div>
     </div>
 
+    {if $CanCreateUsers}
     <div id="addUserDialog" class="modal" tabindex="-1" role="dialog" aria-labelledby="addUserModalLabel"
         aria-hidden="true">
         <form id="addUserForm" class="form" role="form" method="post" ajaxAction="{ManageUsersActions::AddUser}">
@@ -396,9 +445,11 @@
             </div>
         </form>
     </div>
+    {/if}
 
     <input type="hidden" id="activeId" />
 
+    {if $CanChangePermissions}
     <div id="permissionsDialog" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="permissionsModalLabel"
         aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable">
@@ -449,7 +500,9 @@
             </div>
         </div>
     </div>
+    {/if}
 
+    {if $CanChangePasswords}
     <div id="passwordDialog" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="passwordModalLabel"
         aria-hidden="true">
         <form id="passwordForm" method="post" ajaxAction="{ManageUsersActions::Password}" class="was-validated">
@@ -474,7 +527,9 @@
             </div>
         </form>
     </div>
+    {/if}
 
+    {if $CanCreateUsers}
     <div id="invitationDialog" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="invitationModalLabel"
         aria-hidden="true">
         <form id="invitationForm" method="post" ajaxAction="{ManageUsersActions::InviteUsers}">
@@ -501,7 +556,9 @@
             </div>
         </form>
     </div>
+    {/if}
 
+    {if $CanEditUsers}
     <div id="userDialog" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="userModalLabel"
         aria-hidden="true">
         <form id="userForm" method="post" ajaxAction="{ManageUsersActions::UpdateUser}">
@@ -523,7 +580,9 @@
             </div>
         </form>
     </div>
+    {/if}
 
+    {if $CanDeleteUsers}
     <div id="deleteDialog" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel"
         aria-hidden="true">
         <form id="deleteUserForm" method="post" ajaxAction="{ManageUsersActions::DeleteUser}">
@@ -579,6 +638,7 @@
             </div>
         </form>
     </div>
+    {/if}
 
     <div id="groupsDialog" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="groupsModalLabel"
         aria-hidden="true">

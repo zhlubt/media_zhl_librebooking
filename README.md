@@ -1,6 +1,44 @@
 
 # Librebooking
 
+> [!WARNING]
+> **Security: upgrade to LibreBooking 7.1.0 or later immediately.**
+>
+> All versions before 7.1.0 contain a critical vulnerability that lets an
+> unauthenticated attacker sign in as another user, including an
+> administrator, by forging the "Remember Me" login cookie. Security fixes
+> are not backported, so no fix will be released for 7.0.x or earlier.
+>
+> LibreBooking 7.1.0 removes the "Remember Me" option. Users sign in again
+> once their session ends.
+>
+> If you cannot upgrade right away, configure your web server or reverse
+> proxy to remove the `persist_login` cookie from incoming requests. See the
+> [security advisory](https://github.com/LibreBooking/librebooking/security/advisories/GHSA-mvjx-72w3-wqhp)
+> for details and for how to check whether an installation was compromised,
+> and get the
+> [latest release](https://github.com/LibreBooking/librebooking/releases/latest).
+>
+> If you have questions, join the
+> [Discord channel](https://discord.gg/4TGThPtmX8) or comment on the
+> [related issue](https://github.com/LibreBooking/librebooking/issues/1779).
+
+Previous security update
+
+> [!WARNING]
+> **Security: upgrade to LibreBooking 7.0.0 or later immediately.**
+>
+> All versions before 7.0.0 contain a critical vulnerability that lets an
+> unauthenticated attacker take over an administrator account. Security fixes
+> are not backported, so no fix will be released for 6.x or earlier.
+>
+> If you cannot upgrade right away, delete `Web/install/migrate.php` or block
+> access to it in your web server. See the
+> [security advisory](https://github.com/LibreBooking/librebooking/security/advisories/GHSA-3356-vjx2-5pg8)
+> for details and for how to check whether an installation was compromised,
+> and get the
+> [latest release](https://github.com/LibreBooking/librebooking/releases/latest).
+
 [![GitHub issues](https://img.shields.io/github/issues/LibreBooking/librebooking)](https://github.com/LibreBooking/librebooking/issues)
 [![Last commit](https://img.shields.io/github/last-commit/LibreBooking/librebooking)](https://github.com/LibreBooking/librebooking/commits)
 [![GitHub release](https://img.shields.io/github/v/release/LibreBooking/librebooking?include_prereleases)](https://github.com/LibreBooking/librebooking/releases)
@@ -18,7 +56,7 @@
 [![Docker pulls](https://img.shields.io/docker/pulls/librebooking/librebooking)](https://github.com/LibreBooking/docker)
 
 [![Discord](https://img.shields.io/badge/Discord-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/4TGThPtmX8)
-[![Wiki](https://img.shields.io/badge/Wiki-Available-lightgrey?logo=read-the-docs)](https://github.com/LibreBooking/librebooking/wiki)
+[![Docs](https://img.shields.io/badge/Docs-Available-lightgrey?logo=read-the-docs)](https://librebooking.readthedocs.io/en/latest/)
 
 ⭐ Star us on GitHub — it motivates us a lot!
 
@@ -69,7 +107,7 @@ significantly and diverged from the original project.
 
 A live demo instance of LibreBooking is available for testing:
 
-[Try the demo](https://librebooking-demo.fly.dev/Web/)
+[Try the demo](https://librebooking.readthedocs.io/en/latest/demo.html)
 
 | Role  | Username | Password    |
 | ----- | -------- | ----------- |
@@ -93,9 +131,11 @@ Note: This instance is public and **resets every 20 minutes** to ensure a clean 
 
 To run LibreBooking from a prebuilt release, your server needs:
 
-- PHP >= 8.2 with the extensions: ctype, curl, fileinfo, json, mbstring, mysqli, openssl, pdo, pdo_mysql, tokenizer, xml
+- PHP >= 8.2 with the extensions: ctype, curl, fileinfo, intl, json, mbstring, mysqli, openssl, pdo, pdo_mysql, tokenizer, xml
 - Optional PHP extensions: bcmath (needed for Active Directory authentication), gd (image processing), ldap (LDAP authentication)
-- A web server like Apache or Nginx
+- Apache >= 2.4. Other web servers, including Nginx, may work when configured
+  with equivalent routing and access-control rules, but are not currently
+  supported or tested by the LibreBooking project.
 - MySQL >= 8.0 (2018) or MariaDB >= 10.6 (2021)
 - Composer (for managing PHP dependencies)
 - Git (optional, useful for cloning the repository or managing updates)
@@ -151,7 +191,7 @@ As of 09-Mar-2023, ReCaptcha integration updated to v3. Generate new keys for yo
 ## 💬 Community & Support
 
 - [Discord](https://discord.gg/4TGThPtmX8)
-- [Wiki](https://github.com/LibreBooking/librebooking/wiki)
+- [Docs](https://librebooking.readthedocs.io/en/latest/)
 - [Issues](https://github.com/LibreBooking/librebooking/issues)
 - [Discussions](https://github.com/LibreBooking/librebooking/discussions)
 
@@ -164,7 +204,7 @@ As of 09-Mar-2023, ReCaptcha integration updated to v3. Generate new keys for yo
 
 ## 💡 Roadmap
 
-_Work in progress – roadmap to be defined._  
+_Work in progress – roadmap to be defined._
 Want to suggest a feature? [Open an issue](https://github.com/LibreBooking/librebooking/issues) or join the [Discord discussion channel](https://discord.gg/4TGThPtmX8).
 
 ## 📜 License

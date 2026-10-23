@@ -50,6 +50,16 @@ Alternatively, you can clone the application directly from the official GitHub r
 
     git clone https://github.com/LibreBooking/librebooking.git
 
+.. important::
+   The document root (or subsite) must point at the LibreBooking project
+   directory itself, **not** at its ``Web`` subdirectory. LibreBooking can be
+   installed directly at the document root or in a subdirectory/subsite
+   underneath it (e.g. ``https://example.com/librebooking/``), but the public
+   URL must always include ``/Web/`` (e.g. ``https://example.com/Web/`` or
+   ``https://example.com/librebooking/Web/``). Pointing the document root
+   directly at ``Web`` and omitting ``/Web/`` from the URL is not supported —
+   it breaks navigation links and login/SSO redirects.
+
 After copying or cloning the application to your web server:
 
 Install PHP dependencies using Composer:
@@ -88,6 +98,18 @@ minimal default settings which should be enough for the application to work.
 
 Copy ``/config/config.dist.php`` to ``/config/config.php`` and adjust
 the settings for your environment.
+
+Set ``script.url`` to the public URL of LibreBooking's ``Web`` directory. For
+example:
+
+.. code-block:: php
+
+    'script.url' => 'https://example.com/librebooking/Web',
+
+If ``script.url`` is empty, LibreBooking displays a persistent configuration
+warning to all users because some application features will not work
+correctly. Docker and other environment-based deployments can set the same
+value with ``LB_SCRIPT_URL``.
 
 For detailed information on all configuration options, see :doc:`BASIC-CONFIGURATION`
 for essential settings or :doc:`ADVANCED-CONFIGURATION` for comprehensive options.
@@ -270,6 +292,8 @@ automates all of the above steps and optionally loads sample data:
 
    ./database_schema/setup-database.sh
 
+.. _background-jobs:
+
 Scheduled Jobs (Cron)
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -288,6 +312,43 @@ Example crontab (adjust PHP binary path and LibreBooking path):
    0 0 * * * /usr/bin/env php -f /var/www/librebooking/Jobs/sendseriesend.php
    0 0 * * * /usr/bin/env php -f /var/www/librebooking/Jobs/sessioncleanup.php
    0 1 * * * /usr/bin/env php -f /var/www/librebooking/Jobs/deleteolddata.php
+
+What each job does, and the configuration settings that control it:
+
+**Jobs/autorelease.php**
+  Releases reservations on resources that require check-in when the owner
+  has not checked in within the resource's configured auto-release time.
+  Only affects resources with an auto-release value set in Manage
+  Resources.
+
+**Jobs/sendreminders.php**
+  Sends the reservation start and end reminder emails that users request.
+  Requires ``email.enabled``; users can only configure reminders when
+  ``reservation.reminders.enabled`` is true.
+
+**Jobs/sendmissedcheckin.php**
+  Emails the reservation owner when they miss the check-in time for a
+  reservation that requires check-in. Requires ``email.enabled``.
+
+**Jobs/sendwaitlist.php**
+  Notifies users on a waitlist when the resource and time they requested
+  become available. Requires ``email.enabled``; the waitlist feature is
+  enabled with ``reservation.allow.wait.list``.
+
+**Jobs/sendseriesend.php**
+  Emails owners of recurring reservation series one week before the last
+  occurrence, for users who opted in to this notification. Requires
+  ``email.enabled``.
+
+**Jobs/sessioncleanup.php**
+  Removes stale user session records from the database.
+
+**Jobs/deleteolddata.php**
+  Permanently deletes announcements, blackouts, and reservations older
+  than ``cleanup.years.old.data`` years. Each data type is only deleted
+  if its setting is enabled: ``cleanup.delete.old.announcements``,
+  ``cleanup.delete.old.blackouts``, or
+  ``cleanup.delete.old.reservations``.
 
 .. _preflight-check:
 
@@ -544,12 +605,14 @@ To persist data beyond container lifecycle, mount these directories:
 
 **File Uploads:**
   Mount ``/var/www/html/Web/uploads/images`` for uploaded images
-  Mount ``/var/www/html/Web/uploads/reservation`` for reservation attachments
+  Mount ``/var/www/html/uploads/reservation`` for reservation attachments
 
 Background Jobs (Cron)
 ~~~~~~~~~~~~~~~~~~~~~~
 
 LibreBooking requires background jobs for features like reminder emails.
+See :ref:`background-jobs` for a description of each job and the
+configuration settings that control it.
 
 **Docker/Container deployments**
 
@@ -682,10 +745,15 @@ Manual Database Upgrade
 Migrating from version 1.2
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-| A migration from 1.2 to 2.0 is supported for MySQL only.
-| This can be run after the 2.0 installation.
-| To run the migration open ``/Web/install/migrate.php`` directory in a
-  web browser and follow the on-screen instructions.
+| The web-based migration from phpScheduleIt 1.2 (``/Web/install/migrate.php``)
+  has been removed for security reasons. The file remains only as a stub that
+  answers with HTTP 410 so that overwriting an existing installation disables
+  the old copy.
+| There is no longer a supported way to migrate directly from 1.2 to the
+  current version. If you still need to migrate a 1.2 database, first migrate
+  it with an earlier release that still includes the migration tool, on a
+  system that is not reachable from untrusted networks, and then follow the
+  upgrade instructions above to get to the current version.
 
 Getting Started
 ---------------

@@ -136,6 +136,8 @@ interface IManageGroupsPage extends IActionPage
 class ManageGroupsPage extends ActionPage implements IManageGroupsPage
 {
     protected $CanChangeRoles = true;
+    protected $CanImportGroups = true;
+    protected $CanExportGroups = true;
     /**
      * @var ManageGroupsPresenter
      */
@@ -169,6 +171,8 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         $this->presenter->PageLoad();
         $this->Set('chooseText', Resources::GetInstance()->GetString('Choose') . '...');
         $this->Set('CanChangeRoles', $this->CanChangeRoles);
+        $this->Set('CanImportGroups', $this->CanImportGroups);
+        $this->Set('CanExportGroups', $this->CanExportGroups);
         $this->Display('Admin/Groups/manage_groups.tpl');
     }
 
@@ -182,14 +186,9 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         return $this->pageable->GetPageNumber();
     }
 
-    /**
-     * @todo(jlvillal): 2025-07-15: Remove this method for LibreBooking v4.0.0
-     */
     public function GetPageSize()
     {
-        /* replaced by dataTable */
-        //return $this->pageable->GetPageSize();
-        throw new \LogicException('GetPageSize is not implemented - replaced by dataTable pagination');
+        return $this->pageable->GetPageSize();
     }
 
     public function BindGroups($groups)
