@@ -44,11 +44,6 @@ class ZhlAusleihenPage extends SecurePage implements IZhlAusleihenPage
         $this->presenter->PageLoad($user, $days, $filter);
         $this->Set('EndedFlash', $this->GetQuerystring('beendet') === '1');
         $this->Set('EndedError', $this->GetQuerystring('beendet_fehler') === '1');
-        // Rückfall-Ziel der Buchungsakte, wenn dort nach einem Storno kein Schnappschuss geschrieben
-        // werden konnte (die Akte wäre dann nicht mehr aufrufbar).
-        $erledigt = (string)$this->GetQuerystring('erledigt');
-        $known = ['storniert', 'storniert_hinweis', 'abgelehnt', 'abgelehnt_hinweis'];
-        $this->Set('CancelledFlash', in_array($erledigt, $known, true) ? $erledigt : '');
         $this->Set('HideNavBar', false);
         $this->Display('zhl-ausleihen.tpl');
     }

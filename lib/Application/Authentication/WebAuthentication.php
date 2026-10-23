@@ -106,9 +106,7 @@ class WebAuthentication implements IWebAuthentication
         $userSession = $this->authentication->Login($username, $loginContext);
         $this->server->SetUserSession($userSession);
 
-        if ($loginContext->GetData()->Persist) {
-            $this->SetLoginCookie($userSession->UserId, $userSession->LoginTime);
-        }
+        // ZHL: kein Remember-Me-Cookie mehr setzen (GHSA-mvjx-72w3-wqhp).
     }
 
     /**
@@ -139,6 +137,10 @@ class WebAuthentication implements IWebAuthentication
 
     public function CookieLogin($cookieValue, $loginContext)
     {
+        // ZHL: Cookie-Login abgeschaltet (GHSA-mvjx-72w3-wqhp). Cookie loeschen, nie anmelden.
+        $this->DeletePersistLoginCookie();
+        return false;
+
         $loginCookie = LoginCookie::FromValue($cookieValue);
         $valid = false;
         $this->server->SetUserSession(new NullUserSession());

@@ -95,11 +95,10 @@ class LoginPresenter
         $server = ServiceLocator::GetServer();
         $loginCookie = $server->GetCookie(CookieKeys::PERSIST_LOGIN);
 
+        // ZHL: Cookie-Login abgeschaltet (GHSA-mvjx-72w3-wqhp, Remember-Me-Cookie faelschbar).
+        // Entspricht Upstream 7.1.0 (ddfd63f); bei Upgrade auf >= 7.1.0 entfaellt dieser Eingriff.
         if ($this->IsCookieLogin($loginCookie)) {
-            if ($this->authentication->CookieLogin($loginCookie, new WebLoginContext(new LoginData(true)))) {
-                $this->_Redirect();
-                return;
-            }
+            $server->DeleteCookie(new Cookie(CookieKeys::PERSIST_LOGIN, ''));
         }
 
         $allowRegistration = Configuration::Instance()->GetKey(ConfigKeys::REGISTRATION_ALLOW_SELF, new BooleanConverter());

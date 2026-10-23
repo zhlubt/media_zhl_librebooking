@@ -32,25 +32,10 @@ class ZhlBuchungAdminPage extends SecurePage implements IZhlBuchungAdminPage
 
         $ref = trim((string)$this->GetQuerystring('ref'));
 
-        // Aktionen (Genehmigen/Verlängern/Stornieren/Ablehnen/Beenden). Erfolgreiche Aktionen leiten
-        // im Presenter weiter; im Fehlerfall kommen Texte zurück und die Akte wird mit Fehlerbox neu
-        // gerendert (so bleiben die nativen Konflikt-Meldungen im Wortlaut sichtbar).
-        $actionErrors = [];
         if ($this->IsPost()) {
             $this->EnforceCSRFCheck();
-            $action = trim((string)$this->GetForm('zhl_action'));
-            if ($action === '') {
-                $action = 'beenden'; // Rückwärtskompatibel: das alte Formular kannte nur diese Aktion
-            }
-            $result = $this->presenter->HandleAction($user, $ref, $action, [
-                'end_date' => (string)$this->GetForm('end_date'),
-                'end_time' => (string)$this->GetForm('end_time'),
-                'grund' => (string)$this->GetForm('grund'),
-            ]);
-            if ($result === null) {
-                return; // Presenter hat weitergeleitet
-            }
-            $actionErrors = $result;
+            $this->presenter->HandleEndLoan($user, $ref);
+            return;
         }
 
         if ($ref === '' || !$this->presenter->PageLoad($user, $ref)) {
@@ -59,27 +44,8 @@ class ZhlBuchungAdminPage extends SecurePage implements IZhlBuchungAdminPage
             return;
         }
 
-        // Nach einem Fehler die Eingaben zurückgeben, statt sie aus der DB zu überschreiben.
-        $this->Set('GrundInput', '');
-        if (!empty($actionErrors)) {
-            $postedDate = (string)$this->GetForm('end_date');
-            $postedTime = (string)$this->GetForm('end_time');
-            if ($postedDate !== '') {
-                $this->Set('EndDateInput', $postedDate);
-            }
-            if ($postedTime !== '') {
-                $this->Set('EndTimeInput', $postedTime);
-            }
-            $this->Set('GrundInput', (string)$this->GetForm('grund'));
-        }
-
-        $done = (string)$this->GetQuerystring('erledigt');
-        $known = ['beendet', 'verlaengert', 'verlaengert_hinweis', 'genehmigt',
-            'storniert', 'storniert_hinweis', 'abgelehnt', 'abgelehnt_hinweis'];
-        $this->Set('ActionErrors', $actionErrors);
-        $this->Set('DoneFlash', in_array($done, $known, true) ? $done : '');
-        $this->Set('EndedFlash', $done === 'beendet');
-        $this->Set('EndedError', $done === 'fehler');
+        $this->Set('EndedFlash', $this->GetQuerystring('beendet') === '1');
+        $this->Set('EndedError', $this->GetQuerystring('beendet_fehler') === '1');
         $this->Set('HideNavBar', false);
         $this->Display('zhl-buchung-admin.tpl');
     }
@@ -91,15 +57,10 @@ class ZhlBuchungAdminPage extends SecurePage implements IZhlBuchungAdminPage
         }
     }
 
-    public function RedirectAfterAction(string $ref, string $code)
+    public function RedirectAfterEndLoan(string $ref, string $status)
     {
-        // Auch nach Storno/Ablehnung zurück in die Akte: dort greift der Storno-Schnappschuss
-        // (zhl_cancelled_booking) und zeigt die Buchung als storniert — die Aktion ist damit belegt.
-        $this->Redirect('zhl-buchung-admin.php?ref=' . urlencode($ref) . '&erledigt=' . urlencode($code));
-    }
-
-    public function RedirectToList(string $code)
-    {
-        $this->Redirect('zhl-medienmanager-ausleihen.php?erledigt=' . urlencode($code));
+        $q = 'zhl-buchung-admin.php?ref=' . urlencode($ref);
+        $q .= $status === 'ok' ? '&beendet=1' : '&beendet_fehler=1';
+        $this->Redirect($q);
     }
 }
