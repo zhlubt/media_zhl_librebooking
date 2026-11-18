@@ -19,6 +19,11 @@
  *   validate(lo, hi, span)   optional: '' = ok, sonst Meldung (Spanne wird verworfen)
  *   onSelect(lo, hi, pending, message)
  *               pending = true, solange nur der Start-Tag gewählt ist (End-Tag steht noch aus)
+ *   onClear(message)         optional: Auswahl wurde verworfen (ein Tag darin ist nicht mehr frei)
+ *
+ * Rückgabe: { select(lo, hi), refresh() }. refresh() verwirft alle gemerkten Tageszustände und
+ * lädt den sichtbaren Monat plus alle Monate der aktuellen Auswahl neu — aufrufen, sobald sich
+ * ändert, WAS der Kalender bewertet (z. B. Bündel-Positionen oder Stückzahlen).
  */
 (function () {
 	'use strict';
@@ -29,6 +34,14 @@
 		var d = new Date(ymd + 'T12:00:00Z');
 		d.setUTCDate(d.getUTCDate() + n);
 		return d.toISOString().slice(0, 10);
+	}
+
+	function monthOf(ymd) { return ymd.slice(0, 8) + '01'; }
+
+	function nextMonthOf(ym01) {
+		var y = parseInt(ym01.slice(0, 4), 10), m = parseInt(ym01.slice(5, 7), 10) + 1;
+		if (m > 12) { m = 1; y++; }
+		return y + '-' + (m < 10 ? '0' : '') + m + '-01';
 	}
 
 	function spanDays(lo, hi) {
@@ -44,14 +57,43 @@
 		var anchor = null; // gewählter Start-Tag, solange der End-Tag aussteht
 		var selLo = null, selHi = null;
 		var loadToken = 0;
+		var currentRd = null; // Monat (Y-m-01), den das Raster gerade zeigt
 
 		function isSelectable(state) { return cfg.selectable.indexOf(state) !== -1; }
 
-		function harvest() {
+		function harvestDom() {
 			tbody.querySelectorAll('td.zhl-mg-cell[data-date]').forEach(function (td) {
 				var m = /(?:^|\s)s-([a-z]+)/.exec(td.className);
 				states[td.getAttribute('data-date')] = m ? m[1] : '';
+				if (currentRd === null && !td.classList.contains('out')) { currentRd = monthOf(td.getAttribute('data-date')); }
 			});
+		}
+
+		function harvestCal(cal) {
+			(cal.weeks || []).forEach(function (week) {
+				week.forEach(function (c) { states[c.date] = c.state; });
+			});
+		}
+
+		/**
+		 * Meldet ein frisch geladener Monat einen Tag der fertigen Auswahl als nicht (mehr) wählbar,
+		 * wird die Auswahl verworfen. Nicht geladene Tage zählen hier NICHT als Konflikt — sonst
+		 * ginge jede monatsübergreifende Auswahl beim Zurückblättern verloren.
+		 */
+		function revalidate() {
+			var lo = selLo, hi = selHi;
+			if (lo === null) { return; }
+			var d = lo;
+			for (var i = 0; i < MAX_SPAN_DAYS; i++) {
+				if (states[d] !== undefined && !isSelectable(states[d])) {
+					anchor = null; selLo = null; selHi = null;
+					paint();
+					if (cfg.onClear) { cfg.onClear('Im gewählten Zeitraum ist inzwischen ein Tag belegt. Bitte neu wählen.'); }
+					return;
+				}
+				if (d === hi) { return; }
+				d = addDays(d, 1);
+			}
 		}
 
 		function paint() {
@@ -101,6 +143,7 @@
 		});
 
 		function render(cal) {
+			harvestCal(cal);
 			var html = document.createDocumentFragment();
 			(cal.weeks || []).forEach(function (week) {
 				var tr = document.createElement('tr');
@@ -121,6 +164,7 @@
 			});
 			tbody.innerHTML = '';
 			tbody.appendChild(html);
+			currentRd = null;
 			if (label && cal.monthLabel) { label.textContent = cal.monthLabel; }
 			if (nav) {
 				var map = { prev: cal.prevMonth, today: cal.thisMonth, next: cal.nextMonth };
@@ -131,20 +175,28 @@
 					a.href = a.href.replace(/([?&]rd=)[0-9-]*/, '$1' + v);
 				});
 			}
-			harvest();
+			harvestDom();
 			paint();
+			revalidate();
+		}
+
+		function fetchCal(rd) {
+			return fetch(cfg.url(rd), { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
+				.then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
+				.then(function (j) {
+					if (!j || j.error || !j.cal) { throw new Error('data'); }
+					return j.cal;
+				});
 		}
 
 		function load(rd, fallbackHref) {
 			var token = ++loadToken;
 			grid.setAttribute('aria-busy', 'true');
-			fetch(cfg.url(rd), { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
-				.then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
-				.then(function (j) {
+			fetchCal(rd)
+				.then(function (cal) {
 					if (token !== loadToken) { return; }
-					if (!j || j.error || !j.cal) { throw new Error('data'); }
 					grid.removeAttribute('aria-busy');
-					render(j.cal);
+					render(cal);
 				})
 				.catch(function () {
 					if (token !== loadToken) { return; }
@@ -162,11 +214,48 @@
 			});
 		}
 
-		harvest();
+		/** Alle gemerkten Zustände verwerfen; sichtbaren Monat + Monate der Auswahl neu laden. */
+		function refresh() {
+			if (currentRd === null) { return; }
+			var lo = selLo, hi = selHi;
+			if (anchor !== null) {
+				lo = (lo === null || anchor < lo) ? anchor : lo;
+				hi = (hi === null || anchor > hi) ? anchor : hi;
+			}
+			var months = [currentRd];
+			if (lo !== null) {
+				var m = monthOf(lo), last = monthOf(hi);
+				for (var i = 0; i < 14 && m <= last; i++) {
+					if (months.indexOf(m) === -1) { months.push(m); }
+					m = nextMonthOf(m);
+				}
+			}
+			var token = ++loadToken;
+			grid.setAttribute('aria-busy', 'true');
+			Promise.all(months.map(fetchCal))
+				.then(function (cals) {
+					if (token !== loadToken) { return; }
+					grid.removeAttribute('aria-busy');
+					states = {};
+					cals.slice(1).forEach(harvestCal);
+					render(cals[0]);
+				})
+				.catch(function () {
+					if (token !== loadToken) { return; }
+					// Zustände sind nicht mehr verlässlich: alles vergessen, was nicht sichtbar ist.
+					// Neu geladen wird beim nächsten Blättern; verbindlich prüft ohnehin das Buchen.
+					grid.removeAttribute('aria-busy');
+					states = {};
+					harvestDom();
+				});
+		}
+
+		harvestDom();
 
 		return {
 			/** Vorauswahl setzen (z. B. Re-Render nach POST-Fehler). */
-			select: function (lo, hi) { anchor = null; select(lo, hi || lo); }
+			select: function (lo, hi) { anchor = null; select(lo, hi || lo); },
+			refresh: refresh
 		};
 	}
 

@@ -443,6 +443,14 @@
 	}
 	// B-remove: aktuelle Positions-Auswahl (Häkchen) als Query, damit die AJAX-Termine nur die
 	// behaltenen Geräte berücksichtigen (abgewähltes einf-/abhol-pflichtiges Gerät → kein Pflicht-Slot).
+	// Stückzahlen (Positionen mit Mengenbereich): loadBundle() liest item_qty aus der Anfrage.
+	function qtyQuery() {
+		var qs = '';
+		document.querySelectorAll('.zhl-keep-list input.zhl-qty').forEach(function (q) {
+			qs += '&' + encodeURIComponent(q.name) + '=' + encodeURIComponent(q.value);
+		});
+		return qs;
+	}
 	function keepQuery() {
 		var boxes = document.querySelectorAll('.zhl-keep-list input[name="keep_item[]"]');
 		if (!boxes.length) { return ''; }
@@ -561,7 +569,7 @@
 			nav: mgrid.previousElementSibling,
 			selectable: ['free'],
 			url: function (rd) {
-				return window.location.pathname + '?ajax=month{$ExtraQuery|default:""}&bid=' + encodeURIComponent(calBid) + '&rd=' + encodeURIComponent(rd) + keepQuery();
+				return window.location.pathname + '?ajax=month{$ExtraQuery|default:""}&bid=' + encodeURIComponent(calBid) + '&rd=' + encodeURIComponent(rd) + keepQuery() + qtyQuery();
 			},
 			validate: function (lo, hi, span) {
 				return (maxDays > 0 && span > maxDays) ? ('Max. ' + maxDays + ' Tage (zählt ab Abholtag) — bitte kürzer wählen.') : '';
@@ -575,7 +583,16 @@
 					dLabel.textContent = t;
 				}
 				loadSlots(lo);
+			},
+			onClear: function (message) {
+				dStart.value = ''; dEnd.value = '';
+				if (dLabel) { dLabel.textContent = message; }
 			}
+		});
+		// Andere Positionen/Stückzahlen ändern, welche Tage frei sind → Kalender neu bewerten
+		// (sonst mischt der Tages-Cache Zustände verschiedener Zusammenstellungen).
+		document.querySelectorAll('.zhl-keep-list input[name="keep_item[]"], .zhl-keep-list input.zhl-qty').forEach(function (el) {
+			el.addEventListener('change', function () { mg.refresh(); });
 		});
 		// Re-Render nach POST-Fehler: vorgewählten Zeitraum wieder markieren + Termine laden.
 		if (dStart.value) { mg.select(dStart.value, dEnd.value || dStart.value); }

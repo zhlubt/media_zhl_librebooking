@@ -757,6 +757,12 @@
 				}
 				if (dWknd) { dWknd.style.display = hasWeekend(lo, hi) ? '' : 'none'; }
 				loadSlots(lo, '', hi); checkDurationLimit(); // Rückgabe-Floor braucht den End-Tag (SPEC-RUECKGABE)
+			},
+			onClear: function (message) {
+				dStart.value = ''; dEnd.value = '';
+				if (dLabel) { dLabel.textContent = message; }
+				if (dWknd) { dWknd.style.display = 'none'; }
+				checkDurationLimit();
 			}
 		});
 	}
