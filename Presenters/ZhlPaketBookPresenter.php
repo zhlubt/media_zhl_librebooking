@@ -17,13 +17,19 @@ require_once(ROOT_DIR . 'Presenters/ZhlBundleBookPresenter.php');
  * Einheiten genau dieses Modells — nie ein anderes. Geräte ohne Modell-Attribut werden als genau
  * dieses Gerät gebucht. Stundenweise gebuchte Geräte (Studios) sind ausgeschlossen: Slot- und
  * Tagesmodell lassen sich nicht in einer Tages-Reservierung führen.
+ *
+ * Anders als vordefinierte Bundles darf ein Paket Geräte VERSCHIEDENER Schedules mischen (z. B.
+ * 360-Grad-Kamera aus „Immersive Medien" + Stativ aus „Medientechnik"): Der Resolver läuft hier mit
+ * AllowCrossSchedule(). Die Buchungszeiten richten sich nach dem Schedule des ersten zugeteilten
+ * Geräts (= Primärgerät, dessen Layout die native SchedulePeriodRule prüft); die übrigen Geräte
+ * liegen im selben, über ganze Tage geprüften Fenster.
  */
 class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
 {
     /** Pseudo-Bundle-ID: es gibt keinen zhl_bundle-Datensatz (Mehrfach nutzt -1). */
     public const SYNTHETIC_BID = -2;
     /** Obergrenzen gegen manipulierte Anfragen. */
-    private const MAX_POSITIONEN = 20;
+    private const MAX_POSITIONEN = 30; // gleiche Grenze wie der Korb in zhl-paket.js
     private const MAX_JE_POSITION = 50;
 
     /** @var array<int,array{rid:int,type:string,model:string,qty:int,max:int}>|null */
@@ -37,6 +43,12 @@ class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
     {
         parent::__construct($page);
         $this->paketPage = $page;
+    }
+
+    /** Pakete dürfen Schedules mischen (siehe Klassenkommentar). */
+    protected function buildResolver(UserSession $user): ZhlBundleResolver
+    {
+        return parent::buildResolver($user)->AllowCrossSchedule();
     }
 
     public function PageLoad(UserSession $user)
@@ -122,11 +134,21 @@ class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
         $typeMap = ZhlBundleResolver::TypeMap();
         $modelMap = ZhlBundleResolver::ModelMap();
         $slotIds = $this->slotResourceIds();
+        // Typen, zu denen ein Studio (Stundenbuchung) gehört, ganz ausschließen: Der Elternpfad
+        // (firstSlotResource) würde sonst das ganze Paket auf die Studio-Buchung umleiten.
+        $slotTypes = [];
+        foreach ($slotIds as $rid => $_) {
+            $slotTypes[(string)($typeMap[$rid] ?? '')] = true;
+        }
 
-        // Bestand je Typ+Modell (nur buchbare Einheiten — ausgeblendete Altgeräte zählen nicht).
+        // Bestand je Typ+Modell (nur buchbare Tagesgeräte; ausgeblendete Altgeräte zählen nicht).
+        // Modell-Werte bewusst UNGETRIMMT: der Resolver vergleicht model_label exakt mit der Map.
         $stock = [];
         foreach ($bookable as $rid => $_) {
-            $k = ($typeMap[$rid] ?? '') . "\x1f" . trim((string)($modelMap[$rid] ?? ''));
+            if (isset($slotIds[$rid])) {
+                continue;
+            }
+            $k = ($typeMap[$rid] ?? '') . "\x1f" . (string)($modelMap[$rid] ?? '');
             $stock[$k] = ($stock[$k] ?? 0) + 1;
         }
 
@@ -136,11 +158,14 @@ class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
             if ($rid <= 0 || is_array($qty) || !isset($bookable[$rid]) || isset($slotIds[$rid])) {
                 continue;
             }
-            $type = trim((string)($typeMap[$rid] ?? ''));
-            if ($type === '') {
+            $type = (string)($typeMap[$rid] ?? '');
+            if (trim($type) === '' || isset($slotTypes[$type])) {
                 continue; // ohne Geräte-Typ kann der Bundle-Resolver nichts auflösen
             }
-            $model = trim((string)($modelMap[$rid] ?? ''));
+            $model = (string)($modelMap[$rid] ?? '');
+            if (trim($model) === '') {
+                $model = '';
+            }
             $qty = max(1, min(self::MAX_JE_POSITION, (int)$qty));
             // Ohne Modell: jedes Gerät eine eigene Zeile (genau dieses Gerät, Menge 1).
             $key = $model === '' ? 'rid:' . $rid : $type . "\x1f" . $model;

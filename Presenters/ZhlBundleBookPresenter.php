@@ -1433,7 +1433,7 @@ class ZhlBundleBookPresenter
 
     // --- Resolver / Verfügbarkeit ---
 
-    private function buildResolver(UserSession $user): ZhlBundleResolver
+    protected function buildResolver(UserSession $user): ZhlBundleResolver
     {
         $resourceService = new ResourceService(
             new ResourceRepository(),
@@ -1514,9 +1514,7 @@ class ZhlBundleBookPresenter
             if ((int)$it['quantity'] <= 0) {
                 continue; // Packlisten-/Info-Position, keine buchbare Ressource.
             }
-            $rids = $it['specific_resource_id'] !== null
-                ? [(int)$it['specific_resource_id']]
-                : $this->resourceIdsOfType($db, (string)$it['type_label']);
+            $rids = $this->itemResourceIds($db, $it);
             foreach ($rids as $rid) {
                 if ($this->lookupUebergabe($db, (int)$rid)['booking_mode'] === 'slot') {
                     return (int)$rid;
@@ -1527,6 +1525,28 @@ class ZhlBundleBookPresenter
     }
 
     /** Ressourcen-IDs eines Geräte-Typs (für Leitgerät/Alternativ-Modelle). */
+    /**
+     * Kandidaten einer Position: specific_resource_id → genau dieses Gerät; sonst alle Geräte des
+     * Typs, bei gesetztem model_label nur dieses Modell — dieselbe Auswahl wie
+     * ZhlBundleResolver::candidateResourceIds(). Vorher sahen Kalender, Terminfilter, Vorlauf und
+     * Einführung bei Modellpositionen den GANZEN Typ: freie Geräte eines anderen Modells ließen einen
+     * Tag grün erscheinen, den die Buchung dann ablehnte (Codex-Review 11/2026).
+     * @return int[]
+     */
+    private function itemResourceIds($db, array $it): array
+    {
+        if (isset($it['specific_resource_id']) && $it['specific_resource_id'] !== null) {
+            return [(int)$it['specific_resource_id']];
+        }
+        $ids = $this->resourceIdsOfType($db, (string)$it['type_label']);
+        $model = trim((string)($it['model_label'] ?? ''));
+        if ($model === '') {
+            return $ids;
+        }
+        $modelMap = ZhlBundleResolver::ModelMap();
+        return array_values(array_filter($ids, static fn ($r) => ($modelMap[(int)$r] ?? null) === $model));
+    }
+
     private function resourceIdsOfType($db, string $typeLabel): array
     {
         $cmd = new AdHocCommand(
@@ -2117,11 +2137,7 @@ class ZhlBundleBookPresenter
             if ($this->altGroupItemExcluded($it, $autoGroups, $groupOptions, $altChoices)) {
                 continue;
             }
-            if ($it['specific_resource_id'] !== null) {
-                $ids[] = (int)$it['specific_resource_id'];
-                continue;
-            }
-            foreach ($this->resourceIdsOfType($db, (string)$it['type_label']) as $rid) {
+            foreach ($this->itemResourceIds($db, $it) as $rid) {
                 $ids[] = (int)$rid;
             }
         }
@@ -2147,12 +2163,7 @@ class ZhlBundleBookPresenter
             if ($this->altGroupItemExcluded($it, $autoGroups, $groupOptions, $altChoices)) {
                 continue;
             }
-            $candidates = [];
-            if ($it['specific_resource_id'] !== null) {
-                $candidates[] = (int)$it['specific_resource_id'];
-            } else {
-                $candidates = $this->resourceIdsOfType($db, (string)$it['type_label']);
-            }
+            $candidates = $this->itemResourceIds($db, $it);
             foreach ($candidates as $rid) {
                 $ueb = $this->lookupUebergabe($db, (int)$rid);
                 if ($kind === 'pickup' && !$user->IsAdmin && $this->pickupApplies($ueb)) {
@@ -2183,12 +2194,7 @@ class ZhlBundleBookPresenter
             if ((int)$it['quantity'] <= 0) {
                 continue;
             }
-            $candidates = [];
-            if ($it['specific_resource_id'] !== null) {
-                $candidates[] = (int)$it['specific_resource_id'];
-            } else {
-                $candidates = $this->resourceIdsOfType($db, (string)$it['type_label']);
-            }
+            $candidates = $this->itemResourceIds($db, $it);
             foreach ($candidates as $rid) {
                 $ueb = $this->lookupUebergabe($db, (int)$rid);
                 if ($ueb['einfuehrung'] === 'notwendig' && !$this->userIsCertified($db, $user->UserId, (int)$rid)) {
@@ -2453,9 +2459,7 @@ class ZhlBundleBookPresenter
                 continue; // gültige Wahl, aber nicht DIESE Option → ignorieren.
             }
             $group = (isset($it['alt_group']) && $it['alt_group'] !== '') ? (string)$it['alt_group'] : null;
-            $ids = $it['specific_resource_id'] !== null
-                ? [(int)$it['specific_resource_id']]
-                : $this->resourceIdsOfType($db, (string)$it['type_label']);
+            $ids = $this->itemResourceIds($db, $it);
             $ids = array_values(array_filter(array_map('intval', $ids), fn($r) => isset($allowed[$r])));
             $optionSet = ['ids' => $ids, 'qty' => $qty];
             if ($group !== null) {

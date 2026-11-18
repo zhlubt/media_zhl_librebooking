@@ -60,6 +60,12 @@ class ZhlBundleResolver
     private $resourceService;
     /** @var ResourceAvailability */
     private $availability;
+    /**
+     * Geräte verschiedener Schedules in EINER Phase zulassen (nur „Eigenes Paket", 11/2026).
+     * Die präzisen Buchungszeiten kommen dann vom Schedule des ersten zugeteilten Geräts — dem
+     * Primärgerät der Reservierung, dessen Layout auch die native SchedulePeriodRule prüft.
+     */
+    private $allowCrossSchedule = false;
     /** @var array<int,string>|null Modell je Ressource, lazy geladen (nur bei Modellfilter nötig). */
     private $modelMapCache = null;
     /** @var array<int,string>|null Letztes Ausleihende je Ressource, lazy geladen (Rotation). */
@@ -69,6 +75,13 @@ class ZhlBundleResolver
     {
         $this->resourceService = $resourceService;
         $this->availability = $availability;
+    }
+
+    /** Siehe $allowCrossSchedule. */
+    public function AllowCrossSchedule(bool $allow = true): self
+    {
+        $this->allowCrossSchedule = $allow;
+        return $this;
     }
 
     /**
@@ -274,7 +287,7 @@ class ZhlBundleResolver
                 // Gerät bestimmt. Danach werden Kandidaten auf fremden Schedules ÜBERSPRUNGEN (nicht
                 // die Phase abgebrochen) — ein verirrter Cross-Schedule-Kandidat darf das Item nicht
                 // unerfüllbar machen, solange spätere Kandidaten im richtigen Schedule es erfüllen.
-                if ($scheduleId !== null && $sid !== $scheduleId) {
+                if (!$this->allowCrossSchedule && $scheduleId !== null && $sid !== $scheduleId) {
                     continue;
                 }
                 if (!$this->isFree($rid, $begin, $end)) {

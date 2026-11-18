@@ -14,6 +14,7 @@
 	'use strict';
 
 	var KEY = 'zhlPaket';
+	var MAX_LINES = 30; // gleiche Grenze wie ZhlPaketBookPresenter::MAX_POSITIONEN
 	var bar = document.getElementById('zhl-paketbar');
 	var list = document.getElementById('zhl-paket-list');
 	var go = document.getElementById('zhl-paket-go');
@@ -22,13 +23,33 @@
 
 	var memory = null; // Rückfall, wenn localStorage gesperrt ist
 
+	/** Nur wohlgeformte Zeilen übernehmen — der Speicher kann veraltet oder von Hand verändert sein. */
+	function clean(data) {
+		var out = { v: 1, items: {} };
+		var src = (data && data.items && typeof data.items === 'object') ? data.items : {};
+		Object.keys(src).slice(0, MAX_LINES).forEach(function (k) {
+			var it = src[k];
+			if (!it || typeof it !== 'object') { return; }
+			var rid = parseInt(it.rid, 10), max = parseInt(it.max, 10), qty = parseInt(it.qty, 10);
+			if (!(rid > 0)) { return; }
+			max = max > 0 ? Math.min(max, 50) : 1;
+			out.items[k] = {
+				rid: rid,
+				label: String(it.label || ''),
+				type: String(it.type || ''),
+				max: max,
+				qty: Math.max(1, Math.min(max, qty > 0 ? qty : 1))
+			};
+		});
+		return out;
+	}
+
 	function load() {
 		try {
 			var raw = localStorage.getItem(KEY);
-			var data = raw ? JSON.parse(raw) : null;
-			if (data && data.items && typeof data.items === 'object') { return data; }
+			if (raw) { return clean(JSON.parse(raw)); }
 		} catch (e) { /* gesperrt oder kaputt → leer bzw. Speicher im RAM */ }
-		return memory || { v: 1, items: {} };
+		return clean(memory);
 	}
 
 	function save(data) {
@@ -127,6 +148,11 @@
 			it.max = max;
 			it.qty = Math.min(max, it.qty + 1);
 		} else {
+			if (Object.keys(data.items).length >= MAX_LINES) {
+				var head = bar.querySelector('.zhl-paketbar-head .zhl-muted');
+				if (head) { head.textContent = 'Mehr als ' + MAX_LINES + ' verschiedene Geräte passen nicht in ein Paket.'; }
+				return;
+			}
 			data.items[k] = {
 				rid: parseInt(b.getAttribute('data-rid'), 10),
 				label: b.getAttribute('data-label') || '',
