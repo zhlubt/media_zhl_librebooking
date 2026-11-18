@@ -655,7 +655,7 @@ class ZhlBundleBookPresenter
             // wie $mainEndDate und verlängerte bisher nicht; die Geräte waren ab Mitternacht frei
             // (Codex-Review 11/2026). Für Layouts mit Tagesende (z. B. 22:00) ändert sich nichts.
             $returnAt = Date::Parse($returnPlan['start_utc'], 'UTC');
-            if (strcmp($returnDay, $mainEndDate) > 0 || !$returnAt->LessThan($mainEndUtc)) {
+            if (strcmp($returnDay, $mainEndDate) > 0 || $returnAt->GreaterThan($mainEndUtc)) {
                 $rbnds = $this->scheduleDayBounds($user, $mainScheduleId, $returnDay);
                 $reservEndTime = $rbnds['end'];
                 $reservEndDate = $rbnds['endNextDay'] ? Date::Parse($returnDay . ' 00:00:00', $tz)->AddDays(1)->Format('Y-m-d') : $returnDay;
@@ -681,7 +681,11 @@ class ZhlBundleBookPresenter
             // Die Zeiten oben stammen vom Schedule des Primärgeräts. Weicht die Neuauflösung auf ein
             // Primärgerät eines ANDEREN Schedules aus, passen sie nicht mehr zu dessen Layout — dann
             // lieber ehrlich ablehnen als in die native „ungültige Endzeit" laufen.
-            if ((int)($mainPhaseFull->scheduleId ?? 0) !== $mainScheduleId) {
+            $fullScheduleId = (int)($mainPhaseFull->scheduleId ?? self::SCHEDULE_BUNDLE);
+            if ($fullScheduleId <= 0) {
+                $fullScheduleId = self::SCHEDULE_BUNDLE; // gleiche Normalisierung wie $mainScheduleId
+            }
+            if ($fullScheduleId !== $mainScheduleId) {
                 $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für den gewählten Abhol-/Rückgabetermin müsste ein Gerät aus einem anderen Bereich einspringen. Bitte einen anderen Termin oder andere Tage wählen.'], $afterDays, $afterChosen, $attrValues);
                 return;
             }
