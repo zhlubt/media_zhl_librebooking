@@ -1,0 +1,205 @@
+<?php
+
+require_once(ROOT_DIR . 'Presenters/ZhlBundleBookPresenter.php');
+
+/**
+ * ZHL — „Eigenes Paket": verschiedene Geräte frei zusammenstellen und in EINER Reservierung buchen
+ * (11/2026).
+ *
+ * Der Anlass: Seit Juli waren rund 40 % der Einzelbuchungen in Wahrheit zerlegte Pakete (gleiche
+ * Person, binnen Minuten angelegt, überlappender Zeitraum) — z. B. 2× DJI Mic + Kamera + Stativ.
+ * Vordefinierte Bundles decken solche Kombinationen nicht ab, und die Mehrfachbuchung kennt nur
+ * EINEN Geräte-Typ.
+ *
+ * Wie [[ZhlMehrfachBookPresenter]] erbt diese Klasse den kompletten Bundle-Pfad und ersetzt NUR die
+ * Herkunft der Positionen: Der Geräte-Korb aus der Übersicht schickt `pos[<resource_id>]=<Anzahl>`.
+ * Jede Zeile steht für ein MODELL (Typ + Modell des angeklickten Geräts); zugeteilt werden freie
+ * Einheiten genau dieses Modells — nie ein anderes. Geräte ohne Modell-Attribut werden als genau
+ * dieses Gerät gebucht. Stundenweise gebuchte Geräte (Studios) sind ausgeschlossen: Slot- und
+ * Tagesmodell lassen sich nicht in einer Tages-Reservierung führen.
+ */
+class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
+{
+    /** Pseudo-Bundle-ID: es gibt keinen zhl_bundle-Datensatz (Mehrfach nutzt -1). */
+    public const SYNTHETIC_BID = -2;
+    /** Obergrenzen gegen manipulierte Anfragen. */
+    private const MAX_POSITIONEN = 20;
+    private const MAX_JE_POSITION = 50;
+
+    /** @var array<int,array{rid:int,type:string,model:string,qty:int,max:int}>|null */
+    private $positionsCache = null;
+    /** @var int[]|null */
+    private $bookableCache = null;
+    /** @var IZhlBundleBookPage */
+    private $paketPage;
+
+    public function __construct($page)
+    {
+        parent::__construct($page);
+        $this->paketPage = $page;
+    }
+
+    public function PageLoad(UserSession $user)
+    {
+        // Nach dem Buchen kommt der Redirect nur mit ?booked= zurück → Erfolgsseite des Elternpfads.
+        if (isset($_GET['booked'])) {
+            parent::PageLoad($user);
+            return;
+        }
+        if (empty($this->positions())) {
+            $this->paketPage->RedirectToDashboard();
+            return;
+        }
+        parent::PageLoad($user);
+    }
+
+    /**
+     * Positionen aus dem Korb bauen. Rückgabestruktur exakt wie beim echten Bundle.
+     * Die Stückzahl lässt sich auf der Seite noch ändern (item_qty[<id>], Bereich 1 … Bestand).
+     */
+    protected function loadBundle($db, int $bid): ?array
+    {
+        $positions = $this->positions();
+        if (empty($positions)) {
+            return null;
+        }
+        $items = [];
+        $total = 0;
+        foreach ($positions as $i => $p) {
+            $id = $i + 1;
+            $qty = $p['qty'];
+            $wish = $_REQUEST['item_qty'][$id] ?? null;
+            if ($wish !== null && !is_array($wish) && is_numeric($wish)) {
+                $qty = max(1, min($p['max'], (int)$wish));
+            }
+            $total += $qty;
+            $hasRange = $p['model'] !== '' && $p['max'] > 1;
+            $items[] = [
+                'id' => $id,
+                'type_label' => $p['type'],
+                'model_label' => $p['model'],
+                'model_strategy' => '',
+                'quantity' => $qty,
+                'qty_min' => $hasRange ? 1 : null,
+                'qty_max' => $hasRange ? $p['max'] : null,
+                'required' => 1,
+                'alt_group' => null,
+                'alt_mode' => 'choice',
+                'phase' => 'main',
+                'meta' => null,
+                // Ohne Modell-Attribut gibt es keine sichere Gruppe gleichwertiger Geräte → genau dieses.
+                'specific_resource_id' => $p['model'] === '' ? $p['rid'] : null,
+            ];
+        }
+        return [
+            'id' => self::SYNTHETIC_BID,
+            'name' => 'Eigenes Paket (' . $total . ' ' . ($total === 1 ? 'Gerät' : 'Geräte') . ')',
+            'use_case' => 'Selbst zusammengestellt',
+            'hint' => 'Je Zeile wird genau das genannte Modell gebucht. Welche Exemplare du bekommst, steht unten, '
+                . 'sobald ein Zeitraum gewählt ist. Braucht ein Gerät eine Genehmigung, gilt sie für das ganze Paket.',
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Korb-Zeilen aus `pos[<resource_id>]=<Anzahl>`, gruppiert nach Typ + Modell.
+     * Nur Geräte, die DIESER Nutzer buchen darf, nur Tagesbuchung, Anzahl auf den buchbaren
+     * Bestand des Modells begrenzt.
+     *
+     * @return array<int,array{rid:int,type:string,model:string,qty:int,max:int}>
+     */
+    private function positions(): array
+    {
+        if ($this->positionsCache !== null) {
+            return $this->positionsCache;
+        }
+        $raw = $_REQUEST['pos'] ?? null;
+        $this->positionsCache = [];
+        if (!is_array($raw)) {
+            return $this->positionsCache;
+        }
+        $bookable = array_fill_keys($this->bookableResourceIds(), true);
+        $typeMap = ZhlBundleResolver::TypeMap();
+        $modelMap = ZhlBundleResolver::ModelMap();
+        $slotIds = $this->slotResourceIds();
+
+        // Bestand je Typ+Modell (nur buchbare Einheiten — ausgeblendete Altgeräte zählen nicht).
+        $stock = [];
+        foreach ($bookable as $rid => $_) {
+            $k = ($typeMap[$rid] ?? '') . "\x1f" . trim((string)($modelMap[$rid] ?? ''));
+            $stock[$k] = ($stock[$k] ?? 0) + 1;
+        }
+
+        $byKey = [];
+        foreach ($raw as $rid => $qty) {
+            $rid = (int)$rid;
+            if ($rid <= 0 || is_array($qty) || !isset($bookable[$rid]) || isset($slotIds[$rid])) {
+                continue;
+            }
+            $type = trim((string)($typeMap[$rid] ?? ''));
+            if ($type === '') {
+                continue; // ohne Geräte-Typ kann der Bundle-Resolver nichts auflösen
+            }
+            $model = trim((string)($modelMap[$rid] ?? ''));
+            $qty = max(1, min(self::MAX_JE_POSITION, (int)$qty));
+            // Ohne Modell: jedes Gerät eine eigene Zeile (genau dieses Gerät, Menge 1).
+            $key = $model === '' ? 'rid:' . $rid : $type . "\x1f" . $model;
+            $max = $model === '' ? 1 : max(1, (int)($stock[$type . "\x1f" . $model] ?? 1));
+            if (isset($byKey[$key])) {
+                $byKey[$key]['qty'] = min($max, $byKey[$key]['qty'] + $qty);
+                continue;
+            }
+            $byKey[$key] = ['rid' => $rid, 'type' => $type, 'model' => $model, 'qty' => min($max, $qty), 'max' => $max];
+        }
+        uasort($byKey, static fn ($a, $b) => [$a['type'], $a['model'], $a['rid']] <=> [$b['type'], $b['model'], $b['rid']]);
+        $this->positionsCache = array_slice(array_values($byKey), 0, self::MAX_POSITIONEN);
+        return $this->positionsCache;
+    }
+
+    /** Korb als Formularfelder (für POST-Re-Render und Monats-AJAX) — kanonisch je Position. */
+    public function CartFields(): array
+    {
+        $out = [];
+        foreach ($this->positions() as $p) {
+            $out['pos[' . $p['rid'] . ']'] = (string)$p['qty'];
+        }
+        return $out;
+    }
+
+    /**
+     * Ressourcen-IDs, die der angemeldete Nutzer buchen darf (nicht versteckt).
+     * @return int[]
+     */
+    private function bookableResourceIds(): array
+    {
+        if ($this->bookableCache === null) {
+            $user = ServiceLocator::GetServer()->GetUserSession();
+            $resourceService = new ResourceService(
+                new ResourceRepository(),
+                new SchedulePermissionService(PluginManager::Instance()->LoadPermission()),
+                new AttributeService(new AttributeRepository()),
+                new UserRepository(),
+                new AccessoryRepository()
+            );
+            $ids = [];
+            foreach ($resourceService->GetAllResources(false, $user) as $r) {
+                if ($r->CanBook && $r->StatusId != ResourceStatus::HIDDEN) {
+                    $ids[] = (int)$r->GetId();
+                }
+            }
+            $this->bookableCache = $ids;
+        }
+        return $this->bookableCache;
+    }
+
+    /** @return array<int,true> Ressourcen mit Stundenbuchung (booking_mode = slot). */
+    private function slotResourceIds(): array
+    {
+        $out = [];
+        $reader = ServiceLocator::GetDatabase()->Query(new AdHocCommand("SELECT resource_id FROM zhl_uebergabe WHERE booking_mode = 'slot'"));
+        while ($row = $reader->GetRow()) {
+            $out[(int)$row['resource_id']] = true;
+        }
+        return $out;
+    }
+}

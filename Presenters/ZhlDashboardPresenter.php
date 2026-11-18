@@ -10,6 +10,7 @@ require_once(ROOT_DIR . 'lib/Application/Attributes/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlAvailabilityService.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleService.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 
 /**
  * Presenter der ZHL-Dashboard-Startseite (verfügbarkeit-first Raster).
@@ -139,6 +140,7 @@ class ZhlDashboardPresenter
 
         $end = $start->AddDays($days);
         $this->page->BindDashboard([
+            'paketInfo' => $this->paketInfo($db, $grid['rows']),
             'categories' => $categories,
             'rows' => $rows,
             'activeCat' => $activeCat,
@@ -153,6 +155,41 @@ class ZhlDashboardPresenter
                 . $end->AddDays(-1)->ToTimezone($tz)->Format('d.m.Y'),
             'totalVisible' => $grid['totalVisible'],
         ]);
+    }
+
+    /**
+     * „Eigenes Paket" (11/2026): je sichtbarem Gerät die Korb-Zeile, in die es fällt. Gruppiert wird
+     * nach Typ + Modell (zweimal „DJI Mic" angeklickt = 2× DJI Mic); Geräte ohne Modell-Attribut
+     * bilden je eine eigene Zeile. Stundenweise gebuchte Geräte (Studios) sind nicht paketfähig.
+     * `max` ist der sichtbare Bestand des Modells — verbindlich klemmt die Paketseite.
+     *
+     * @return array<int,array{key:string,label:string,type:string,max:int}>
+     */
+    private function paketInfo($db, array $rows): array
+    {
+        $slot = [];
+        $reader = $db->Query(new AdHocCommand("SELECT resource_id FROM zhl_uebergabe WHERE booking_mode = 'slot'"));
+        while ($r = $reader->GetRow()) {
+            $slot[(int)$r['resource_id']] = true;
+        }
+        $reader->Free();
+        $modelMap = ZhlBundleResolver::ModelMap();
+        $out = [];
+        $stock = [];
+        foreach ($rows as $row) {
+            $rid = (int)$row->id;
+            if ($row->type === null || $row->type === '' || isset($slot[$rid])) {
+                continue;
+            }
+            $model = trim((string)($modelMap[$rid] ?? ''));
+            $key = $model !== '' ? $row->type . '|' . $model : 'rid:' . $rid;
+            $stock[$key] = ($stock[$key] ?? 0) + 1;
+            $out[$rid] = ['key' => $key, 'label' => $model !== '' ? $model : (string)$row->name, 'type' => (string)$row->type, 'max' => 0];
+        }
+        foreach ($out as $rid => $info) {
+            $out[$rid]['max'] = $stock[$info['key']];
+        }
+        return $out;
     }
 
     /**

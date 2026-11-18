@@ -347,3 +347,26 @@
 @keyframes zhl-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-7px); } }
 .zhl-dash .zhl-frost-title { font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
 .zhl-dash .zhl-frost-text { font-size: 14px; color: var(--text2); line-height: 1.5; }
+
+/* „Eigenes Paket" (11/2026): Korb-Knopf auf der Gerätekarte + Korb-Leiste unten. */
+.zhl-dash .zhl-card-foot { flex-wrap: wrap; }
+.zhl-dash .zhl-card-foot > .zhl-muted { flex: 1 1 auto; }
+.zhl-dash .zhl-card-foot > .zhl-paket-add { order: 1; }
+.zhl-dash .zhl-card-foot > a.zhl-btn { order: 2; }
+.zhl-dash .zhl-paket-add.is-in { background: #f0fdf4; border-color: var(--zg); color: var(--zg-d); }
+.zhl-dash.zhl-paketwrap { margin-top: 0; }
+.zhl-dash .zhl-paketbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1040; width: min(720px, calc(100vw - 32px)); background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--zg); border-radius: 12px; box-shadow: 0 10px 30px rgba(45,55,72,.18); padding: 12px 14px; max-height: 60vh; overflow-y: auto; }
+.zhl-dash .zhl-paketbar[hidden] { display: none; }
+.zhl-dash .zhl-paketbar-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; color: var(--text); }
+.zhl-dash .zhl-paket-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.zhl-dash .zhl-paket-list li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #edf2f7; font-size: 14px; color: var(--text); }
+.zhl-dash .zhl-paket-list li:last-child { border-bottom: none; }
+.zhl-dash .zhl-paket-name { flex: 1 1 auto; min-width: 0; }
+.zhl-dash .zhl-paket-name small { color: var(--muted); margin-left: 6px; }
+.zhl-dash .zhl-paket-qty { display: inline-flex; align-items: center; gap: 4px; }
+.zhl-dash .zhl-paket-qty button { width: 28px; height: 28px; border: 1px solid var(--border); background: #fff; border-radius: 7px; cursor: pointer; color: var(--text); line-height: 1; }
+.zhl-dash .zhl-paket-qty button:disabled { opacity: .4; cursor: not-allowed; }
+.zhl-dash .zhl-paket-qty output { min-width: 22px; text-align: center; font-weight: 600; }
+.zhl-dash .zhl-paket-del { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; }
+.zhl-dash .zhl-paketbar-actions { display: flex; justify-content: flex-end; gap: 8px; }
+body.zhl-has-paketbar { padding-bottom: 220px; }

@@ -114,6 +114,9 @@
 							{else}
 								<span class="zhl-muted zhl-small" data-en="Fully booked in this period">Im Zeitraum komplett belegt</span>
 							{/if}
+							{if isset($PaketInfo[$row->id])}
+								<button type="button" class="zhl-btn zhl-btn-sm zhl-btn-ghost zhl-paket-add" data-rid="{$row->id}" data-key="{$PaketInfo[$row->id].key|escape}" data-label="{$PaketInfo[$row->id].label|escape}" data-type="{$PaketInfo[$row->id].type|escape}" data-max="{$PaketInfo[$row->id].max}" title="Zum eigenen Paket hinzufügen: mehrere Geräte in einer Buchung" data-en-title="Add to your own package: several devices in one booking"><span data-en="+ Package">+ Paket</span></button>
+							{/if}
 						</div>
 					</div>
 				{foreachelse}
@@ -135,6 +138,21 @@
 		</main>
 	</div>
 </div>
+
+<div class="zhl-dash zhl-paketwrap">
+	<div class="zhl-paketbar" id="zhl-paketbar" data-href="{$Path}zhl-paket-book.php" hidden>
+		<div class="zhl-paketbar-head">
+			<strong data-en="Your package">Dein Paket</strong>
+			<span class="zhl-muted zhl-small" data-en="All devices in one booking: one pickup, one return.">Alle Geräte in einer Buchung: ein Abholtermin, eine Rückgabe.</span>
+		</div>
+		<ul class="zhl-paket-list" id="zhl-paket-list"></ul>
+		<div class="zhl-paketbar-actions">
+			<button type="button" class="zhl-btn zhl-btn-sm zhl-btn-ghost" id="zhl-paket-clear"><span data-en="Clear">Leeren</span></button>
+			<a class="zhl-btn zhl-btn-sm" id="zhl-paket-go" href="{$Path}zhl-paket-book.php"><span data-en="Choose period">Zeitraum wählen</span> ▸</a>
+		</div>
+	</div>
+</div>
+<script src="{$Path}scripts/zhl-paket.js?v=20261118"></script>
 
 {literal}
 <script>

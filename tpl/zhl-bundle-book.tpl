@@ -12,6 +12,7 @@
 		</div>
 		<div class="zhl-book-card" style="max-width:620px;">
 			<p class="zhl-sub">{$SuccessSub|default:"Deine Aufnahme-Reservierung ist angelegt."}</p>
+				{if $ClearPaket}<script>try { localStorage.removeItem('zhlPaket'); } catch (e) { }</script>{/if}
 			{if $MainReference}<p>Buchungsnummer{if !$SuccessTitle} (Aufnahme){/if}: <strong>{$MainReference|escape}</strong></p>{/if}
 			{if $MainDevices}
 				<div class="zhl-devpreview">
@@ -53,7 +54,7 @@
 				<strong>Buchung nicht möglich:</strong>
 				<ul>{foreach from=$Errors item=e}<li>{$e|escape}</li>{/foreach}</ul>
 				<div style="margin-top:10px;">
-					<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}{if $ProjectTitle}&amp;pt={$ProjectTitle|escape:'url'}{/if}"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Passt der Zeitraum nicht? Wunschtermin anfragen</a>
+					{if $BundleId > 0}<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}{if $ProjectTitle}&amp;pt={$ProjectTitle|escape:'url'}{/if}"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Passt der Zeitraum nicht? Wunschtermin anfragen</a>{/if}
 				</div>
 			</div>
 		{/if}
@@ -243,7 +244,7 @@
 				<div class="zhl-book-actions" style="margin-top:18px;">
 					<button class="zhl-btn" type="submit" id="zhl-submit" {if !$Cal}disabled{/if}>Bundle verbindlich buchen ▸</button>
 				</div>
-				<p class="zhl-note">Verfügbarkeit, Vorlauf und Konflikte aller Geräte werden beim Buchen verbindlich geprüft. Es wird <strong>in einer Reservierung</strong> gebucht. <a href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}">Kein passender Zeitraum? Wunschtermin anfragen.</a></p>
+				<p class="zhl-note">Verfügbarkeit, Vorlauf und Konflikte aller Geräte werden beim Buchen verbindlich geprüft. Es wird <strong>in einer Reservierung</strong> gebucht. {if $BundleId > 0}<a href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}">Kein passender Zeitraum? Wunschtermin anfragen.</a>{/if}</p>
 			</div>
 		</form>
 	{/if}
