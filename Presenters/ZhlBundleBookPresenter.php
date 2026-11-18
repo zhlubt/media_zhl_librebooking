@@ -650,7 +650,12 @@ class ZhlBundleBookPresenter
         $reservEndUtc = $mainEndUtc;
         if ($returnPlan !== null) {
             $returnDay = Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('Y-m-d');
-            if (strcmp($returnDay, $mainEndDate) > 0) {
+            // Zeitpunkt statt Kalendertag vergleichen: Beim Ganztags-Layout (Schedule 6) endet die
+            // Nutzung bis Freitag am SAMSTAG 00:00 — eine Rückgabe Samstag 15:00 lag am selben Tag
+            // wie $mainEndDate und verlängerte bisher nicht; die Geräte waren ab Mitternacht frei
+            // (Codex-Review 11/2026). Für Layouts mit Tagesende (z. B. 22:00) ändert sich nichts.
+            $returnAt = Date::Parse($returnPlan['start_utc'], 'UTC');
+            if (strcmp($returnDay, $mainEndDate) > 0 || !$returnAt->LessThan($mainEndUtc)) {
                 $rbnds = $this->scheduleDayBounds($user, $mainScheduleId, $returnDay);
                 $reservEndTime = $rbnds['end'];
                 $reservEndDate = $rbnds['endNextDay'] ? Date::Parse($returnDay . ' 00:00:00', $tz)->AddDays(1)->Format('Y-m-d') : $returnDay;
@@ -671,6 +676,13 @@ class ZhlBundleBookPresenter
             if (!$mainPhaseFull->satisfiable || empty($mainPhaseFull->AllResourceIds())) {
                 $spanHint = ($reservEndDate !== $mainEndDate) ? 'inkl. Rückgabetag ' . $reservEndDate : 'inkl. Abholtag ' . $reservBeginDate;
                 $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Mindestens ein Gerät des Bundles ist im Zeitraum (' . $spanHint . ') nicht mehr verfügbar. Bitte einen anderen Abhol-/Rückgabetermin oder andere Tage wählen.'], $afterDays, $afterChosen, $attrValues);
+                return;
+            }
+            // Die Zeiten oben stammen vom Schedule des Primärgeräts. Weicht die Neuauflösung auf ein
+            // Primärgerät eines ANDEREN Schedules aus, passen sie nicht mehr zu dessen Layout — dann
+            // lieber ehrlich ablehnen als in die native „ungültige Endzeit" laufen.
+            if ((int)($mainPhaseFull->scheduleId ?? 0) !== $mainScheduleId) {
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für den gewählten Abhol-/Rückgabetermin müsste ein Gerät aus einem anderen Bereich einspringen. Bitte einen anderen Termin oder andere Tage wählen.'], $afterDays, $afterChosen, $attrValues);
                 return;
             }
             $mainResourceIds = $mainPhaseFull->AllResourceIds();

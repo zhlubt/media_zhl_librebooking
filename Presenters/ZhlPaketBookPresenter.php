@@ -36,6 +36,8 @@ class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
     private $positionsCache = null;
     /** @var int[]|null */
     private $bookableCache = null;
+    /** @var array<int,int> resource_id => schedule_id der buchbaren Geräte */
+    private $scheduleOf = [];
     /** @var IZhlBundleBookPage */
     private $paketPage;
 
@@ -176,7 +178,22 @@ class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
             }
             $byKey[$key] = ['rid' => $rid, 'type' => $type, 'model' => $model, 'qty' => min($max, $qty), 'max' => $max];
         }
-        uasort($byKey, static fn ($a, $b) => [$a['type'], $a['model'], $a['rid']] <=> [$b['type'], $b['model'], $b['rid']]);
+        // Reihenfolge = Primärgerät: Die Buchungszeiten kommen vom Schedule des ERSTEN Geräts. Deshalb
+        // zuerst die Positionen des Schedules, der im Paket am häufigsten vorkommt (bei Gleichstand der
+        // kleinere), damit das Zeitfenster zum Großteil der Geräte passt — z. B. 360-Grad-Kamera
+        // (Schedule 2) + Mikros, Kamera, Stativ (Schedule 5) → Zeiten aus Schedule 5.
+        $count = [];
+        foreach ($byKey as $p) {
+            $sid = $this->scheduleOf[$p['rid']] ?? 0;
+            $count[$sid] = ($count[$sid] ?? 0) + 1;
+        }
+        $scheduleOf = $this->scheduleOf;
+        uasort($byKey, static function ($a, $b) use ($count, $scheduleOf) {
+            $sa = $scheduleOf[$a['rid']] ?? 0;
+            $sb = $scheduleOf[$b['rid']] ?? 0;
+            return [-($count[$sa] ?? 0), $sa, $a['type'], $a['model'], $a['rid']]
+                <=> [-($count[$sb] ?? 0), $sb, $b['type'], $b['model'], $b['rid']];
+        });
         $this->positionsCache = array_slice(array_values($byKey), 0, self::MAX_POSITIONEN);
         return $this->positionsCache;
     }
@@ -210,6 +227,7 @@ class ZhlPaketBookPresenter extends ZhlBundleBookPresenter
             foreach ($resourceService->GetAllResources(false, $user) as $r) {
                 if ($r->CanBook && $r->StatusId != ResourceStatus::HIDDEN) {
                     $ids[] = (int)$r->GetId();
+                    $this->scheduleOf[(int)$r->GetId()] = (int)$r->GetScheduleId();
                 }
             }
             $this->bookableCache = $ids;
