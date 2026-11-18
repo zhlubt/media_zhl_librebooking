@@ -107,6 +107,33 @@ class ZhlBundleBookPresenter
     }
 
     /**
+     * AJAX: Monats-Kalender für den Monat, der rd enthält, als JSON — damit blättert der Kalender
+     * ohne Reload und der Aufnahme-Zeitraum darf über das Monatsende gehen. Bewertet dieselben
+     * Positionen wie bindForm() (behaltene Pflichtpositionen, keep_ui/keep_item aus der Anfrage).
+     */
+    public function AjaxMonth(UserSession $user)
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        $tz = $user->Timezone;
+        $db = ServiceLocator::GetDatabase();
+        $bundle = $this->loadBundle($db, $this->readInt('bid', 0));
+        if ($bundle === null) {
+            echo json_encode(['error' => 'bundle']);
+            return;
+        }
+        $calItems = $this->applyKeepFilter($this->itemsForPhase($bundle, 'main'));
+        [$calRequirements] = $this->bundleRequirements($db, $user, $calItems);
+        $leitId = $this->calendarAnchorId($calRequirements);
+        if ($leitId <= 0) {
+            echo json_encode(['error' => 'anchor']);
+            return;
+        }
+        $aroundYmd = $this->readDate('rd', $tz);
+        echo json_encode(['cal' => $this->monthGridForBundle($user, $db, $calItems, $leitId, $aroundYmd)]);
+    }
+
+    /**
      * AJAX: Abhol- + Einführungstermine zum gewählten Aufnahme-Start als JSON. Wird vom Kalender-JS
      * aufgerufen, sobald ein Zeitraum gewählt ist — so werden die Termine GEGEN das gewählte Datum
      * (nicht das Default-Datum) gefiltert, ohne Page-Reload (Titel/Auswahl/Häkchen bleiben erhalten).

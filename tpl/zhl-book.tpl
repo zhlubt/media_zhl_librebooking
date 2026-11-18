@@ -163,18 +163,18 @@
 					<input type="hidden" name="dayStart" id="dayStart" value="">
 					<input type="hidden" name="dayEnd" id="dayEnd" value="">
 					<div class="zhl-week-nav">
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}&amp;rd={$Picker.cal.prevMonth}">‹ Zurück</a>
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}&amp;rd={$Picker.cal.thisMonth}">Heute</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="prev" data-rd="{$Picker.cal.prevMonth}" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}&amp;rd={$Picker.cal.prevMonth}">‹ Zurück</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="today" data-rd="{$Picker.cal.thisMonth}" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}&amp;rd={$Picker.cal.thisMonth}">Heute</a>
 						<span class="zhl-week-label">{$Picker.cal.monthLabel}</span>
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}&amp;rd={$Picker.cal.nextMonth}">Weiter ›</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="next" data-rd="{$Picker.cal.nextMonth}" href="{$Path}zhl-book.php?rid={$ResourceId}&amp;sid={$ScheduleId}&amp;rd={$Picker.cal.nextMonth}">Weiter ›</a>
 					</div>
-					<table class="zhl-monthgrid">
+					<table class="zhl-monthgrid" data-resource-name="{$ResourceName|escape}">
 						<thead><tr><th>Mo</th><th>Di</th><th>Mi</th><th>Do</th><th>Fr</th><th class="wknd">Sa</th><th class="wknd">So</th></tr></thead>
 						<tbody>
 							{foreach from=$Picker.cal.weeks item=week}
 								<tr>
 									{foreach from=$week item=c}
-										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free' || $c.state == 'alt' || $c.state == 'altx'}data-day="{$c.date}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist an diesem Tag belegt — du bekommst ein anderes Exemplar desselben Modells."{elseif $c.state == 'altx'} title="{$ResourceName|escape} ist an diesem Tag belegt. Frei ist nur ein ANDERES MODELL desselben Geräte-Typs — welches, siehst du vor dem Buchen."{/if}>{$c.dom}</td>
+										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" data-date="{$c.date}"{if $c.state == 'free' || $c.state == 'alt' || $c.state == 'altx'} data-day="{$c.date}"{/if}{if $c.state == 'alt'} title="{$ResourceName|escape} ist an diesem Tag belegt — du bekommst ein anderes Exemplar desselben Modells."{elseif $c.state == 'altx'} title="{$ResourceName|escape} ist an diesem Tag belegt. Frei ist nur ein ANDERES MODELL desselben Geräte-Typs — welches, siehst du vor dem Buchen."{/if}>{$c.dom}</td>
 									{/foreach}
 								</tr>
 							{/foreach}
@@ -189,6 +189,7 @@
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
 						<strong id="zhl-day-label" style="margin-left:auto;">Klicke Start- und End-Tag an.</strong>
 					</div>
+					<div class="zhl-muted zhl-small" style="margin-top:6px;">Der Zeitraum darf über das Monatsende gehen: Start-Tag anklicken, mit „Weiter ›“ blättern, End-Tag anklicken.</div>
 					<div class="zhl-muted zhl-small" id="zhl-day-wknd" style="margin-top:6px;display:none;"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg> Wochenende (Sa/So) im Zeitraum: Zugang nur mit für das Gebäude freigeschaltetem Transponder.</div>
 				{/if}
 
@@ -493,6 +494,7 @@
 	{/if}
 </div>
 
+<script src="{$Path}scripts/zhl-monthgrid.js?v=20261118"></script>
 <script>
 (function () {
 	var submit = document.getElementById('zhl-submit');
@@ -716,34 +718,46 @@
 	}
 
 	// --- Monats-Kalender (Tagesmodus): Spanne ganzer Tage anklicken → Termine zum START laden. ---
+	// Blättern per AJAX (zhl-monthgrid.js): Start- und End-Tag dürfen in verschiedenen Monaten liegen.
 	var mgrid = document.querySelector('.zhl-monthgrid');
-	if (mgrid) {
+	if (mgrid && window.ZhlMonthGrid) {
 		var dStart = document.getElementById('dayStart'), dEnd = document.getElementById('dayEnd');
 		var dLabel = document.getElementById('zhl-day-label'), dWknd = document.getElementById('zhl-day-wknd');
-		var anchorDay = null;
-		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free, td.s-alt, td.s-altx'));
-		function clearDaySel() { mgrid.querySelectorAll('td.zhl-mg-cell.sel').forEach(function (c) { c.classList.remove('sel'); }); }
-		function applyRange(a, b) {
-			var lo = (a <= b) ? a : b, hi = (a <= b) ? b : a;
-			clearDaySel();
-			var sel = freeCells.filter(function (c) { var d = c.getAttribute('data-day'); return d >= lo && d <= hi; });
-			sel.forEach(function (c) { c.classList.add('sel'); });
-			dStart.value = lo; dEnd.value = hi;
-			if (dLabel) { dLabel.textContent = (lo === hi) ? ('Ausleihe: ' + lo) : ('Ausleihe: ' + lo + ' – ' + hi); }
-			if (dWknd) { dWknd.style.display = sel.some(function (c) { return c.classList.contains('wknd'); }) ? '' : 'none'; }
-			loadSlots(lo, '', hi); checkDurationLimit(); // Rückgabe-Floor braucht den End-Tag (SPEC-RUECKGABE)
-		}
-		function setOneDay(td) { anchorDay = td.getAttribute('data-day'); applyRange(anchorDay, anchorDay); }
-		mgrid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free, td.s-alt, td.s-altx'); if (!td) { return; }
-			var day = td.getAttribute('data-day');
-			if (!anchorDay) { setOneDay(td); return; }
-			var lo = (anchorDay <= day) ? anchorDay : day, hi = (anchorDay <= day) ? day : anchorDay;
-			var contiguous = freeCells.filter(function (c) { var d = c.getAttribute('data-day'); return d >= lo && d <= hi; }).length;
-			var span = Math.round((Date.parse(hi) - Date.parse(lo)) / 86400000) + 1;
-			if (contiguous !== span) { setOneDay(td); return; }
-			applyRange(lo, hi);
-			anchorDay = null;
+		var resName = mgrid.getAttribute('data-resource-name') || 'Das Gerät';
+		var hasWeekend = function (lo, hi) {
+			var d = new Date(lo + 'T12:00:00Z');
+			for (var i = 0; i < 400; i++) {
+				var ymd = d.toISOString().slice(0, 10);
+				if (ymd > hi) { return false; }
+				var wd = d.getUTCDay();
+				if (wd === 0 || wd === 6) { return true; }
+				d.setUTCDate(d.getUTCDate() + 1);
+			}
+			return false;
+		};
+		window.ZhlMonthGrid({
+			grid: mgrid,
+			nav: mgrid.previousElementSibling,
+			selectable: ['free', 'alt', 'altx'],
+			url: function (rd) {
+				return window.location.pathname + '?ajax=month&rid=' + encodeURIComponent(ridEl ? ridEl.value : '') + '&rd=' + encodeURIComponent(rd);
+			},
+			titleFor: function (state) {
+				if (state === 'alt') { return resName + ' ist an diesem Tag belegt — du bekommst ein anderes Exemplar desselben Modells.'; }
+				if (state === 'altx') { return resName + ' ist an diesem Tag belegt. Frei ist nur ein ANDERES MODELL desselben Geräte-Typs — welches, siehst du vor dem Buchen.'; }
+				return '';
+			},
+			onSelect: function (lo, hi, pending, message) {
+				dStart.value = lo; dEnd.value = hi;
+				if (dLabel) {
+					var t = (lo === hi) ? ('Ausleihe: ' + lo) : ('Ausleihe: ' + lo + ' – ' + hi);
+					if (message) { t = message + ' Neuer Start. ' + t; }
+					if (pending) { t += ' · End-Tag anklicken (auch in einem anderen Monat)'; }
+					dLabel.textContent = t;
+				}
+				if (dWknd) { dWknd.style.display = hasWeekend(lo, hi) ? '' : 'none'; }
+				loadSlots(lo, '', hi); checkDurationLimit(); // Rückgabe-Floor braucht den End-Tag (SPEC-RUECKGABE)
+			}
 		});
 	}
 

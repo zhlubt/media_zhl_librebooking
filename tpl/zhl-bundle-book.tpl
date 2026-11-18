@@ -109,10 +109,12 @@
 					<input type="hidden" name="dayStart" id="dayStart" value="{$SelStart|escape}">
 					<input type="hidden" name="dayEnd" id="dayEnd" value="{$SelEnd|escape}">
 					<div class="zhl-week-nav">
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-bundle-book.php?bid={$BundleId}&amp;rd={$Cal.prevMonth}">‹ Zurück</a>
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-bundle-book.php?bid={$BundleId}&amp;rd={$Cal.thisMonth}">Heute</a>
+						{* Basis-URL wie das Formular: Mehrfachbuchung blättert auf ihrer eigenen Seite (typ/anzahl/modell via ExtraQuery). *}
+						{if $FormAction}{assign var=calNavBase value=$FormAction}{else}{assign var=calNavBase value="`$Path`zhl-bundle-book.php"}{/if}
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="prev" data-rd="{$Cal.prevMonth}" href="{$calNavBase|escape}?bid={$BundleId}{$ExtraQuery|default:''|escape}&amp;rd={$Cal.prevMonth}">‹ Zurück</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="today" data-rd="{$Cal.thisMonth}" href="{$calNavBase|escape}?bid={$BundleId}{$ExtraQuery|default:''|escape}&amp;rd={$Cal.thisMonth}">Heute</a>
 						<span class="zhl-week-label">{$Cal.monthLabel}</span>
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-bundle-book.php?bid={$BundleId}&amp;rd={$Cal.nextMonth}">Weiter ›</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="next" data-rd="{$Cal.nextMonth}" href="{$calNavBase|escape}?bid={$BundleId}{$ExtraQuery|default:''|escape}&amp;rd={$Cal.nextMonth}">Weiter ›</a>
 					</div>
 					<table class="zhl-monthgrid" data-max-days="{$MaxDays}">
 						<thead><tr><th>Mo</th><th>Di</th><th>Mi</th><th>Do</th><th>Fr</th><th class="wknd">Sa</th><th class="wknd">So</th></tr></thead>
@@ -120,7 +122,7 @@
 							{foreach from=$Cal.weeks item=week}
 								<tr>
 									{foreach from=$week item=c}
-										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free'}data-day="{$c.date}"{/if}>{$c.dom}</td>
+										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" data-date="{$c.date}"{if $c.state == 'free'} data-day="{$c.date}"{/if}>{$c.dom}</td>
 									{/foreach}
 								</tr>
 							{/foreach}
@@ -133,7 +135,8 @@
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
 						<strong id="zhl-day-label" style="margin-left:auto;">Klicke Start- und End-Tag an.</strong>
 					</div>
-					<p class="zhl-muted zhl-small" style="margin-top:6px;">Grün heißt: An <em>diesem Tag</em> sind genug Geräte für alle angehakten Positionen frei. Über einen längeren Zeitraum können es unterschiedliche Einheiten sein — verbindlich geprüft wird beim Buchen.</p>
+					<p class="zhl-muted zhl-small" style="margin-top:6px;">Der Zeitraum darf über das Monatsende gehen: Start-Tag anklicken, mit „Weiter ›“ blättern, End-Tag anklicken.</p>
+					<p class="zhl-muted zhl-small" style="margin-top:2px;">Grün heißt: An <em>diesem Tag</em> sind genug Geräte für alle angehakten Positionen frei. Über einen längeren Zeitraum können es unterschiedliche Einheiten sein — verbindlich geprüft wird beim Buchen.</p>
 					{if $Cal.minNoticeDays > 0}<p class="zhl-muted zhl-small" style="margin-top:2px;"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Vorlauf {$Cal.minNoticeDays} Tage{if $Cal.earliestLabel} — frühester Aufnahme-Beginn: <strong>{$Cal.earliestLabel}</strong>{/if}. Es zählt das Gerät mit der längsten Frist im Bundle.</p>{/if}
 					{if $MaxDays > 0}<p class="zhl-muted zhl-small" style="margin-top:2px;"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Maximale Ausleihdauer: <strong>{$MaxDays} Tage</strong>. <em>Wichtig:</em> Die Geräte sind <strong>ab dem Abholtag</strong> für dich reserviert (nicht erst ab Einsatzbeginn) — die Dauer zählt also ab der Übergabe.</p>{/if}
 				{else}
@@ -246,6 +249,7 @@
 	{/if}
 </div>
 
+<script src="{$Path}scripts/zhl-monthgrid.js?v=20261118"></script>
 <script>
 (function () {
 	var dStart = document.getElementById('dayStart'), dEnd = document.getElementById('dayEnd');
@@ -546,40 +550,35 @@
 	});
 
 	// --- Monats-Kalender: zusammenhängende Spanne aus ganzen Tagen anklicken. ---
+	// Blättern per AJAX (zhl-monthgrid.js): Start- und End-Tag dürfen in verschiedenen Monaten liegen.
 	var mgrid = document.querySelector('.zhl-monthgrid');
-	if (mgrid) {
+	if (mgrid && window.ZhlMonthGrid) {
 		var dLabel = document.getElementById('zhl-day-label');
 		var maxDays = parseInt(mgrid.getAttribute('data-max-days') || '0', 10) || 0;
-		var anchorDay = null;
-		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free'));
-		function clearDaySel() { mgrid.querySelectorAll('td.zhl-mg-cell.sel').forEach(function (c) { c.classList.remove('sel'); }); }
-		function applyRange(a, b, fetchSlots) {
-			var lo = (a <= b) ? a : b, hi = (a <= b) ? b : a;
-			clearDaySel();
-			var sel = freeCells.filter(function (c) { var d = c.getAttribute('data-day'); return d >= lo && d <= hi; });
-			sel.forEach(function (c) { c.classList.add('sel'); });
-			dStart.value = lo; dEnd.value = hi;
-			if (dLabel) { dLabel.textContent = (lo === hi) ? ('Aufnahme: ' + lo) : ('Aufnahme: ' + lo + ' – ' + hi); }
-			if (fetchSlots !== false) { loadSlots(lo); }
-		}
-		function setOneDay(td) { anchorDay = td.getAttribute('data-day'); applyRange(anchorDay, anchorDay); }
-		mgrid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free'); if (!td) { return; }
-			var day = td.getAttribute('data-day');
-			if (!anchorDay) { setOneDay(td); return; }
-			var lo = (anchorDay <= day) ? anchorDay : day, hi = (anchorDay <= day) ? day : anchorDay;
-			var contiguous = freeCells.filter(function (c) { var d = c.getAttribute('data-day'); return d >= lo && d <= hi; }).length;
-			var span = Math.round((Date.parse(hi) - Date.parse(lo)) / 86400000) + 1;
-			if (contiguous !== span) { setOneDay(td); return; }
-			if (maxDays > 0 && span > maxDays) {
-				if (dLabel) { dLabel.textContent = 'Max. ' + maxDays + ' Tage (zählt ab Abholtag) — bitte kürzer wählen.'; }
-				setOneDay(td); return;
+		var calBid = slotBox ? slotBox.getAttribute('data-bid') : (document.querySelector('input[name=bid]') || { value: '' }).value;
+		var mg = window.ZhlMonthGrid({
+			grid: mgrid,
+			nav: mgrid.previousElementSibling,
+			selectable: ['free'],
+			url: function (rd) {
+				return window.location.pathname + '?ajax=month{$ExtraQuery|default:""}&bid=' + encodeURIComponent(calBid) + '&rd=' + encodeURIComponent(rd) + keepQuery();
+			},
+			validate: function (lo, hi, span) {
+				return (maxDays > 0 && span > maxDays) ? ('Max. ' + maxDays + ' Tage (zählt ab Abholtag) — bitte kürzer wählen.') : '';
+			},
+			onSelect: function (lo, hi, pending, message) {
+				dStart.value = lo; dEnd.value = hi;
+				if (dLabel) {
+					var t = (lo === hi) ? ('Aufnahme: ' + lo) : ('Aufnahme: ' + lo + ' – ' + hi);
+					if (message) { t = message + ' Neuer Start. ' + t; }
+					if (pending) { t += ' · End-Tag anklicken (auch in einem anderen Monat)'; }
+					dLabel.textContent = t;
+				}
+				loadSlots(lo);
 			}
-			applyRange(lo, hi);
-			anchorDay = null;
 		});
 		// Re-Render nach POST-Fehler: vorgewählten Zeitraum wieder markieren + Termine laden.
-		if (dStart.value) { applyRange(dStart.value, dEnd.value || dStart.value); }
+		if (dStart.value) { mg.select(dStart.value, dEnd.value || dStart.value); }
 	}
 
 	// Abhol-/Einführungs-Picker (AJAX-gerendert): Tag-Chip wählt die sichtbare Zeitliste (Event-Delegation).

@@ -30,6 +30,11 @@ class ZhlBookPage extends SecurePage implements IZhlBookPage
             $this->presenter->AjaxSlots($user);
             return;
         }
+        // AJAX: Monats-Kalender blättern, ohne die Auswahl zu verlieren (monatsübergreifende Ausleihe).
+        if (isset($_GET['ajax']) && $_GET['ajax'] === 'month') {
+            $this->presenter->AjaxMonth($user);
+            return;
+        }
         $this->presenter->PageLoad($user);
     }
 

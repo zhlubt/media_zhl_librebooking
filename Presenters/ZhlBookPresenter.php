@@ -73,6 +73,32 @@ class ZhlBookPresenter
     }
 
     /**
+     * AJAX: Monats-Kalender (Tagesmodus) für den Monat, der rd enthält, als JSON. Damit blättert der
+     * Kalender ohne Reload und Start- und End-Tag einer Ausleihe dürfen in verschiedenen Monaten
+     * liegen. Gleiche Zustände wie der Server-Render (monthGrid), gleiche Vorlauf-Regel wie bindForm.
+     */
+    public function AjaxMonth(UserSession $user)
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        $tz = $user->Timezone;
+        $db = ServiceLocator::GetDatabase();
+        $rid = $this->readInt(QueryStringKeys::RESOURCE_ID, 0);
+        $resource = $this->loadResource($user, $rid);
+        if ($resource === null) {
+            echo json_encode(['error' => 'resource']);
+            return;
+        }
+        if ($this->lookupUebergabe($db, $rid)['booking_mode'] === 'slot') {
+            echo json_encode(['error' => 'mode']);
+            return;
+        }
+        $noticeSec = $user->IsAdmin ? 0 : $this->lookupMinNotice($db, $rid);
+        $aroundYmd = $this->readDate(QueryStringKeys::RESERVATION_DATE, $tz);
+        echo json_encode(['cal' => $this->monthGrid($user, $resource, $aroundYmd, $noticeSec)]);
+    }
+
+    /**
      * AJAX: Abhol- + Einführungstermine zum gewählten Ausleihstart als JSON. Vom Kalender-/Slot-JS
      * aufgerufen, sobald ein Start gewählt ist → Termine werden gegen DAS Datum (nicht das Default-Datum)
      * gefiltert, ohne Page-Reload (Titel/Auswahl/Häkchen bleiben erhalten).
