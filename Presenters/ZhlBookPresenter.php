@@ -18,6 +18,7 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlDauerAusnahme.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminRequest.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSlotTitle.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
 /**
@@ -769,6 +770,8 @@ class ZhlBookPresenter
         // Für die Terminplaner-Notizen: das WIRKLICH reservierte Gerät (nach Pool-Ersatz) und der
         // Rückgabe-Hinweis — damit im Kalender des Ausleihenden steht, was er bekommt und bis wann.
         $slotDeviceNames = array_values(array_filter([$this->resourceName($rid)]));
+        // Link zur Buchungsakte: zeigt der Terminplaner nur der zuständigen Person (ZhlSlotTitle).
+        $slotOwnerLink = ZhlSlotTitle::OwnerLink((string)Configuration::Instance()->GetScriptUrl(), $ref);
         $slotLoanEnd = Date::Parse($reservEndDate . ' ' . $reservEndTime, $tz);
         $slotReturnHint = 'ohne gesonderten Termin bis zum Ausleihende';
         if ($returnPlan !== null) {
@@ -793,6 +796,8 @@ class ZhlBookPresenter
                     'name' => trim($user->FirstName . ' ' . $user->LastName),
                     'email' => $user->Email,
                     'note' => $this->slotNote('ZHL Rückgabe', $titel, $slotDeviceNames, $slotLoanEnd, '', $tz),
+                    'title' => ZhlSlotTitle::Build('Rückgabe', $slotDeviceNames),
+                    'owner_link' => $slotOwnerLink,
                 ]);
                 if (!$rb || ($rb['status'] ?? '') !== 'ok') {
                     $warnings[] = 'Die Ausleihe ist gebucht, aber der Rückgabetermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -818,6 +823,8 @@ class ZhlBookPresenter
                     'name' => trim($user->FirstName . ' ' . $user->LastName),
                     'email' => $user->Email,
                     'note' => $this->slotNote('ZHL Einführung', $titel, $slotDeviceNames, $slotLoanEnd, $slotReturnHint, $tz),
+                    'title' => ZhlSlotTitle::Build($combined ? 'Einführung und Abholung' : 'Einführung', $slotDeviceNames),
+                    'owner_link' => $slotOwnerLink,
                 ]);
                 if (!$book || ($book['status'] ?? '') !== 'ok') {
                     $warnings[] = 'Die Ausleihe ist gebucht, aber der Einführungstermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -866,6 +873,8 @@ class ZhlBookPresenter
                     'name' => trim($user->FirstName . ' ' . $user->LastName),
                     'email' => $user->Email,
                     'note' => $this->slotNote('ZHL Abholung', $titel, $slotDeviceNames, $slotLoanEnd, $slotReturnHint, $tz),
+                    'title' => ZhlSlotTitle::Build('Abholung', $slotDeviceNames),
+                    'owner_link' => $slotOwnerLink,
                 ]);
                 if (!$pb || ($pb['status'] ?? '') !== 'ok') {
                     $warnings[] = 'Die Ausleihe ist gebucht, aber der Abholtermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
