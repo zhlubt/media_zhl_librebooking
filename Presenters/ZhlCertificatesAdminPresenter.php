@@ -4,6 +4,7 @@ require_once(ROOT_DIR . 'lib/Config/namespace.php');
 require_once(ROOT_DIR . 'lib/Common/namespace.php');
 require_once(ROOT_DIR . 'lib/Database/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlCertTypeInfo.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlCertPermission.php');
 
 /**
  * Admin-Pflege der benannten Zertifikate (v-cert). CRUD über zhl_cert_type / zhl_cert_type_resource /
@@ -11,7 +12,9 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlCertTypeInfo.php');
  *
  * Quelle der Wahrheit ist das benannte System; nach jeder Änderung an Geräte-Zuordnung oder Grants wird
  * `zhl_certificate` neu projiziert (RebuildProjection), damit das Einführungs-Gate (zhl-book.php) UND das
- * native F40-Plugin unverändert weiterlesen.
+ * native F40-Plugin unverändert weiterlesen. Im selben Zug bekommen alle Inhaber gültiger Zertifikate
+ * das native Buchungsrecht auf die abgedeckten Geräte (ZhlCertPermission) — sonst lehnt LibreBooking die
+ * Buchung trotz Zertifikat ab.
  */
 class ZhlCertificatesAdminPresenter
 {
@@ -170,7 +173,7 @@ class ZhlCertificatesAdminPresenter
         return '';
     }
 
-    /** zhl_certificate vollständig aus den Grants neu aufbauen (Projektion für die bestehenden Gates). */
+    /** zhl_certificate vollständig aus den Grants neu aufbauen (Projektion für die bestehenden Gates) + Buchungsrecht nachziehen. */
     private function RebuildProjection($db)
     {
         $db->Execute(new AdHocCommand('DELETE FROM zhl_certificate'));
@@ -183,6 +186,8 @@ class ZhlCertificatesAdminPresenter
             'JOIN zhl_cert_type t ON t.id = g.cert_type_id AND t.active = 1 ' .
             'GROUP BY g.user_id, ctr.resource_id'
         ));
+        // Zertifikat = buchbar: fehlende oder auf „nur ansehen" stehende Rechtezeilen nachziehen.
+        ZhlCertPermission::EnsureBookable($db);
     }
 
     public function Load()

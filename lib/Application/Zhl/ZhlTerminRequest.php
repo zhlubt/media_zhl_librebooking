@@ -1,5 +1,7 @@
 <?php
 
+require_once(__DIR__ . '/ZhlCertPermission.php');
+
 /**
  * ZHL B — Wunschtermin-Anfragen (zhl_termin_request).
  *
@@ -682,6 +684,8 @@ class ZhlTerminRequest
             );
             $proj->AddParameter(new Parameter('@uid', $userId));
             $db->Execute($proj);
+            // Zertifikat = buchbar: „sofort buchbar" gilt nur mit nativem Buchungsrecht auf dem Gerät.
+            ZhlCertPermission::EnsureBookable($db, $userId);
             return true;
         } catch (Throwable $e) {
             Log::Error('ZHL-TerminRequest: GrantCertificateForResource(u=%d,res=%d) fehlgeschlagen: %s', $userId, $resourceId, $e);
