@@ -86,8 +86,8 @@
 					<tbody>
 						{foreach from=$bundle.items item=item}
 							<tr>
-								<td>{$item.type_label|escape}</td>
-								<td>{$item.quantity}×</td>
+								<td>{$item.type_label|escape}{if $item.model_label} <span class="badge bg-info text-dark">nur {$item.model_label|escape}</span>{/if}{if $item.alt_group} <span class="badge bg-secondary">Alternative „{$item.alt_group|escape}" ({$item.alt_mode|escape})</span>{/if}</td>
+								<td>{$item.qtyLabel|escape}×</td>
 								<td>{if $item.required}<span class="badge bg-primary">Pflicht</span>{else}<span class="badge bg-light text-dark">optional</span>{/if}</td>
 									<td class="small">{if $item.resolvedKind == 'specific'}<span class="badge bg-success">konkret</span> {$item.resolvedLabel|escape}{elseif $item.resolvedKind == 'packlist'}<span class="badge bg-light text-dark">Packliste</span> <span class="text-muted">kein buchbares Gerät</span>{elseif $item.resolvedKind == 'none'}<span class="badge bg-danger"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> kein Gerät</span> <span class="text-muted">Typ deckt aktuell nichts ab</span>{else}<span class="text-muted">{$item.resolvedCount}×:</span> {$item.resolvedLabel|escape}{/if}</td>
 								<td class="text-muted small">{$item.note|escape}</td>
@@ -114,7 +114,19 @@
 					<div class="col-md-4"><label class="form-label">Typ</label>
 						<select class="form-select" name="type_label" required><option value="">– Geräte-Typ wählen –</option>{foreach from=$KnownTypes item=t}<option value="{$t|escape}">{$t|escape}</option>{/foreach}</select>
 					</div>
+					<div class="col-md-3">
+						<label class="form-label">Modell <span class="text-muted small">(optional)</span></label>
+						<input class="form-control" name="model_label" list="modelle-{$bundle.id}" placeholder="jedes Modell des Typs">
+						<datalist id="modelle-{$bundle.id}">{foreach from=$KnownModels item=m}<option value="{$m|escape}">{/foreach}</datalist>
+					</div>
 					<div class="col-md-2"><label class="form-label">Menge</label><input class="form-control" type="number" name="quantity" value="1" min="1"></div>
+					<div class="col-md-2">
+						<label class="form-label">Menge wählbar <span class="text-muted small">(von–bis)</span></label>
+						<div class="d-flex gap-1">
+							<input class="form-control" type="number" name="qty_min" min="1" placeholder="min">
+							<input class="form-control" type="number" name="qty_max" min="1" placeholder="max">
+						</div>
+					</div>
 					<div class="col-md-2"><div class="form-check mt-4"><input class="form-check-input" type="checkbox" name="required" value="1" id="req{$bundle.id}" checked><label class="form-check-label" for="req{$bundle.id}">Pflicht</label></div></div>
 					<div class="col-md-4"><label class="form-label">Hinweis</label><input class="form-control" name="note"></div>
 					<div class="col-12"><button class="btn btn-outline-primary btn-sm">Position hinzufügen</button></div>

@@ -2,3 +2,5 @@ node_modules/
 test-results/
 playwright-report/
 .last-run.json
+last-*.json
+results/

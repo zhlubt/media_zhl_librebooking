@@ -42,9 +42,9 @@
             {vendor_css src="trumbowyg/2.27.3/css/trumbowyg.min.css"}
         {/if}
         {if isset($DataTable) && $DataTable}
-            {vendor_css src="datatables/1.13.7/css/dataTables.bootstrap5.min.css"}
-            {vendor_css src="datatables-responsive/2.5.0/css/responsive.bootstrap5.min.css"}
-            {vendor_css src="datatables-buttons/2.4.2/css/buttons.bootstrap5.min.css"}
+            {vendor_css src="datatables/3.0.1/css/dataTables.bootstrap5.min.css"}
+            {vendor_css src="datatables-responsive/4.0.1/css/responsive.bootstrap5.min.css"}
+            {vendor_css src="datatables-buttons/4.0.1/css/buttons.bootstrap5.min.css"}
         {/if}
     {else}
         <link rel="stylesheet" href="https://code.jquery.com/ui/1.14.2/themes/smoothness/jquery-ui.css" type="text/css" />
@@ -58,10 +58,9 @@
                 type="text/css" />
         {/if}
         {if isset($DataTable) && $DataTable}
-            <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css" type="text/css" />
-            <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
-            <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap5.min.css"
-                type="text/css">
+            <link href="https://cdn.datatables.net/3.0.1/css/dataTables.bootstrap5.min.css" rel="stylesheet" integrity="sha384-OlHQFPrLwnmeXJfLPQ4jqFbOgPdCIW0hRoNKjPLyIZv7FxVwt3dythZstNHJQRtV" crossorigin="anonymous">
+            <link href="https://cdn.datatables.net/responsive/4.0.1/css/responsive.bootstrap5.min.css" rel="stylesheet" integrity="sha384-IccFVZxMebKzou2YAT+5kHCpRTtvbJKtU1WS6PmGGeO3LvfGhMNgmeDE5k59j9Qk" crossorigin="anonymous">
+            <link href="https://cdn.datatables.net/buttons/4.0.1/css/buttons.bootstrap5.min.css" rel="stylesheet" integrity="sha384-bYPwNBWmi1WFXmRpFZBo/GIeUEOJhbZ+Lcavx5JEeGMZVFxBtV7+FXUtsJZd/+yD" crossorigin="anonymous">
         {/if}
     {/if}
     {if isset($InlineEdit) && $InlineEdit}
@@ -69,9 +68,9 @@
     {/if}
     {if isset($Select2) && $Select2}
         {if isset($UseLocalJquery) && $UseLocalJquery}
-            {vendor_css src="select2/4.1.0-rc.0/css/select2.min.css"}
+            {vendor_css src="select2/4.1.0/css/select2.min.css"}
         {else}
-            <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+            <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0/dist/css/select2.min.css" rel="stylesheet" />
         {/if}
     {/if}
 
@@ -117,6 +116,17 @@
             {translate key="JavascriptRequired"}
         </div>
     </noscript>
+
+    {* Alert everyone if `script.url` is unset or missing the required `/Web` suffix, as either will cause issues. *}
+    {if !isset($ScriptUrl) || $ScriptUrl eq ''}
+        <div id="script-url-warning" class="alert alert-danger text-center m-2" role="alert">
+            {translate key="ScriptUrlNotConfigured"}
+        </div>
+    {elseif !empty($ScriptUrlMissingWebSuffix)}
+        <div id="script-url-web-suffix-warning" class="alert alert-danger text-center m-2" role="alert">
+            {translate key="ScriptUrlMissingWebSuffix"}
+        </div>
+    {/if}
 
     {if !isset($HideNavBar) || $HideNavBar == false}
         <nav class="navbar navbar-expand-lg zhl-navbar shadow-sm py-2 sticky-top zhl-navbar-brand-wrap">
@@ -200,6 +210,12 @@
                                         </li>
                                         <li id="navZhlTermine"><a class="dropdown-item"
                                                 href="{$Path}zhl-termine-admin.php">{translate key="ZhlNavTermine"}</a>
+                                        </li>
+                                        <li id="navZhlAusleihen"><a class="dropdown-item"
+                                                href="{$Path}zhl-medienmanager-ausleihen.php">{translate key="ZhlNavAusleihen"}</a>
+                                        </li>
+                                        <li id="navZhlBelegung"><a class="dropdown-item"
+                                                href="{$Path}schedule.php?sid=8">{translate key="ZhlNavBelegung"}</a>
                                         </li>
                                     </ul>
                                 </li>

@@ -291,13 +291,28 @@ Frontend Settings
 
 .. code-block:: php
 
-   'script.url' => '',
+   'script.url' => 'https://example.com/librebooking/Web',
    'css.theme' => 'default',
    'cache.templates' => true,
    'default.homepage' => 1,
 
 **script.url**
-  Public URL to the Web directory of this instance.
+  Public URL to the ``Web`` directory of this instance. For example, if
+  LibreBooking is accessed at ``https://example.com/librebooking/Web/``, set
+  this value to ``https://example.com/librebooking/Web``. The equivalent
+  environment variable is ``LB_SCRIPT_URL``.
+
+  This setting must not be empty. When it is empty, LibreBooking displays a
+  persistent configuration warning to authenticated and anonymous users
+  because application links and other features may not work correctly. Set
+  ``script.url`` (or ``LB_SCRIPT_URL``) to dismiss the warning.
+
+  ``script.url`` must always end with ``/Web``. The webserver document root
+  must not be set directly to the ``Web`` directory with ``/Web`` omitted
+  from the URL — that configuration is not supported and breaks navigation
+  links and login/SSO redirects. LibreBooking can still be installed in a
+  subdirectory/subsite under the document root, as long as ``/Web`` remains
+  the final path segment (e.g. ``https://example.com/librebooking/Web``).
 
 **css.theme**
   Theme to use for the application. Options: default, dimgray, dark_red,
@@ -500,7 +515,7 @@ To persist data beyond container lifecycle, mount these directories:
 
 **File Uploads:**
   Mount ``/var/www/html/Web/uploads/images`` for uploaded images
-  Mount ``/var/www/html/Web/uploads/reservation`` for reservation attachments
+  Mount ``/var/www/html/uploads/reservation`` for reservation attachments
 
 Example with persistent uploads:
 
@@ -511,7 +526,7 @@ Example with persistent uploads:
      volumes:
        - app_config:/config
        - ./uploads/images:/var/www/html/Web/uploads/images
-       - ./uploads/reservation:/var/www/html/Web/uploads/reservation
+       - ./uploads/reservation:/var/www/html/uploads/reservation
 
 Background Jobs (Cron)
 ----------------------

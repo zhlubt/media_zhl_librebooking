@@ -416,7 +416,7 @@ class ConfigKeys extends AbstractConfigKeys
     public const EMAIL_DEFAULT_FROM_ADDRESS = [
         'key' => 'email.default.from.address',
         'type' => 'string',
-        'default' => '',
+        'default' => 'no-reply@example.com',
         'label' => 'Default From Address',
         'description' => 'Default email address for outgoing emails',
         'config_file_comment' => 'Default email address to use for outgoing emails',
@@ -427,7 +427,7 @@ class ConfigKeys extends AbstractConfigKeys
     public const EMAIL_DEFAULT_FROM_NAME = [
         'key' => 'email.default.from.name',
         'type' => 'string',
-        'default' => '',
+        'default' => 'LB',
         'label' => 'Default From Name',
         'description' => 'Default display name for outgoing emails',
         'config_file_comment' => 'Default name to use for outgoing emails',
@@ -1081,6 +1081,15 @@ class ConfigKeys extends AbstractConfigKeys
 
     // ICS Settings
 
+    public const ICS_ENABLED = [
+        'key' => 'ics.enabled',
+        'type' => 'boolean',
+        'default' => true,
+        'label' => 'ICS Enabled',
+        'description' => 'Enable ICS/Atom calendar subscription feeds. When disabled, all ICS/Atom subscription requests return 404 and the subscription link is hidden in the UI.',
+        'config_file_comment' => 'Enable or disable ICS calendar subscription feeds entirely',
+        'section' => 'ics'
+    ];
     public const ICS_SUBSCRIPTION_KEY = [
         'key' => 'ics.subscription.key',
         'type' => 'string',
@@ -1167,20 +1176,21 @@ class ConfigKeys extends AbstractConfigKeys
         'config_file_comment' => 'Disable the \'Forgot Password\' feature',
         'section' => 'password'
     ];
-    # previously PASSWORD_LETTERS
-    public const PASSWORD_MINIMUM_LETTERS = [
-        'key' => 'password.minimum.letters',
+    # previously PASSWORD_LETTERS AND PASSWORD_MINIMUM_LETTERS
+    public const PASSWORD_MINIMUM_LENGTH = [
+        'key' => 'password.minimum.length',
+        'legacy' => 'password.minimum.letters',
         'type' => 'integer',
-        'default' => 6,
-        'label' => 'Minimum Letters in Password',
-        'description' => 'Minimum number of letters required in passwords',
+        'default' => 8,
+        'label' => 'Minimum Length of the Password',
+        'description' => 'Minimum number of characters required in passwords',
         'section' => 'password'
     ];
     # previously PASSWORD_NUMBERS
     public const PASSWORD_MINIMUM_NUMBERS = [
         'key' => 'password.minimum.numbers',
         'type' => 'integer',
-        'default' => 0,
+        'default' => 1,
         'label' => 'Minimum Numbers in Password',
         'description' => 'Minimum number of numbers required in passwords',
         'config_file_comment' => 'Minimum number of numeric digits required in passwords',
@@ -1189,10 +1199,19 @@ class ConfigKeys extends AbstractConfigKeys
     public const PASSWORD_UPPER_AND_LOWER = [
         'key' => 'password.upper.and.lower',
         'type' => 'boolean',
-        'default' => false,
+        'default' => true,
         'label' => 'Require Upper and Lower Case',
         'description' => 'Require both upper and lower case letters in passwords',
         'config_file_comment' => 'Require both upper and lower case characters in passwords',
+        'section' => 'password'
+    ];
+    public const PASSWORD_MINIMUM_SPECIALCHAR = [
+        'key' => 'password.minimum.specialchar',
+        'type' => 'integer',
+        'default' => 1,
+        'label' => 'Minimum Special Characters in Password',
+        'description' => 'Minimum number of special characters required in passwords',
+        'config_file_comment' => 'Minimum number of special characters required in passwords',
         'section' => 'password'
     ];
 
@@ -1203,8 +1222,8 @@ class ConfigKeys extends AbstractConfigKeys
         'type' => 'boolean',
         'default' => true,
         'label' => 'View Schedules',
-        'description' => 'Allow users to view schedules',
-        'config_file_comment' => 'Allow unauthenticated users to view schedules',
+        'description' => 'Allow public (not logged-in) users to browse schedule and calendar pages. When false and guest reservations are also disabled, unauthenticated visitors are redirected to login.',
+        'config_file_comment' => 'Allow public (not logged-in) users to view schedule and calendar pages',
         'section' => 'privacy'
     ];
     public const PRIVACY_VIEW_RESERVATIONS = [
@@ -1212,8 +1231,8 @@ class ConfigKeys extends AbstractConfigKeys
         'type' => 'boolean',
         'default' => false,
         'label' => 'View Reservations',
-        'description' => 'Allow users to view reservations',
-        'config_file_comment' => 'Allow users to view reservation details',
+        'description' => 'When true, reservation details are shown in public schedule/calendar views. When false (default), public views show only that a slot is occupied with no details. Authenticated users and admins can still see full details via the regular schedule regardless of this setting. Also affects ICS feeds.',
+        'config_file_comment' => "When true, public (unauthenticated) views show reservation details.\nWhen false (default), public views show only that a slot is occupied with no content.",
         'section' => 'privacy'
     ];
     public const PRIVACY_HIDE_USER_DETAILS = [
@@ -1221,8 +1240,8 @@ class ConfigKeys extends AbstractConfigKeys
         'type' => 'boolean',
         'default' => false,
         'label' => 'Hide User Details',
-        'description' => 'Hide user details from other users',
-        'config_file_comment' => 'Hide user details from general users',
+        'description' => 'When true, the organizer name and email are hidden from users who are not the owner or an admin, showing "Private" instead. Affects schedule views, popups, calendar labels, autocomplete, ICS feeds, and the API.',
+        'config_file_comment' => 'When true, non-owner/non-admin users see "Private" instead of the organizer name and email',
         'section' => 'privacy'
     ];
     public const PRIVACY_HIDE_RESERVATION_DETAILS = [
@@ -1677,6 +1696,7 @@ class ConfigKeys extends AbstractConfigKeys
         'key' => 'plugins.authentication',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
             'ActiveDirectory' => 'ActiveDirectory',
@@ -1694,62 +1714,67 @@ class ConfigKeys extends AbstractConfigKeys
         ],
         'label' => 'Authentication Plugin',
         'description' => 'Plugin used for authentication',
-        'config_file_comment' => 'Comma-separated list of plugin class names to use for authentication',
+        'config_file_comment' => 'Plugin class name to use for authentication',
         'section' => 'plugins'
     ];
     public const PLUGIN_AUTHORIZATION = [
         'key' => 'plugins.authorization',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
         ],
         'label' => 'Authorization Plugin',
         'description' => 'Plugin used for authorization',
-        'config_file_comment' => 'Comma-separated list of plugin class names to use for authorization',
+        'config_file_comment' => 'Plugin class name to use for authorization',
         'section' => 'plugins'
     ];
     public const PLUGIN_EXPORT = [
         'key' => 'plugins.export',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
         ],
         'label' => 'Export Plugin',
         'description' => 'Plugin used for exporting data',
-        'config_file_comment' => 'Comma-separated list of plugin class names to handle data export',
+        'config_file_comment' => 'Plugin class name to handle data export',
         'section' => 'plugins'
     ];
     public const PLUGIN_PERMISSION = [
         'key' => 'plugins.permission',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
             'ZhlCertificate' => 'ZHL Certificate (F40)', // ZHL: register custom permission plugin
         ],
         'label' => 'Permission Plugin',
         'description' => 'Plugin used for permission management',
-        'config_file_comment' => 'Comma-separated list of plugin class names for permission management',
+        'config_file_comment' => 'Plugin class name for permission management',
         'section' => 'plugins'
     ];
     public const PLUGIN_POSTREGISTRATION = [
         'key' => 'plugins.postregistration',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
         ],
         'label' => 'Post-Registration Plugin',
         'description' => 'Plugin used after user registration',
-        'config_file_comment' => 'Comma-separated list of plugin class names to run after user registration',
+        'config_file_comment' => 'Plugin class name to run after user registration',
         'section' => 'plugins'
     ];
     public const PLUGIN_PRERESERVATION = [
         'key' => 'plugins.prereservation',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
             'AdminCheckOnly' => 'AdminCheckOnly',
@@ -1758,33 +1783,35 @@ class ConfigKeys extends AbstractConfigKeys
         ],
         'label' => 'Pre-Reservation Plugin',
         'description' => 'Plugin used before making a reservation',
-        'config_file_comment' => 'Comma-separated list of plugin class names to run before reservation creation',
+        'config_file_comment' => 'Plugin class name to run before reservation creation',
         'section' => 'plugins'
     ];
     public const PLUGIN_POSTRESERVATION = [
         'key' => 'plugins.postreservation',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
-            'PostReservation' => 'PostReservation',
+            'PostReservationExample' => 'PostReservationExample',
             'ZhlHandoverLink' => 'ZHL Übergabe-Verknüpfung (Phase A)', // ZHL: Custom-Plugin in choices-Whitelist
         ],
         'label' => 'Post-Reservation Plugin',
         'description' => 'Plugin used after making a reservation',
-        'config_file_comment' => 'Comma-separated list of plugin class names to run after reservation is created/updated',
+        'config_file_comment' => 'Plugin class name to run after reservation is created/updated',
         'section' => 'plugins'
     ];
     public const PLUGIN_STYLING = [
         'key' => 'plugins.styling',
         'type' => 'string',
         'default' => '',
+        'allow_custom' => true,
         'choices' => [
             '' => 'None',
         ],
         'label' => 'Styling Plugin',
         'description' => 'Plugin used for custom styling',
-        'config_file_comment' => 'Comma-separated list of plugin class names to apply custom styling logic',
+        'config_file_comment' => 'Plugin class name to apply custom styling logic',
         'section' => 'plugins'
     ];
 

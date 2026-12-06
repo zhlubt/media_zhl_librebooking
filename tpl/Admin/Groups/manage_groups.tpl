@@ -8,24 +8,30 @@
                     <i class="bi bi-plus-circle-fill me-1"></i>
                     {translate key="AddGroup"}
                 </a>
+                {if $CanImportGroups or $CanExportGroups}
                 <button class="btn btn-primary dropdown-toggle" type="button" id="moreResourceActions"
                     data-bs-toggle="dropdown" aria-expanded="false" aria-label="{translate key='More'}">
                     <i class="bi bi-three-dots"></i>
                 </button>
                 <ul class="dropdown-menu" aria-labelledby="moreResourceActions">
-                    <li>
-                        <a href="#" class="import-groups dropdown-item" id="import-groups" data-bs-toggle="modal"
-                            data-bs-target="#importGroupsDialog">
-                            <i class="bi bi-download me-1"></i>{translate key="Import"}
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{$smarty.server.SCRIPT_NAME}?dr=export" download class="export-groups dropdown-item"
-                            id="export-groups" target="_blank">
-                            <i class="bi bi-upload me-1"></i>{translate key="Export"}
-                        </a>
-                    </li>
+                    {if $CanImportGroups}
+                        <li>
+                            <a href="#" class="import-groups dropdown-item" id="import-groups" data-bs-toggle="modal"
+                                data-bs-target="#importGroupsDialog">
+                                <i class="bi bi-download me-1"></i>{translate key="Import"}
+                            </a>
+                        </li>
+                    {/if}
+                    {if $CanExportGroups}
+                        <li>
+                            <a href="{$smarty.server.SCRIPT_NAME}?dr=export" download class="export-groups dropdown-item"
+                                id="export-groups" target="_blank" rel="noopener noreferrer">
+                                <i class="bi bi-upload me-1"></i>{translate key="Export"}
+                            </a>
+                        </li>
+                    {/if}
                 </ul>
+                {/if}
             </div>
         </div>
 
@@ -103,8 +109,12 @@
                                     {/if}
                                 </td>
                             {/if}
-                            <td><a href="#"
-                                    class="update groupAdmin link-primary">{$group->AdminGroupName|default:$chooseText}</a>
+                            <td>{if $CanChangeRoles}
+                                    <a href="#"
+                                        class="update groupAdmin link-primary">{$group->AdminGroupName|default:$chooseText}</a>
+                                {else}
+                                    {$group->AdminGroupName|default:$chooseText}
+                                {/if}
                             </td>
                             <td>{if $group->IsDefault}
                                     <i class="bi bi-check-circle text-success"></i>
@@ -451,6 +461,7 @@
     </div>
     {/if}
 
+    {if $CanChangeRoles}
     <div class="modal fade" id="groupAdminDialog" tabindex="-1" role="dialog" aria-labelledby="groupAdminDialogLabel"
         aria-hidden="true">
         <div class="modal-dialog">
@@ -481,7 +492,9 @@
             </form>
         </div>
     </div>
+    {/if}
 
+    {if $CanImportGroups}
     <div id="importGroupsDialog" class="modal" tabindex="-1" role="dialog" aria-labelledby="importGroupsModalLabel"
         aria-hidden="true">
         <form id="importGroupsForm" class="form" role="form" method="post" enctype="multipart/form-data"
@@ -535,6 +548,7 @@
             </div>
         </form>
     </div>
+    {/if}
 
     {csrf_token}
 

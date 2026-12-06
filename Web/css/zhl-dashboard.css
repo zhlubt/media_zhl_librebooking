@@ -142,6 +142,15 @@
 .zhl-dash .zhl-keep input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--green-dark, #007a50); flex: none; cursor: pointer; }
 .zhl-dash .zhl-keep input[type=checkbox]:not(:checked) ~ .zhl-keep-label { opacity: .45; text-decoration: line-through; }
 .zhl-dash .zhl-keep-label { transition: opacity .12s; }
+/* Mengenfeld an einer Bundle-Position (qty_min/qty_max gesetzt, Migration 025). */
+.zhl-dash input.zhl-qty { width: 4.2em; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 14px; }
+
+/* Vorschau der konkret zugeteilten Einheiten im Bundle-Formular (S1, 08/2026). Bewusst abgesetzt,
+   damit klar ist: das ist keine weitere Auswahl, sondern das Ergebnis der bisherigen Eingaben. */
+.zhl-dash .zhl-devpreview { margin-top: 12px; padding: 10px 12px; border: 1px solid #d9e6dd; border-radius: 8px; background: #f4faf6; }
+.zhl-dash .zhl-devlist { list-style: none; margin: 4px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.zhl-dash .zhl-devlist li { font-size: 14px; font-weight: 600; padding-left: 16px; position: relative; }
+.zhl-dash .zhl-devlist li::before { content: '\2022'; position: absolute; left: 4px; color: #009260; }
 .zhl-dash .zhl-it-link { font-weight: 600; color: var(--text); }
 .zhl-dash .zhl-it-link:hover { color: var(--zg); }
 .zhl-dash .zhl-opt { font-size: 11px; color: var(--muted); background: var(--bg-soft); border-radius: 20px; padding: 1px 8px; }
@@ -270,6 +279,12 @@
 .zhl-dash .zhl-wg-cell { height: 40px; border-bottom: 1px solid #edf2f7; border-right: 1px solid #edf2f7; transition: background .12s ease; }
 .zhl-dash .zhl-wg-cell.s-free { background: #f0fff4; cursor: pointer; }
 .zhl-dash .zhl-wg-cell.s-free:hover { background: #c6f6d5; }
+.zhl-dash .zhl-wg-cell.s-alt { background: #fff7e6; cursor: pointer; }
+.zhl-dash .zhl-wg-cell.s-alt:hover { background: #ffe8bf; }
+/* altx = nur noch ein ANDERES MODELL desselben Typs frei (Migration 022). Kräftigeres Orange als
+   s-alt, damit „andere Quest 3" und „stattdessen eine Pico" auf einen Blick unterscheidbar sind. */
+.zhl-dash .zhl-wg-cell.s-altx { background: #ffe3c2; cursor: pointer; }
+.zhl-dash .zhl-wg-cell.s-altx:hover { background: #ffd29e; }
 .zhl-dash .zhl-wg-cell.s-busy { background: #fee2e2; }
 .zhl-dash .zhl-wg-cell.s-past { background: #fafbfc; background-image: repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(45,55,72,.04) 6px, rgba(45,55,72,.04) 7px); }
 .zhl-dash .zhl-wg-cell.s-closed { background: #f1f3f5; cursor: not-allowed; }
@@ -278,7 +293,7 @@
 .zhl-dash .zhl-wg-tp { font-size: .85em; }
 .zhl-dash .zhl-wg-legend { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
 .zhl-dash .zhl-wg-legend .lg { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid rgba(0,0,0,.06); }
-.zhl-dash .lg-free { background: #f0fff4; } .zhl-dash .lg-busy { background: #fee2e2; }
+.zhl-dash .lg-free { background: #f0fff4; } .zhl-dash .lg-alt { background: #fff7e6; } .zhl-dash .lg-altx { background: #ffe3c2; } .zhl-dash .lg-busy { background: #fee2e2; }
 .zhl-dash .lg-past { background: #eef1f4; } .zhl-dash .lg-sel { background: #009260; }
 
 /* Monats-Kalender (Tagesmodus) — Studio-Look wie das Wochen-Raster. */
@@ -290,13 +305,22 @@
 .zhl-dash .zhl-monthgrid tbody tr:last-child .zhl-mg-cell { border-bottom: none; }
 .zhl-dash .zhl-mg-cell.s-free { background: #f0fff4; cursor: pointer; }
 .zhl-dash .zhl-mg-cell.s-free:hover { background: #c6f6d5; }
+.zhl-dash .zhl-mg-cell.s-alt { background: #fff7e6; color: #92400e; cursor: pointer; }
+.zhl-dash .zhl-mg-cell.s-alt:hover { background: #ffe8bf; }
 .zhl-dash .zhl-mg-cell.s-busy { background: #fee2e2; color: #b91c1c; }
 .zhl-dash .zhl-mg-cell.s-past { background: #fafbfc; color: #cbd5e0; background-image: repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(45,55,72,.04) 6px, rgba(45,55,72,.04) 7px); }
 .zhl-dash .zhl-mg-cell.s-closed { background: #f1f3f5; color: #cbd5e0; cursor: not-allowed; }
 .zhl-dash .zhl-mg-cell.out { color: #cbd5e0; }
 .zhl-dash .zhl-mg-cell.out.s-free { background: #f8fdfa; }
+.zhl-dash .zhl-mg-cell.s-altx { background: #ffe3c2; color: #7c2d12; cursor: pointer; }
+.zhl-dash .zhl-mg-cell.s-altx:hover { background: #ffd29e; }
+.zhl-dash .zhl-mg-cell.out.s-alt { background: #fffdf7; }
+.zhl-dash .zhl-mg-cell.out.s-altx { background: #fff8f0; }
 .zhl-dash .zhl-mg-cell.wknd:not(.sel) { color: #007a50; }
 .zhl-dash .zhl-mg-cell.sel { background: #009260 !important; color: #fff !important; font-weight: 600; }
+/* Start-Tag gewählt, End-Tag steht aus (auch nach dem Blättern in einen anderen Monat). */
+.zhl-dash .zhl-mg-cell.sel.anchor { box-shadow: inset 0 0 0 3px #00653f; }
+.zhl-dash .zhl-monthgrid[aria-busy="true"] tbody { opacity: .5; transition: opacity .12s ease; }
 
 /* Kompakter Abhol-Picker: Tag-Chips + scrollbare Zeit-Pills. */
 .zhl-dash .zhl-pickup-daybar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -323,3 +347,26 @@
 @keyframes zhl-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-7px); } }
 .zhl-dash .zhl-frost-title { font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
 .zhl-dash .zhl-frost-text { font-size: 14px; color: var(--text2); line-height: 1.5; }
+
+/* „Eigenes Paket" (11/2026): Korb-Knopf auf der Gerätekarte + Korb-Leiste unten. */
+.zhl-dash .zhl-card-foot { flex-wrap: wrap; }
+.zhl-dash .zhl-card-foot > .zhl-muted { flex: 1 1 auto; }
+.zhl-dash .zhl-card-foot > .zhl-paket-add { order: 1; }
+.zhl-dash .zhl-card-foot > a.zhl-btn { order: 2; }
+.zhl-dash .zhl-paket-add.is-in { background: #f0fdf4; border-color: var(--zg); color: var(--zg-d); }
+.zhl-dash.zhl-paketwrap { margin-top: 0; }
+.zhl-dash .zhl-paketbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1040; width: min(720px, calc(100vw - 32px)); background: #fff; border: 1px solid var(--border); border-top: 3px solid var(--zg); border-radius: 12px; box-shadow: 0 10px 30px rgba(45,55,72,.18); padding: 12px 14px; max-height: 60vh; overflow-y: auto; }
+.zhl-dash .zhl-paketbar[hidden] { display: none; }
+.zhl-dash .zhl-paketbar-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; color: var(--text); }
+.zhl-dash .zhl-paket-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.zhl-dash .zhl-paket-list li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #edf2f7; font-size: 14px; color: var(--text); }
+.zhl-dash .zhl-paket-list li:last-child { border-bottom: none; }
+.zhl-dash .zhl-paket-name { flex: 1 1 auto; min-width: 0; }
+.zhl-dash .zhl-paket-name small { color: var(--muted); margin-left: 6px; }
+.zhl-dash .zhl-paket-qty { display: inline-flex; align-items: center; gap: 4px; }
+.zhl-dash .zhl-paket-qty button { width: 28px; height: 28px; border: 1px solid var(--border); background: #fff; border-radius: 7px; cursor: pointer; color: var(--text); line-height: 1; }
+.zhl-dash .zhl-paket-qty button:disabled { opacity: .4; cursor: not-allowed; }
+.zhl-dash .zhl-paket-qty output { min-width: 22px; text-align: center; font-weight: 600; }
+.zhl-dash .zhl-paket-del { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 0 4px; }
+.zhl-dash .zhl-paketbar-actions { display: flex; justify-content: flex-end; gap: 8px; }
+body.zhl-has-paketbar { padding-bottom: 220px; }

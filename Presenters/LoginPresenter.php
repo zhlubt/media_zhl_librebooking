@@ -92,16 +92,6 @@ class LoginPresenter
             return;
         }
 
-        $server = ServiceLocator::GetServer();
-        $loginCookie = $server->GetCookie(CookieKeys::PERSIST_LOGIN);
-
-        if ($this->IsCookieLogin($loginCookie)) {
-            if ($this->authentication->CookieLogin($loginCookie, new WebLoginContext(new LoginData(true)))) {
-                $this->_Redirect();
-                return;
-            }
-        }
-
         $allowRegistration = Configuration::Instance()->GetKey(ConfigKeys::REGISTRATION_ALLOW_SELF, new BooleanConverter());
         $allowAnonymousSchedule = Configuration::Instance()->GetKey(ConfigKeys::PRIVACY_VIEW_SCHEDULES, new BooleanConverter());
         $allowGuestBookings = Configuration::Instance()->GetKey(ConfigKeys::PRIVACY_ALLOW_GUEST_RESERVATIONS, new BooleanConverter());
@@ -114,7 +104,6 @@ class LoginPresenter
         $showForgot = (!$resetDisabled && $this->authentication->ShowForgotPasswordPrompt() && !$hideLogin);
 
         $showPasswordPrompt   = ($this->authentication->ShowPasswordPrompt() && !$hideLogin);
-        $showPersistLogin     = ($this->authentication->ShowPersistLoginPrompt() && !$hideLogin);
         $showUsernamePrompt   = ($this->authentication->ShowUsernamePrompt() && !$hideLogin);
 
         $this->_page->SetShowRegisterLink($showRegisterLink);
@@ -122,7 +111,6 @@ class LoginPresenter
 
         $this->_page->ShowForgotPasswordPrompt($showForgot);
         $this->_page->ShowPasswordPrompt($showPasswordPrompt);
-        $this->_page->ShowPersistLoginPrompt($showPersistLogin);
         $this->_page->ShowUsernamePrompt($showUsernamePrompt);
         $registrationUrl = $this->authentication->GetRegistrationUrl();
         $this->_page->SetRegistrationUrl($showRegisterLink ? $registrationUrl : null);
@@ -138,7 +126,7 @@ class LoginPresenter
         $oauth2Enabled    = Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_OAUTH2_LOGIN_ENABLED, new BooleanConverter());
 
         $this->_page->SetGoogleUrl($googleEnabled ? $this->GetGoogleUrl() : null);
-        $this->_page->SetMicrosoftUrl($microsoftEnabled ? $this->GetMicrosoftUrl() : null);
+        $this->_page->SetMicrosoftUrl($microsoftEnabled ? $this->GetMicrosoftUrl($this->_page->GetResumeUrl()) : null);
         $this->_page->SetFacebookUrl($facebookEnabled ? $this->GetFacebookUrl() : null);
         $this->_page->SetKeycloakUrl($keycloakEnabled ? $this->GetKeycloakUrl() : null);
         $this->_page->SetOauth2Url($oauth2Enabled ? $this->GetOauth2Url() : null);
@@ -163,7 +151,7 @@ class LoginPresenter
         }
 
         if ($isValid) {
-            $context = new WebLoginContext(new LoginData($this->_page->GetPersistLogin(), $this->_page->GetSelectedLanguage()));
+            $context = new WebLoginContext(new LoginData(language: $this->_page->GetSelectedLanguage()));
             $this->authentication->Login($id, $context);
             $this->_Redirect();
         } else {
@@ -238,11 +226,6 @@ class LoginPresenter
         LoginRedirector::Redirect($this->_page);
     }
 
-    private function IsCookieLogin($loginCookie)
-    {
-        return !empty($loginCookie);
-    }
-
     private function SetSelectedLanguage()
     {
         $requestedLanguage = $this->_page->GetRequestedLanguage();
@@ -309,7 +292,7 @@ class LoginPresenter
      * Checks in the config files if microsoft authentication is active creating the url if true with the respective keys
      * Returns the created microsoft url for the authentication
      */
-    public function GetMicrosoftUrl()
+    public function GetMicrosoftUrl(?string $state = null)
     {
 
         $tenantId = Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_TENANT_ID);
@@ -325,8 +308,12 @@ class LoginPresenter
             'prompt' => 'select_account'
         ];
 
-        $MicrosoftUrl = $baseUrl . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
-        return $MicrosoftUrl;
+        if (!empty($state)) {
+            $params['state'] = $state;
+        }
+
+        return $baseUrl . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+
     }
 
     /**

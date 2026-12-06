@@ -167,10 +167,11 @@
           <label for="password" data-en="Password">Passwort</label>
           <div class="input-wrap">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <input id="password" type="password" required minlength="8" {formname key=PASSWORD}
-                   placeholder="mindestens 8 Zeichen" data-en-ph="at least 8 characters" autocomplete="new-password">
+            <input id="password" type="password" required minlength="{$PasswordMinLength}" {formname key=PASSWORD}
+                   placeholder="mindestens {$PasswordMinLength} Zeichen" data-en-ph="at least {$PasswordMinLength} characters" autocomplete="new-password">
           </div>
-          <p class="hint" data-en="At least 8 characters. This is your own lending password.">Mindestens 8 Zeichen. Das ist Ihr eigenes Ausleih-Passwort.</p>
+          {* ZHL: Regeltext aus ZhlPasswordPolicy, also immer passend zur Config. *}
+          <p class="hint" data-en="{$PasswordRulesEn|escape} This is your own lending password.">{$PasswordRulesDe|escape} Das ist Ihr eigenes Ausleih-Passwort.</p>
         </div>
 
         {* Captcha ist deaktiviert (E-Mail-Bestätigung übernimmt den Schutz) — Feld bleibt als No-Op, falls
@@ -221,5 +222,7 @@
   (function(){ try { var s = localStorage.getItem("zhlLang"); if (s === "en") applyLang("en"); } catch(e){} })();
 </script>
 {/literal}
+<!-- ZHL: "Seite in Entwicklung"-Badge + Problem-Melder (Übergangszeit) -->
+<script src="scripts/zhl-feedback.js" data-endpoint="zhl-feedback-submit.php"></script>
 </body>
 </html>

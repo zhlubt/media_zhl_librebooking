@@ -35,6 +35,7 @@ This file contains essential information for AI coding agents working on the Lib
 /Pages                   Page binding and workflow logic
 /Presenters              Application logic and page population
 /plugins                 Plugin architecture (various types)
+/src                     PSR-4 autoloaded code, namespace LibreBooking\ (migration in progress)
 /tests                   PHPUnit test suite
 /tpl                     Smarty templates
 /tpl_c                   Template cache (auto-generated, not tracked)
@@ -48,7 +49,7 @@ This file contains essential information for AI coding agents working on the Lib
 
 ### Prerequisites
 
-- PHP >= 8.2 with extensions: ctype, curl, fileinfo, json, ldap, mbstring, mysqli, openssl, pdo, pdo_mysql, tokenizer, xml
+- PHP >= 8.2 with extensions: ctype, curl, fileinfo, intl, json, ldap, mbstring, mysqli, openssl, pdo, pdo_mysql, tokenizer, xml
 - Optional PHP extensions: bcmath, gd
 - Composer for dependency management
 - MySQL >= 8.0 (2018) or MariaDB >= 10.6 (2021) for database
@@ -164,8 +165,11 @@ composer phpunit
 composer phpunit -- --testsuite domain
 composer phpunit -- --testsuite application
 
-# Run integration tests (requires database)
+# Run integration tests (CI-only: the smoke test overwrites config/config.php)
 composer test:integration
+
+# Run only the database integration tests (safe locally; see "Test Database Setup")
+composer test:integration:db
 ```
 
 Configuration: `phpunit.xml.dist`
@@ -177,10 +181,13 @@ Test suites available:
 - `domain` - Domain layer tests
 - `plugins` - Plugin tests
 - `presenters` - Presenter tests
+- `src` - Tests for PSR-4 code under `src/`
 - `webservice` / `webservices` - API tests
 - `integration` - Integration tests (requires database setup)
 
-**Important**: Integration tests require a configured database. Set up config.php before running.
+**Important**: Integration tests require a database. The HTTP smoke test is
+CI-only; the database tests in `tests/Integration/Database/` can run locally
+(see "Test Database Setup").
 
 ### Combined Testing
 
@@ -264,6 +271,64 @@ Configuration: `build.xml`
 - Each page should have a class in `/Pages`
 - Each page class should have a presenter in `/Presenters`
 - Related code grouped in directories with `namespace.php` for easy inclusion
+  (legacy pattern; new self-contained code uses PSR-4 in `/src` — see
+  "PSR-4 Migration" below)
+
+### PSR-4 Migration (`src/` directory)
+
+The project is gradually migrating from `require_once` include chains to
+Composer PSR-4 autoloading. `composer.json` maps the `LibreBooking\` namespace
+to `src/`, and CI runs `composer dump-autoload --optimize --strict-psr`, so
+everything under `src/` must be strictly PSR-4 compliant.
+
+**Where new code goes**:
+
+- **New self-contained classes** (value objects, helpers, services that do not
+  extend or implement anything from the legacy include system) go in `src/`
+  under the `LibreBooking\` namespace.
+- **Code extending an existing legacy subsystem** (a new Presenter, Page, or a
+  class implementing a legacy global interface) stays in the existing
+  directory layout for now. The legacy `namespace.php` include chains
+  reference global class names and cannot see namespaced classes.
+
+**Rules for code in `src/`**:
+
+- Exactly one class, enum, interface, or trait per file; the filename must
+  match the type name.
+- The namespace mirrors the path: `src/Application/Authentication/Foo.php`
+  declares `LibreBooking\Application\Authentication\Foo`.
+- Start every file with `declare(strict_types=1);`.
+- Never add the legacy trees (`lib/`, `Domain/`, `Pages/`, etc.) to the PSR-4
+  autoload mapping in `composer.json` — they are not PSR-4 compliant and the
+  strict CI check will fail.
+- Run `composer dump-autoload` after adding or moving files (never commit
+  anything under `vendor/`).
+- Tests live in `tests/src/`, mirroring the source path, and are namespaced
+  `LibreBooking\Tests\...` (mapped via `autoload-dev`). The strict CI autoload
+  check enforces that test namespaces and class names match their paths. Run
+  them alone with `composer phpunit -- --testsuite src`.
+
+**Migrating a legacy file to `src/`**:
+
+1. Split multi-type files so each class/enum gets its own file.
+2. Add the namespace and update every call site with `use` imports.
+3. Delete the old file from the legacy tree.
+4. Move the class's tests to `tests/src/` and namespace them
+   `LibreBooking\Tests\...` (see Testing Strategy).
+5. Web entry points (`Web/*.php`) must keep
+   `require_once ROOT_DIR . 'lib/Common/namespace.php';` in addition to
+   `require_once ROOT_DIR . 'vendor/autoload.php';`. The Composer autoloader
+   cannot load legacy global classes such as `Configuration` and `Log`, and
+   the legacy bootstrap also registers the global exception handler. Dropping
+   it causes fatals that only appear at runtime (see the OAuth regression in
+   PR #1552).
+6. When changing an entry point's bootstrap, add an entry-point-level
+   regression test that executes the script in a subprocess (see
+   `tests/Web/MicrosoftAuthEntryPointTest.php` for the pattern).
+
+`src/` is already covered by php-cs-fixer, PHPStan (`phpstan.neon` and
+`phpstan_next.neon` list it in `paths`), release packaging, and phplint, so no
+per-PR tooling changes are needed when adding files there.
 
 ### Naming Conventions
 
@@ -287,7 +352,6 @@ Configuration: `build.xml`
 **Important**: The main development branch is `develop`, NOT `main` or `master`.
 
 - **develop** - Active development, latest beta code
-- **master** - Stable releases only
 - Feature branches: `feature/description-of-feature`
 - Bugfix branches: `bugfix/issue-number-description`
 
@@ -323,7 +387,7 @@ Follow conventional commits format:
 
 **Rules**:
 
-- Header max 72 characters
+- Header, body and footer lines max 72 characters (enforced by commitlint)
 - Use imperative, present tense ("change" not "changed")
 - Reference GitHub issues in footer (e.g., `Closes: #123`)
 - Breaking changes: Start footer with `BREAKING CHANGE:`
@@ -447,7 +511,8 @@ composer preflight
    - Create page class in `/Pages/`
    - Create presenter in `/Presenters/`
    - Create template in `/tpl/`
-   - Add domain logic in `/Domain/` or `/lib/Application/`
+   - Add domain logic in `/Domain/` or `/lib/Application/`; prefer `/src/`
+     for new self-contained classes (see "PSR-4 Migration" above)
 
 3. Add tests in `/tests/` matching the directory structure
 
@@ -630,6 +695,7 @@ chmod 755 tpl_c tpl uploads
 - Keep tests fast and isolated
 - Test file location should mirror source file structure
 - Name test files and test classes after the class under test with a `Test` suffix (for example, `Pages/Admin/ManageUsersPage.php` -> `tests/Pages/Admin/ManageUsersPageTest.php`)
+- Tests for PSR-4 code under `src/` go in `tests/src/` mirroring the source path, and are namespaced `LibreBooking\Tests\...` via the `autoload-dev` mapping (for example, `src/Application/Authentication/MicrosoftOAuthCallback.php` -> `tests/src/Application/Authentication/MicrosoftOAuthCallbackTest.php` declaring `LibreBooking\Tests\Application\Authentication\MicrosoftOAuthCallbackTest`)
 - Prefer one primary test file per source class; add extra files only when a clear separation is needed
 
 ### Integration Tests
@@ -637,15 +703,39 @@ chmod 755 tpl_c tpl uploads
 - Require database setup
 - Test actual database interactions
 - Located in `/tests/Integration/`
-- Run separately with `composer test:integration`
+- Run separately with `composer test:integration` (CI) or
+  `composer test:integration:db` (database tests only, safe locally)
+- Database tests extend `tests/Integration/Database/DatabaseTestCase.php`,
+  connect using the `LB_TEST_DB_*` environment variables, never touch
+  `config/config.php`, and are skipped when `LB_TEST_DB_USER` is not set
 
 ### Test Database Setup
 
-For integration tests:
+`tests/Integration/setup-test-database.sh` drops and recreates the test
+database (schema, upgrades, base data and sample data). CI uses the same
+script. It only accepts database names ending in `_test`.
 
-1. Copy config template: `cp config/config.dist.php config/config.php`
-2. Configure test database credentials in config.php
-3. Run database setup scripts or use Phing
+To run the database tests locally:
+
+1. Create a test database user (as a MariaDB/MySQL admin):
+
+   ```sql
+   CREATE USER 'lbtest'@'localhost' IDENTIFIED BY 'lbtest';
+   CREATE USER 'lbtest'@'127.0.0.1' IDENTIFIED BY 'lbtest';
+   GRANT ALL ON librebooking_test.* TO 'lbtest'@'localhost', 'lbtest'@'127.0.0.1';
+   ```
+
+2. Set up the database and run the tests:
+
+   ```bash
+   export LB_TEST_DB_USER=lbtest LB_TEST_DB_PASSWORD=lbtest
+   tests/Integration/setup-test-database.sh
+   composer test:integration:db
+   ```
+
+Optional variables: `LB_TEST_DB_HOST` (default `127.0.0.1`),
+`LB_TEST_DB_NAME` (default `librebooking_test`) and `LB_TEST_DB_PORT`
+(default and only supported value `3306`).
 
 ### Coverage
 
@@ -708,6 +798,11 @@ Output: `docs/build/html/`
 8. **Email template files** - Validate template filenames before using them in
    filesystem paths; follow the existing `ManageEmailTemplatesPresenter`
    validation pattern
+9. **External links opening in a new tab** - Any `target="_blank"` link to an
+   external, third-party-controlled origin must include
+   `rel="noopener noreferrer"` to prevent tabnabbing (the opened page gaining
+   access to `window.opener`). Internal/same-origin links (downloads,
+   exports, self-hosted URLs) don't need it.
 
 ## Performance Considerations
 
@@ -741,7 +836,7 @@ Plugins extend LibreBooking functionality:
 - **Main Repository**: <https://github.com/LibreBooking/librebooking>
 - **Live Demo**: <https://librebooking-demo.fly.dev/>
 - **Discord Community**: <https://discord.gg/4TGThPtmX8>
-- **Wiki**: <https://github.com/LibreBooking/librebooking/wiki>
+- **Documentation**: <https://librebooking.readthedocs.io/en/latest/>
 - **Docker Image**: <https://github.com/LibreBooking/docker>
 - **Issue Tracker**: <https://github.com/LibreBooking/librebooking/issues>
 

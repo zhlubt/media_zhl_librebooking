@@ -6,6 +6,7 @@
  *   - Übergabe-Modus: persönliche Abholung (Termin Pflicht) | am Ablageort abholen | nicht nötig
  *   - Einweisung: keine | möglich | notwendig
  *   - Hauspost-Versand erlaubt (eigenständiges Flag, unabhängig vom Übergabe-Modus)
+ *   - Hausdienst erlaubt (große Teile, einzeln beauftragter Transport; 2026-10-21)
  *   - Abhol- und Rückgabeort (Freitext)
  *
  * Steuert direkt den Buchungspfad: „persönliche Abholung" erzwingt einen Abholtermin
@@ -24,7 +25,6 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlUebergabeAdminPage extends SecurePage
 {
-    private const TYP_ATTR_ID = 15; // custom_attributes.display_label = 'Geräte-Typ'
 
     public function __construct()
     {
@@ -59,6 +59,11 @@ class ZhlUebergabeAdminPage extends SecurePage
             'notwendig' => 'Notwendig (Pflicht)',
         ];
 
+        // Ablageorte für die Selbst-Rückgabe (Migration 030) — je Gerät freigebbar (Migration 038).
+        // Große Geräte gehören nur ins Videostudio, kleine dürfen auch in den Cateringwagen.
+        $ORTE = $pdo->query('SELECT id, label FROM zhl_return_location WHERE active = 1 ORDER BY id')
+            ->fetchAll(PDO::FETCH_ASSOC);
+
         $flash = null;
         $flashErr = null;
         if ($this->IsPost() && $this->GetForm('action') === 'save') {
@@ -67,8 +72,16 @@ class ZhlUebergabeAdminPage extends SecurePage
             $rueck = is_array($_POST['rueckgabe'] ?? null) ? $_POST['rueckgabe'] : [];
             $einf = is_array($_POST['einfuehrung'] ?? null) ? $_POST['einfuehrung'] : [];
             $hp = is_array($_POST['hauspost'] ?? null) ? $_POST['hauspost'] : [];
+            $hd = is_array($_POST['hausdienst'] ?? null) ? $_POST['hausdienst'] : [];
             $aort = is_array($_POST['abholort'] ?? null) ? $_POST['abholort'] : [];
             $rort = is_array($_POST['rueckgabeort'] ?? null) ? $_POST['rueckgabeort'] : [];
+            $nut = is_array($_POST['max_nutzung'] ?? null) ? $_POST['max_nutzung'] : [];
+            $puf = is_array($_POST['max_puffer'] ?? null) ? $_POST['max_puffer'] : [];
+            $ablage = is_array($_POST['ablageort'] ?? null) ? $_POST['ablageort'] : [];
+            $ortIds = [];
+            foreach ($ORTE as $o) {
+                $ortIds[(int)$o['id']] = true;
+            }
 
             // Nur echte, aktive Geräte zulassen (gegen DB gegengeprüft).
             $valid = [];
@@ -76,11 +89,12 @@ class ZhlUebergabeAdminPage extends SecurePage
                 $valid[(int)$r['resource_id']] = true;
             }
             $up = $pdo->prepare(
-                'INSERT INTO zhl_uebergabe (resource_id, abholung, rueckgabe, einfuehrung, hauspost_allowed, abholort, rueckgabeort, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+                'INSERT INTO zhl_uebergabe (resource_id, abholung, rueckgabe, einfuehrung, hauspost_allowed, hausdienst_allowed, abholort, rueckgabeort, max_nutzung_tage, max_puffer_tage, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
                  ON DUPLICATE KEY UPDATE abholung = VALUES(abholung), rueckgabe = VALUES(rueckgabe),
-                     einfuehrung = VALUES(einfuehrung), hauspost_allowed = VALUES(hauspost_allowed),
-                     abholort = VALUES(abholort), rueckgabeort = VALUES(rueckgabeort), updated_at = NOW()'
+                     einfuehrung = VALUES(einfuehrung), hauspost_allowed = VALUES(hauspost_allowed), hausdienst_allowed = VALUES(hausdienst_allowed),
+                     abholort = VALUES(abholort), rueckgabeort = VALUES(rueckgabeort),
+                     max_nutzung_tage = VALUES(max_nutzung_tage), max_puffer_tage = VALUES(max_puffer_tage), updated_at = NOW()'
             );
             $n = 0;
             $pdo->beginTransaction();
@@ -93,9 +107,25 @@ class ZhlUebergabeAdminPage extends SecurePage
                     $rg = isset($RUECKGABE[$rueck[$rid] ?? '']) ? (string)$rueck[$rid] : 'abgeben';
                     $e = isset($EINF[$einf[$rid] ?? '']) ? (string)$einf[$rid] : 'keine';
                     $hpv = !empty($hp[$rid]) ? 1 : 0;
+                    $hdv = !empty($hd[$rid]) ? 1 : 0;
                     $ao = trim((string)($aort[$rid] ?? ''));
                     $ro = trim((string)($rort[$rid] ?? ''));
-                    $up->execute([$rid, $a, $rg, $e, $hpv, $ao === '' ? null : mb_substr($ao, 0, 200), $ro === '' ? null : mb_substr($ro, 0, 200)]);
+                    $mn = trim((string)($nut[$rid] ?? ''));
+                    $mp = trim((string)($puf[$rid] ?? ''));
+                    $mnv = ($mn === '' || !ctype_digit($mn)) ? null : max(1, min(3650, (int)$mn));
+                    $mpv = ($mp === '' || !ctype_digit($mp)) ? null : max(0, min(365, (int)$mp));
+                    $up->execute([$rid, $a, $rg, $e, $hpv, $hdv, $ao === '' ? null : mb_substr($ao, 0, 200), $ro === '' ? null : mb_substr($ro, 0, 200), $mnv, $mpv]);
+
+                    // Ablageorte je Gerät neu setzen: erst leeren, dann die angehakten schreiben.
+                    // Keine Zeile = keine Selbst-Ablage, dann bleibt nur der persönliche Termin.
+                    $pdo->prepare('DELETE FROM zhl_uebergabe_ablageort WHERE resource_id = ?')->execute([$rid]);
+                    $gewaehlt = is_array($ablage[$rid] ?? null) ? $ablage[$rid] : [];
+                    $insOrt = $pdo->prepare('INSERT INTO zhl_uebergabe_ablageort (resource_id, location_id, created_at) VALUES (?,?,NOW())');
+                    foreach (array_map('intval', $gewaehlt) as $lid) {
+                        if (!empty($ortIds[$lid])) {
+                            $insOrt->execute([$rid, $lid]);
+                        }
+                    }
                     $n++;
                 }
                 $pdo->commit();
@@ -111,13 +141,22 @@ class ZhlUebergabeAdminPage extends SecurePage
             }
         }
 
+        // Fehlt das Attribut, landen unten ALLE Geräte in der Sammelgruppe „(ohne Geräte-Typ)". Das
+        // sah früher wie ein Datenfehler aus — deshalb sagen wir jetzt, woran es liegt.
+        $typAttrId = zhl_geraete_typ_attr_id($pdo);
+        if ($typAttrId <= 0 && $flashErr === null) {
+            $flashErr = 'Das Ressourcen-Attribut „Geräte-Typ" existiert in dieser Installation nicht — '
+                . 'deshalb steht unten jedes Gerät unter „(ohne Geräte-Typ)". Die Einstellungen je Gerät '
+                . 'funktionieren trotzdem.';
+        }
         $rows = $pdo->query(
             "SELECT r.resource_id AS rid, r.name AS name,
                     COALESCE(cav.attribute_value, '(ohne Geräte-Typ)') AS typ,
-                    u.abholung, u.rueckgabe, u.einfuehrung, u.hauspost_allowed, u.abholort, u.rueckgabeort
+                    u.abholung, u.rueckgabe, u.einfuehrung, u.hauspost_allowed, u.hausdienst_allowed, u.abholort, u.rueckgabeort,
+                    u.max_nutzung_tage, u.max_puffer_tage
              FROM resources r
              LEFT JOIN custom_attribute_values cav
-                    ON cav.entity_id = r.resource_id AND cav.custom_attribute_id = " . self::TYP_ATTR_ID . "
+                    ON cav.entity_id = r.resource_id AND cav.custom_attribute_id = " . $typAttrId . "
              LEFT JOIN zhl_uebergabe u ON u.resource_id = r.resource_id
              WHERE r.status_id = 1
              ORDER BY typ, r.name"
@@ -126,6 +165,12 @@ class ZhlUebergabeAdminPage extends SecurePage
         $byType = [];
         foreach ($rows as $r) {
             $byType[$r['typ']][] = $r;
+        }
+
+        // resource_id => [location_id => true]
+        $ablageByRid = [];
+        foreach ($pdo->query('SELECT resource_id, location_id FROM zhl_uebergabe_ablageort') as $a) {
+            $ablageByRid[(int)$a['resource_id']][(int)$a['location_id']] = true;
         }
 
         // Legacy 'abholen' (und NULL/unbekannt) → im Editor als „persönlich" anzeigen, da der
@@ -169,7 +214,6 @@ class ZhlUebergabeAdminPage extends SecurePage
     </h1>
     <div class="d-flex gap-2">
       <a class="btn btn-outline-secondary btn-sm" href="zhl-typeinfo-admin.php"><i class="bi bi-info-circle"></i> Info-Material</a>
-      <a class="btn btn-outline-secondary btn-sm" href="zhl-return-locations-admin.php"><i class="bi bi-geo-alt"></i> Ablageorte</a>
       <a class="btn btn-outline-secondary btn-sm" href="zhl-audit.php"><i class="bi bi-journal-text"></i> Audit-Log</a>
       <button class="btn btn-success btn-sm" type="submit"><i class="bi bi-save"></i> Alle Änderungen speichern</button>
     </div>
@@ -193,6 +237,7 @@ class ZhlUebergabeAdminPage extends SecurePage
       <li><b>Sichere Vorgabe:</b> Geräte ohne Eintrag gelten als <b>Abholung Pflicht</b>, bis Sie sie hier bewusst lockern.</li>
       <li><b>Einweisung</b> <code>Notwendig</code> = ohne Zertifikat/Einführungstermin keine Buchung möglich.</li>
       <li><b>Hauspost-Versand</b> = dieses Gerät darf per Hauspost verschickt werden. Der Haken entscheidet allein, <b>unabhängig vom Übergabe-Modus</b> (auch bei „Am Ablageort" oder „Nicht nötig").</li>
+      <li><b>Hausdienst</b> = große Teile (Flipchart, Pinnwand), die der Hausdienst einzeln anliefert und wieder abholt. Gleiches Formular wie Hauspost, eigener Haken.</li>
     </ul>
   </div>
 
@@ -210,9 +255,13 @@ class ZhlUebergabeAdminPage extends SecurePage
               <th>Übergabe-Modus</th>
               <th>Rückgabe-Modus</th>
               <th>Einweisung</th>
-              <th class="text-center">Hauspost</th>
+              <th class="text-center" title="Kleine Geräte (z. B. Mikrofon) per Hauspost verschicken">Hauspost</th>
+              <th class="text-center" title="Große Teile (Flipchart, Pinnwand) vom Hausdienst bringen lassen">Hausdienst</th>
               <th>Abholort</th>
               <th>Rückgabeort</th>
+              <th title="Wo darf der Nutzer das Gerät selbst ablegen? Nichts angehakt = nur persönliche Rückgabe">Selbst ablegen</th>
+              <th class="text-center" title="Max. Nutzungsdauer in Tagen — leer = globaler Standard">Max&nbsp;Tage</th>
+              <th class="text-center" title="Max. Versatz Abholung/Rückgabe je Seite in Tagen — leer = globaler Standard">Puffer</th>
             </tr>
           </thead>
           <tbody>
@@ -246,8 +295,21 @@ class ZhlUebergabeAdminPage extends SecurePage
               <td class="text-center">
                 <input class="form-check-input" type="checkbox" name="hauspost[<?= $rid ?>]" value="1" <?= !empty($d['hauspost_allowed']) ? 'checked' : '' ?>>
               </td>
+              <td class="text-center">
+                <input class="form-check-input" type="checkbox" name="hausdienst[<?= $rid ?>]" value="1" <?= !empty($d['hausdienst_allowed']) ? 'checked' : '' ?>>
+              </td>
               <td><input class="form-control form-control-sm" type="text" name="abholort[<?= $rid ?>]" maxlength="200" value="<?= $h($d['abholort']) ?>" placeholder="z. B. Raum 4.2.38"></td>
               <td><input class="form-control form-control-sm" type="text" name="rueckgabeort[<?= $rid ?>]" maxlength="200" value="<?= $h($d['rueckgabeort']) ?>" placeholder="z. B. Rückgaberegal"></td>
+              <td style="white-space:nowrap">
+                <?php foreach ($ORTE as $o): $lid = (int)$o['id']; ?>
+                  <label class="form-check form-check-inline me-2 mb-0">
+                    <input class="form-check-input" type="checkbox" name="ablageort[<?= $rid ?>][]" value="<?= $lid ?>" <?= !empty($ablageByRid[$rid][$lid]) ? 'checked' : '' ?>>
+                    <span class="form-check-label small"><?= $h($o['label']) ?></span>
+                  </label>
+                <?php endforeach; ?>
+              </td>
+              <td><input class="form-control form-control-sm text-center" type="number" min="1" max="3650" name="max_nutzung[<?= $rid ?>]" value="<?= $d['max_nutzung_tage'] !== null ? (int)$d['max_nutzung_tage'] : '' ?>" placeholder="Std" style="width:72px"></td>
+              <td><input class="form-control form-control-sm text-center" type="number" min="0" max="365" name="max_puffer[<?= $rid ?>]" value="<?= $d['max_puffer_tage'] !== null ? (int)$d['max_puffer_tage'] : '' ?>" placeholder="Std" style="width:64px"></td>
             </tr>
           <?php endforeach; ?>
           </tbody>

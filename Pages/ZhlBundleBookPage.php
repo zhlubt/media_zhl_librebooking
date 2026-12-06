@@ -10,7 +10,7 @@ require_once(ROOT_DIR . 'Presenters/ZhlBundleBookPresenter.php');
  */
 class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
 {
-    private $presenter;
+    protected $presenter;
 
     public function __construct()
     {
@@ -31,7 +31,18 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
             $this->presenter->AjaxSlots($user);
             return;
         }
+        // AJAX: Monats-Kalender blättern, ohne die Auswahl zu verlieren (monatsübergreifender Zeitraum).
+        if (isset($_GET['ajax']) && $_GET['ajax'] === 'month') {
+            $this->presenter->AjaxMonth($user);
+            return;
+        }
         $this->presenter->PageLoad($user);
+    }
+
+    /** Template dieser Seite — [[ZhlMehrfachBookPage]] setzt ein eigenes davor. */
+    protected function TemplateName(): string
+    {
+        return 'zhl-bundle-book.tpl';
     }
 
     public function BindBundle(array $vm)
@@ -41,7 +52,7 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
         }
         $this->Set('Mode', 'form');
         $this->Set('HideNavBar', false);
-        $this->Display('zhl-bundle-book.tpl');
+        $this->Display($this->TemplateName());
     }
 
     public function BindSuccess(array $vm)
@@ -51,7 +62,7 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
         }
         $this->Set('Mode', 'success');
         $this->Set('HideNavBar', false);
-        $this->Display('zhl-bundle-book.tpl');
+        $this->Display($this->TemplateName());
     }
 
     public function RedirectToDashboard()
@@ -62,6 +73,13 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
     public function RedirectToSuccess(string $query)
     {
         $this->Redirect('zhl-bundle-book.php?' . $query);
+    }
+
+    /** Ein-Positions-Bundle → Weg 2 „mehrere Geräte desselben Typs" (Menge/Modell wählbar). */
+    public function RedirectToMehrfach(string $typeLabel, int $quantity)
+    {
+        $this->Redirect('zhl-mehrfach-book.php?typ=' . rawurlencode($typeLabel)
+            . '&anzahl=' . max(1, $quantity) . '&modell=gleich');
     }
 
     public function RedirectToResourceBooking(int $rid, int $sid)
@@ -80,5 +98,6 @@ interface IZhlBundleBookPage
     public function BindSuccess(array $vm);
     public function RedirectToDashboard();
     public function RedirectToSuccess(string $query);
+    public function RedirectToMehrfach(string $typeLabel, int $quantity);
     public function RedirectToResourceBooking(int $rid, int $sid);
 }

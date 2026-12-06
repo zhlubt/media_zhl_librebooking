@@ -1,6 +1,7 @@
 <?php
 
 require_once(ROOT_DIR . 'Pages/RegistrationPage.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlPasswordPolicy.php');
 
 /**
  * ZHL-Registrierung im Studio-Look (tpl/zhl-register.tpl). Erbt die komplette Registrierungs- und
@@ -66,6 +67,10 @@ class ZhlRegisterPage extends RegistrationPage
         $this->Set('FirstName', $post ? $this->GetFirstName() : '');
         $this->Set('LastName', $post ? $this->GetLastName() : '');
         $this->Set('HideNavBar', true);
+        $rules = ZhlPasswordPolicy::Describe();
+        $this->Set('PasswordRulesDe', $rules['de']);
+        $this->Set('PasswordRulesEn', $rules['en']);
+        $this->Set('PasswordMinLength', ZhlPasswordPolicy::MinLength());
         $this->Display('zhl-register.tpl');
     }
 

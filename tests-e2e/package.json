@@ -1,10 +1,12 @@
 {
   "name": "zhl-librebooking-e2e",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "ZHL E2E tests (Playwright) against the local LibreBooking instance",
+  "description": "ZHL E2E tests (Playwright): local instance + live smoke/lifecycle against media.zhl-ubt.de",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --project=local",
+    "test:live": "playwright test --project=live",
+    "test:live:tour": "playwright test --project=live --grep-invert lifecycle",
     "report": "playwright show-report"
   },
   "devDependencies": {

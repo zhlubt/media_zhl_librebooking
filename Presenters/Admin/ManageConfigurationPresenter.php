@@ -156,15 +156,16 @@ class ManageConfigurationPresenter extends ActionPresenter
         $displayKey = $section ? str_replace("$section.", '', $key) : $key;
 
         $setting = new ConfigSetting(
-            $displayKey,
-            $section ?: null,
-            $value,
-            $meta['type'] ?? 'string',
-            $meta['choices'] ?? '',
-            $meta['label'] ?? '',
-            $meta['description'] ?? '',
-            $isPrivate,
-            $hasEnv
+            Key: $displayKey,
+            Section: $section ?: null,
+            Value: (string)$value,
+            Type: $meta->type,
+            Choices: $meta->choices ?? '',
+            Label: $meta->label ?? '',
+            Description: $meta->description ?? '',
+            IsPrivate: $isPrivate,
+            hasEnv: $hasEnv,
+            AllowCustom: $meta->allowCustom
         );
 
         if ($section) {
@@ -223,6 +224,10 @@ class ManageConfigurationPresenter extends ActionPresenter
             }
         }
 
+        if (!$isPluginConfig) {
+            $mergedSettings = $this->EnableIcsSubscriptionIfNeeded($mergedSettings);
+        }
+
         Log::Debug('Saving %s settings', count($configSettings));
 
         // WriteSettings will handle the proper nesting based on file type
@@ -241,14 +246,50 @@ class ManageConfigurationPresenter extends ActionPresenter
         ServiceLocator::GetDatabase()->Execute($command);
     }
 
-    private function ShouldBeSkipped(string $key, ?array $meta): bool
+    /**
+     * Generates and stores an ICS subscription key when the admin enables ICS
+     * through this settings page without setting a key, so subscription links
+     * do not remain broken until an unrelated schedule/resource/user toggle
+     * triggers key generation.
+     *
+     * @param array $mergedSettings
+     * @return array
+     */
+    private function EnableIcsSubscriptionIfNeeded(array $mergedSettings): array
+    {
+        if (!isset($mergedSettings['ics']) || !is_array($mergedSettings['ics'])) {
+            return $mergedSettings;
+        }
+
+        if (ConfigKeys::hasEnv(ConfigKeys::ICS_SUBSCRIPTION_KEY)) {
+            return $mergedSettings;
+        }
+
+        $icsEnabled = filter_var(
+            $mergedSettings['ics']['enabled'] ?? ConfigKeys::ICS_ENABLED['default'],
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        $newKey = ConfigurationFile::GenerateSubscriptionKeyIfNeeded(
+            $icsEnabled,
+            $mergedSettings['ics']['subscription.key'] ?? ''
+        );
+
+        if ($newKey !== null) {
+            $mergedSettings['ics']['subscription.key'] = $newKey;
+        }
+
+        return $mergedSettings;
+    }
+
+    private function ShouldBeSkipped(string $key, ?ConfigKey $meta): bool
     {
         if ($meta === null) {
             Log::Debug("[CONFIG] No metadata found for key '%s'. Not skipped.", $key);
             return false;
         }
 
-        if ($meta['is_hidden'] ?? false) {
+        if ($meta->isHidden) {
             Log::Debug("[CONFIG] Skipping hidden config key '%s'.", $key);
             return true;
         }
@@ -357,18 +398,9 @@ class ManageConfigurationPresenter extends ActionPresenter
     private function CheckIfScriptUrlMayBeWrong()
     {
         $scriptUrl = Configuration::Instance()->GetScriptUrl();
-        $server = ServiceLocator::GetServer();
-        $currentUrl = $server->GetUrl();
+        $suggestedUrl = ScriptUrlSuggestion::Get($scriptUrl, ServiceLocator::GetServer());
 
-        $maybeWrong = !BookedStringHelper::Contains($scriptUrl, '/Web') && BookedStringHelper::Contains($currentUrl, '/Web');
-        if ($maybeWrong) {
-            $parts = explode('/Web', $currentUrl);
-            $port = $server->GetHeader('SERVER_PORT');
-            $suggestedUrl = ($server->GetIsHttps() ? 'https://' : 'http://')
-                . $server->GetHeader('SERVER_NAME')
-                . ($port == '80' ? '' : $port)
-                . $parts[0]
-                . '/Web';
+        if ($suggestedUrl !== null) {
             $this->page->ShowScriptUrlWarning($scriptUrl, $suggestedUrl);
         }
     }
@@ -413,34 +445,24 @@ class ConfigFileOption
 
 class ConfigSetting
 {
-    public $Key;
-    public $Section;
-    public $Value;
-    public $Type;
-    public $Choices;
-    public $Name;
-    public $Label;
-    public $Description;
-    public $IsPrivate;
-    public $hasEnv;
+    public string $Name;
 
-
-    public function __construct($key, $section, $value, $type = 'string', $choices = '', $label = '', $description = '', $isPrivate = false, $hasEnv = false)
-    {
-        $key = trim($key ?? '');
-        $section = trim($section ?? '');
-        $value = trim($value ?? '');
-
-        $this->Name = $this->encode($key) . '|' . $this->encode($section);
-        $this->Key = $key;
-        $this->Section = $section;
-        $this->Value = $value . '';
-        $this->Type = $type;
-        $this->Choices = $choices;
-        $this->Label = $label;
-        $this->Description = $description;
-        $this->IsPrivate = $isPrivate;
-        $this->hasEnv = $hasEnv;
+    public function __construct(
+        public string $Key,
+        public ?string $Section,
+        public string $Value,
+        public string $Type = 'string',
+        public array|string $Choices = '',
+        public string $Label = '',
+        public string $Description = '',
+        public bool $IsPrivate = false,
+        public bool $hasEnv = false,
+        public bool $AllowCustom = false,
+    ) {
+        $this->Key = trim($Key);
+        $this->Section = trim($Section ?? '');
+        $this->Value = trim($Value);
+        $this->Name = $this->encode($this->Key) . '|' . $this->encode($this->Section);
     }
 
     public static function ParseForm($key, $value)

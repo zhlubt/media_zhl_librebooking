@@ -10,6 +10,8 @@ class GroupAdminManageGroupsPage extends ManageGroupsPage
         parent::__construct();
 
         $this->CanChangeRoles = false;
+        $this->CanImportGroups = false;
+        $this->CanExportGroups = false;
         $this->presenter = new ManageGroupsPresenter(
             $this,
             new GroupAdminGroupRepository(new UserRepository(), ServiceLocator::GetServer()->GetUserSession()),

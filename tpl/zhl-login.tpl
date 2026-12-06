@@ -140,6 +140,13 @@
           </div>
         {/if}
 
+        {if $PasswordUpgradeExpired}
+          <div class="callout">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <p data-en="The time for setting a new password has run out. Please sign in again with your current password, then you can set the new one.">Die Zeit für das neue Passwort ist abgelaufen. Bitte melden Sie sich noch einmal mit Ihrem bisherigen Passwort an, danach können Sie das neue festlegen.</p>
+          </div>
+        {/if}
+
         {if $ShowLoginError}
           <div class="alert-err">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -179,9 +186,8 @@
         {/if}
 
         <div class="row">
-          {if $ShowPersistLoginPrompt}
-            <label class="check"><input type="checkbox" {formname key=PERSIST_LOGIN}> <span data-en="Stay signed in">Angemeldet bleiben</span></label>
-          {else}<span></span>{/if}
+          {* ZHL: „Angemeldet bleiben“ entfällt mit LibreBooking 7.1.0 (GHSA-mvjx-72w3-wqhp). Leerer Span hält das Layout. *}
+          <span></span>
           {if $ShowForgotPasswordPrompt}
             <a class="forgot" href="{$ForgotPasswordUrl}" {if isset($ForgotPasswordUrlNew)}{$ForgotPasswordUrlNew}{/if} data-en="Forgot password?">Passwort vergessen?</a>
           {/if}
@@ -242,5 +248,7 @@
   (function(){ try { var s = localStorage.getItem("zhlLang"); if (s === "en") applyLang("en"); } catch(e){} })();
 </script>
 {/literal}
+<!-- ZHL: "Seite in Entwicklung"-Badge + Problem-Melder (Übergangszeit) -->
+<script src="scripts/zhl-feedback.js" data-endpoint="zhl-feedback-submit.php"></script>
 </body>
 </html>

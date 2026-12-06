@@ -96,3 +96,8 @@ docs/zhl/CREDENTIALS-LOCAL.md
 # ZHL: Zugangsdaten-Scratchpad (statt .env, das LB als Dotenv lädt)
 /.zhl-credentials
 docs/zhl/backups/
+
+# ZHL: nie versionieren — Zugangsdaten-Sicherungen, DB-Schnappschüsse, Personendaten-Exporte
+/.env.bak*
+/*.sql
+docs/zhl/exports/

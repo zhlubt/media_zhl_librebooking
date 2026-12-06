@@ -196,10 +196,10 @@ return [
             'enforce.custom.template' => false,
 
             # Default email address to use for outgoing emails
-            'default.from.address' => '',
+            'default.from.address' => 'no-reply@example.com',
 
             # Default name to use for outgoing emails
-            'default.from.name' => '',
+            'default.from.name' => 'LB',
         ],
 
         #########
@@ -480,6 +480,9 @@ return [
         ##############
 
         'ics' => [
+            # Enable or disable ICS calendar subscription feeds entirely (true/false)
+            'enabled' => true,
+
             # Subscription key secret used for ICS calendar feeds
             'subscription.key' => '',
 
@@ -517,14 +520,17 @@ return [
             # Disable the 'Forgot Password' feature (true/false)
             'disable.reset' => false,
 
-            # Minimum number of letters required in passwords
-            'minimum.letters' => 6,
+            # Minimum number of characters required in passwords
+            'minimum.length' => 8,
 
             # Minimum number of numeric digits required in passwords
-            'minimum.numbers' => 0,
+            'minimum.numbers' => 1,
 
             # Require both upper and lower case characters in passwords (true/false)
-            'upper.and.lower' => false,
+            'upper.and.lower' => true,
+
+            # Minimum number of special characters required in passwords
+            'minimum.specialchar' => 1,
         ],
 
         #########
@@ -532,13 +538,14 @@ return [
         #########
 
         'privacy' => [
-            # Allow unauthenticated users to view schedules (true/false)
+            # Allow public (not logged-in) users to view schedule and calendar pages (true/false)
             'view.schedules' => true,
 
-            # Allow users to view reservation details (true/false)
+            # When true, public (unauthenticated) views show reservation details.
+            # When false (default), public views show only that a slot is occupied with no content. (true/false)
             'view.reservations' => false,
 
-            # Hide user details from general users (true/false)
+            # When true, non-owner/non-admin users see "Private" instead of the organizer name and email (true/false)
             'hide.user.details' => false,
 
             # Hide reservation details from general users (true/false)
@@ -711,21 +718,21 @@ return [
         ######################
 
         'plugins' => [
-            # Comma-separated list of plugin class names to use for authentication
+            # Plugin class name to use for authentication
             # Options: ActiveDirectory, Apache, CAS, Drupal, Krb5, Ldap, Mellon, Moodle, MoodleAdv, Saml, Shibboleth, WordPress
             'authentication' => '',
 
-            # Comma-separated list of plugin class names to use for authorization
+            # Plugin class name to use for authorization
             'authorization' => '',
 
-            # Comma-separated list of plugin class names to handle data export
+            # Plugin class name to handle data export
             'export' => '',
 
             # Comma-separated list of plugin class names for permission management
             # Options: ZhlCertificate
             'permission' => '',
 
-            # Comma-separated list of plugin class names to run after user registration
+            # Plugin class name to run after user registration
             'postregistration' => '',
 
             # Comma-separated list of plugin class names to run before reservation creation
@@ -733,10 +740,10 @@ return [
             'prereservation' => '',
 
             # Comma-separated list of plugin class names to run after reservation is created/updated
-            # Options: PostReservation, ZhlHandoverLink
+            # Options: PostReservationExample, ZhlHandoverLink
             'postreservation' => '',
 
-            # Comma-separated list of plugin class names to apply custom styling logic
+            # Plugin class name to apply custom styling logic
             'styling' => '',
         ],
 

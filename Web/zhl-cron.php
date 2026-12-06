@@ -45,15 +45,17 @@ $jobs = [
     'autorelease.php',
     'zhl_overdue.php',   // ZHL Phase C: Overdue-/Rückgabe-Eskalation (F34)
     'zhl_einfuehrung_report.php',  // ZHL: Wochenreport Einführungs-/Übergabetermine (Guard: Mo 08:00, 1×/Woche)
+    'zhl_ablage_erinnerung.php',   // ZHL: ungeprüfte Abgaben am Ablageort (Guard: Mo-Fr ab 07:30, 1×/Tag)
     // 'sessioncleanup.php', 'deleteolddata.php'  -> seltener, separat planen
 ];
 
-// Optional: nur EINEN Job laufen lassen (?only=<dateiname.php>), gegen die feste Liste gewhitelistet.
-// Erlaubt einen Scheduler, der gezielt nur z.B. den Wochenreport anstößt, ohne die übrigen Jobs
-// (Reminder/Mahnungen) auszulösen. Unbekannte Werte → keine Jobs (sicher).
+// Optional: nur bestimmte Jobs laufen lassen (?only=a.php oder ?only=a.php,b.php), gegen die feste
+// Liste gewhitelistet. Erlaubt einen Scheduler, der gezielt z.B. Wochenreport und Ablage-Erinnerung
+// anstößt, ohne die übrigen Jobs (Reminder/Mahnungen) auszulösen. Unbekannte Werte → übersprungen.
 $only = (string)($_GET['only'] ?? '');
 if ($only !== '') {
-    $jobs = in_array($only, $jobs, true) ? [$only] : [];
+    $wanted = array_filter(array_map('trim', explode(',', $only)));
+    $jobs = array_values(array_filter($jobs, static fn(string $j): bool => in_array($j, $wanted, true)));
 }
 
 $php = PHP_BINARY ?: 'php';

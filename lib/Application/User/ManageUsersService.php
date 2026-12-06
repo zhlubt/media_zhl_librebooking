@@ -17,7 +17,7 @@ interface IManageUsersService
      * @param $homePageId int
      * @param $extraAttributes array|string[]
      * @param $customAttributes array|AttributeValue[]
-     * @return User
+     * @return User|null null when the current session is not an application administrator
      */
     public function AddUser(
         $username,
@@ -41,7 +41,7 @@ interface IManageUsersService
      * @param $timezone string
      * @param $extraAttributes string[]|array
      * @param $customAttributes AttributeValue[]
-     * @return User
+     * @return User|null null when the current session is not an application administrator
      */
     public function UpdateUser($userId, $username, $email, $firstName, $lastName, $timezone, $extraAttributes, $customAttributes);
 
@@ -134,6 +134,13 @@ class ManageUsersService implements IManageUsersService
         $extraAttributes,
         $customAttributes
     ) {
+        $currentUser = ServiceLocator::GetServer()->GetUserSession();
+        if (!$currentUser->IsAdmin) {
+            // only application administrators may create accounts
+            Log::Error('AddUser denied. UserId=%s is not an application administrator', $currentUser->UserId);
+            return null;
+        }
+
         $user = $this->registration->Register(
             $username,
             $email,
@@ -152,6 +159,13 @@ class ManageUsersService implements IManageUsersService
 
     public function ChangeAttribute($userId, $attributeValue)
     {
+        $currentUser = ServiceLocator::GetServer()->GetUserSession();
+        if (!$currentUser->IsAdmin) {
+            // only application administrators may change user attributes
+            Log::Error('ChangeAttribute denied. UserId=%s is not an application administrator. Target UserId=%s', $currentUser->UserId, $userId);
+            return;
+        }
+
         $user = $this->userRepository->LoadById($userId);
         $user->ChangeCustomAttribute($attributeValue);
         $this->userRepository->Update($user);
@@ -159,6 +173,13 @@ class ManageUsersService implements IManageUsersService
 
     public function ChangeAttributes($userId, $attributes)
     {
+        $currentUser = ServiceLocator::GetServer()->GetUserSession();
+        if (!$currentUser->IsAdmin) {
+            // only application administrators may change user attributes
+            Log::Error('ChangeAttributes denied. UserId=%s is not an application administrator. Target UserId=%s', $currentUser->UserId, $userId);
+            return;
+        }
+
         $user = $this->userRepository->LoadById($userId);
         foreach ($attributes as $attribute) {
             $user->ChangeCustomAttribute($attribute);
@@ -169,6 +190,12 @@ class ManageUsersService implements IManageUsersService
     public function DeleteUser($userId, $notify = true)
     {
         $currentUser = ServiceLocator::GetServer()->GetUserSession();
+        if (!$currentUser->IsAdmin) {
+            // only application administrators may delete accounts
+            Log::Error('DeleteUser denied. UserId=%s is not an application administrator. Target UserId=%s', $currentUser->UserId, $userId);
+            return;
+        }
+
         if ($currentUser->UserId == $userId) {
             // don't delete own account
             return;
@@ -193,6 +220,13 @@ class ManageUsersService implements IManageUsersService
 
     public function UpdateUser($userId, $username, $email, $firstName, $lastName, $timezone, $extraAttributes, $customAttributes)
     {
+        $currentUser = ServiceLocator::GetServer()->GetUserSession();
+        if (!$currentUser->IsAdmin) {
+            // only application administrators may update accounts
+            Log::Error('UpdateUser denied. UserId=%s is not an application administrator. Target UserId=%s', $currentUser->UserId, $userId);
+            return null;
+        }
+
         $attributes = new UserAttribute($extraAttributes);
         $user = $this->userRepository->LoadById($userId);
         $user->ChangeName($firstName, $lastName);
@@ -215,7 +249,7 @@ class ManageUsersService implements IManageUsersService
 
     public function ChangeGroups($user, $groupIds)
     {
-        if (is_null($groupIds)) {
+        if (is_null($user) || is_null($groupIds)) {
             return;
         }
 
@@ -245,6 +279,13 @@ class ManageUsersService implements IManageUsersService
 
     public function UpdatePassword($userId, $password)
     {
+        $currentUser = ServiceLocator::GetServer()->GetUserSession();
+        if (!$currentUser->IsAdmin) {
+            // only application administrators may change passwords
+            Log::Error('UpdatePassword denied. UserId=%s is not an application administrator. Target UserId=%s', $currentUser->UserId, $userId);
+            return;
+        }
+
         $user = $this->userRepository->LoadById($userId);
 
         $encrypted = $this->passwordEncryption->EncryptPassword($password);

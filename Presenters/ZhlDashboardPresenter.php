@@ -10,6 +10,7 @@ require_once(ROOT_DIR . 'lib/Application/Attributes/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlAvailabilityService.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleService.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 
 /**
  * Presenter der ZHL-Dashboard-Startseite (verfügbarkeit-first Raster).
@@ -139,6 +140,7 @@ class ZhlDashboardPresenter
 
         $end = $start->AddDays($days);
         $this->page->BindDashboard([
+            'paketInfo' => $this->paketInfo($db, $resourceService, $user),
             'categories' => $categories,
             'rows' => $rows,
             'activeCat' => $activeCat,
@@ -149,10 +151,64 @@ class ZhlDashboardPresenter
             'startInput' => $start->Format('Y-m-d'),
             'days' => $days,
             'isAdmin' => ($user->IsAdmin || $user->IsResourceAdmin || $user->IsScheduleAdmin || $user->IsGroupAdmin),
+            // Ungeprüfte Abgaben am Ablageort (Cateringwagen/Videostudio), Zähler am Knopf „Rückgaben".
+            'ablageOffen' => ($user->IsAdmin || $user->IsResourceAdmin || $user->IsScheduleAdmin || $user->IsGroupAdmin)
+                ? $this->ablageOffen() : 0,
             'rangeLabel' => $start->ToTimezone($tz)->Format('d.m.Y') . ' – '
                 . $end->AddDays(-1)->ToTimezone($tz)->Format('d.m.Y'),
             'totalVisible' => $grid['totalVisible'],
         ]);
+    }
+
+    /** Anzahl ungeprüfter Abgaben am Ablageort; 0, wenn die Tabelle (Migration 040) fehlt. */
+    private function ablageOffen(): int
+    {
+        try {
+            require_once(ROOT_DIR . 'Web/zhl-return-lib.php');
+            return zhl_return_open_batch_count();
+        } catch (Throwable $e) {
+            return 0;
+        }
+    }
+
+    /**
+     * „Eigenes Paket" (11/2026): je buchbarem Gerät die Korb-Zeile, in die es fällt. Gruppiert wird
+     * nach Typ + Modell (zweimal „DJI Mic" angeklickt = 2× DJI Mic); Geräte ohne Modell-Attribut
+     * bilden je eine eigene Zeile. Nicht paketfähig: Geräte ohne Buchungsrecht (CanBook) oder
+     * Geräte-Typ sowie alle Typen mit Studio (Stundenbuchung). `max` = buchbarer Bestand des
+     * Modells — bewusst unabhängig von Suche/Kategorie; verbindlich klemmt die Paketseite.
+     *
+     * @return array<int,array{key:string,label:string,type:string,max:int}>
+     */
+    private function paketInfo($db, ResourceService $resourceService, UserSession $user): array
+    {
+        $typeMap = ZhlBundleResolver::TypeMap();
+        $modelMap = ZhlBundleResolver::ModelMap();
+        $slotTypes = [];
+        $slot = [];
+        $reader = $db->Query(new AdHocCommand("SELECT resource_id FROM zhl_uebergabe WHERE booking_mode = 'slot'"));
+        while ($r = $reader->GetRow()) {
+            $slot[(int)$r['resource_id']] = true;
+            $slotTypes[(string)($typeMap[(int)$r['resource_id']] ?? '')] = true;
+        }
+        $reader->Free();
+        $out = [];
+        $stock = [];
+        foreach ($resourceService->GetAllResources(false, $user) as $res) {
+            $rid = (int)$res->GetId();
+            $type = (string)($typeMap[$rid] ?? '');
+            if (!$res->CanBook || $res->StatusId == ResourceStatus::HIDDEN || trim($type) === '' || isset($slot[$rid]) || isset($slotTypes[$type])) {
+                continue;
+            }
+            $model = (string)($modelMap[$rid] ?? '');
+            $key = trim($model) !== '' ? $type . '|' . $model : 'rid:' . $rid;
+            $stock[$key] = ($stock[$key] ?? 0) + 1;
+            $out[$rid] = ['key' => $key, 'label' => trim($model) !== '' ? trim($model) : (string)$res->GetName(), 'type' => $type, 'max' => 0];
+        }
+        foreach ($out as $rid => $info) {
+            $out[$rid]['max'] = $stock[$info['key']];
+        }
+        return $out;
     }
 
     /**
@@ -166,6 +222,7 @@ class ZhlDashboardPresenter
             ['key' => 'mikro', 'label' => 'Mikrofone', 'label_en' => 'Microphones',
                 'types' => ['Funkmikrofon (mit zwei Sendern)', 'Podcast-Mikrofon', 'Podcast-Mikrofon (Shure)', 'Podcast-Mikrofon (Yeti)'], 'note' => ''],
             ['key' => 'videostudio', 'label' => 'Videostudio', 'label_en' => 'Video studio', 'types' => ['Videostudio'], 'note' => ''],
+            ['key' => 'podcaststudio', 'label' => 'Podcaststudio', 'label_en' => 'Podcast studio', 'types' => ['Podcaststudio'], 'note' => ''],
             ['key' => 'smartphone', 'label' => 'Smartphone-Video-Kit', 'label_en' => 'Smartphone video kit', 'types' => ['Smartphone-Video-Kit'], 'note' => ''],
             ['key' => 'kamera', 'label' => 'Kameras', 'label_en' => 'Cameras',
                 'types' => ['Profi-Kamera', 'Einfache Allround-Kamera', 'Objektiv', 'Gimbal', 'Stativ', 'Kleines Kamerastativ', 'Richtmikrofon'], 'note' => ''],

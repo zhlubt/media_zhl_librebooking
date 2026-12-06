@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>ZHL Selbst-Rückgabe — Ablageort-QR-Codes</title>
+<style>
+  @page { size: A4; margin: 18mm; }
+  body { font-family: system-ui, -apple-system, Arial, sans-serif; color:#1a1a1a; }
+  h1 { color:#009260; font-size:20px; margin:0 0 4px; }
+  .sub { color:#555; font-size:12px; margin:0 0 20px; }
+  .grid { display:flex; gap:24px; flex-wrap:wrap; }
+  .card { flex:1 1 45%; border:2px solid #009260; border-radius:12px; padding:18px;
+          text-align:center; page-break-inside:avoid; }
+  .card h2 { margin:0 0 10px; font-size:22px; color:#007a50; }
+  .card img { width:260px; height:260px; }
+  .card .hint { margin-top:10px; font-size:12px; color:#444; }
+  .steps { margin-top:26px; font-size:12px; color:#333; line-height:1.5; }
+  .steps b { color:#009260; }
+</style>
+</head>
+<body>
+  <h1>ZHL Medienausleihe — Selbst-Rückgabe</h1>
+  <p class="sub">VERALTET seit 06.12.2026: Das aktuelle Schild druckt die Ablageort-Verwaltung (zhl-return-schild.php) mit Live-QR.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Cateringwagen</h2>
+      <img src="qr-cateringwagen.png" alt="QR Cateringwagen">
+      <div class="hint">Bitte die Medien sichtbar in die vorgesehene Box legen und hier fotografieren.</div>
+    </div>
+    <div class="card">
+      <h2>Videostudio</h2>
+      <img src="qr-videostudio.png" alt="QR Videostudio">
+      <div class="hint">Bitte die Medien an der vorgesehenen Ablage platzieren und hier fotografieren.</div>
+    </div>
+  </div>
+
+  <div class="steps">
+    <p><b>So geht's:</b> QR-Code scannen → mit ZHL-Konto einloggen (oder E-Mail-Adresse angeben) →
+    eigene(s) ausgeliehene(s) Gerät(e) auswählen → Foto der Ablage machen → absenden.
+    Die Rückgabe ist damit <b>gemeldet</b>, aber erst nach Sichtprüfung durch das ZHL-Team
+    endgültig abgeschlossen.</p>
+  </div>
+</body>
+</html>

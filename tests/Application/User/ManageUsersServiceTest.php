@@ -48,6 +48,8 @@ class ManageUsersServiceTest extends TestBase
 
     public function testAddsUser()
     {
+        $this->fakeUser->IsAdmin = true;
+
         $fname = 'f';
         $lname = 'l';
         $username = 'un';
@@ -100,8 +102,29 @@ class ManageUsersServiceTest extends TestBase
         $this->assertEquals($userId, $actualUser->Id());
     }
 
+    public function testUpdatesAttribute()
+    {
+        $this->fakeUser->IsAdmin = true;
+
+        $attributeId = 1;
+        $attributeValue = 'value';
+        $userId = 111;
+        $attribute = new AttributeValue($attributeId, $attributeValue);
+
+        $user = new FakeUser($userId);
+
+        $this->userRepo->_User = $user;
+        $this->service->ChangeAttribute($userId, $attribute);
+
+        $this->assertCount(1, $user->GetAddedAttributes());
+        $this->assertEquals($attributeValue, $user->GetAttributeValue($attributeId));
+        $this->assertSame($user, $this->userRepo->_UpdatedUser);
+    }
+
     public function testUpdatesAttributes()
     {
+        $this->fakeUser->IsAdmin = true;
+
         $attributeId = 1;
         $attributeValue = 'value';
         $userId = 111;
@@ -120,6 +143,7 @@ class ManageUsersServiceTest extends TestBase
     public function testDeleteDelegatesToRepositoryAndSendsEmails()
     {
         $this->fakeConfig->SetKey(ConfigKeys::REGISTRATION_NOTIFY_ADMIN, 'true');
+        $this->fakeUser->IsAdmin = true;
 
         $userId = 809;
         $user = new FakeUser($userId);
@@ -144,8 +168,24 @@ class ManageUsersServiceTest extends TestBase
         $this->assertEquals($userId, $this->userRepo->_DeletedUserId);
     }
 
+    public function testDeleteIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::REGISTRATION_NOTIFY_ADMIN, 'true');
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $userId = 809;
+
+        $this->service->DeleteUser($userId);
+
+        $this->assertNull($this->userRepo->_DeletedUserId);
+        $this->assertEquals(0, count($this->fakeEmailService->_Messages));
+    }
+
     public function testUpdatesUser()
     {
+        $this->fakeUser->IsAdmin = true;
+
         $user = new User();
         $userId = 1029380;
         $fname = 'f';
@@ -182,6 +222,70 @@ class ManageUsersServiceTest extends TestBase
         $this->assertEquals($user, $this->userRepo->_UpdatedUser);
     }
 
+    public function testChangeAttributeIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $user = new FakeUser(111);
+        $this->userRepo->_User = $user;
+
+        $this->service->ChangeAttribute(111, new AttributeValue(1, 'value'));
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testChangeAttributesIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $user = new FakeUser(111);
+        $this->userRepo->_User = $user;
+
+        $this->service->ChangeAttributes(111, [new AttributeValue(1, 'value')]);
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
+    }
+
+    public function testAddUserIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $this->registration->expects($this->never())
+                           ->method('Register');
+
+        $actualUser = $this->service->AddUser('un', 'e@mail.com', 'f', 'l', 'pw', 'America/Chicago', 'en_us', 1, [], []);
+
+        $this->assertNull($actualUser);
+    }
+
+    public function testChangeGroupsIgnoresNullUser()
+    {
+        $this->groupRepo->expects($this->never())
+                        ->method('LoadById');
+
+        $this->service->ChangeGroups(null, [1, 2]);
+    }
+
+    public function testUpdateUserIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $user = new User();
+        $user->ChangeEmailAddress('original@email.com');
+
+        $this->userRepo->_User = $user;
+
+        $updatedUser = $this->service->UpdateUser(1029380, 'un', 'attacker@email.com', 'f', 'l', 'America/Chicago', [], []);
+
+        $this->assertNull($updatedUser);
+        $this->assertNull($this->userRepo->_UpdatedUser);
+        $this->assertEquals('original@email.com', $user->EmailAddress());
+    }
+
     public function testAddsAndRemovesUserFromGroups()
     {
         $userId = 23;
@@ -213,6 +317,8 @@ class ManageUsersServiceTest extends TestBase
 
     public function testEncryptsAndSavesPassword()
     {
+        $this->fakeUser->IsAdmin = true;
+
         $userId = 1;
         $password = 'password';
         $user = new FakeUser($userId);
@@ -224,5 +330,20 @@ class ManageUsersServiceTest extends TestBase
         $this->assertEquals($this->passwordEncryption->_Encrypted, $user->_Password);
         $this->assertEquals($this->passwordEncryption->_Salt, $user->_Salt);
         $this->assertEquals($user, $this->userRepo->_UpdatedUser);
+    }
+
+    public function testUpdatePasswordIsDeniedWhenNotApplicationAdmin()
+    {
+        $this->fakeUser->IsAdmin = false;
+        $this->fakeUser->IsGroupAdmin = true;
+
+        $userId = 1;
+        $user = new FakeUser($userId);
+
+        $this->userRepo->_User = $user;
+
+        $this->service->UpdatePassword($userId, 'password');
+
+        $this->assertNull($this->userRepo->_UpdatedUser);
     }
 }

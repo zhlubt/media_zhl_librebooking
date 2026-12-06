@@ -143,6 +143,9 @@ class ZhlResourceReturnPage extends SecurePage
             <?php if (($self['photo_path'] ?? '') !== ''): ?>
               <br><a class="small" href="zhl-return-photo.php?id=<?= (int)$self['id'] ?>" target="_blank" rel="noopener"><i class="bi bi-image"></i> Foto-Nachweis ansehen</a>
             <?php endif; ?>
+            <?php if ((int)($self['batch_id'] ?? 0) > 0): ?>
+              <br><a class="btn btn-sm btn-outline-success mt-2" href="zhl-ablage-pruefen.php?id=<?= (int)$self['batch_id'] ?>"><i class="bi bi-check2-all"></i> Abgabe prüfen und bestätigen</a>
+            <?php endif; ?>
           </div>
         <?php endif; ?>
 

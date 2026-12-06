@@ -3,7 +3,8 @@
  * ZHL D2 — Info-Material je Geräte-Typ, Admin-Editor (2026-06-26).
  *
  * Pflegt pro Geräte-Typ (Attr „Geräte-Typ") einen Info-Link (Webseite/PDF/Video) + kurzen
- * Info-Text in zhl_type_info. Diese Infos erscheinen:
+ * Info-Text in zhl_type_info, dazu optional einen vertraulichen Zugangshinweis (mail_hint, z. B.
+ * Tresor-Code), der NUR in der Bestätigungs-Mail steht. Die Infos erscheinen:
  *   - nach der Buchung auf der Erfolgsseite + per Bestätigungs-Mail („Geräte-Name → Info-Material"),
  *   - als kleines (i) an den Bundle-Positionen (Assistent).
  *
@@ -19,8 +20,6 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlTypeInfoAdminPage extends SecurePage
 {
-    private const TYP_ATTR_ID = 15; // custom_attributes.display_label = 'Geräte-Typ'
-
     public function __construct()
     {
         parent::__construct('');
@@ -35,8 +34,25 @@ class ZhlTypeInfoAdminPage extends SecurePage
             return;
         }
 
+        // Seite enthält vertrauliche Zugangshinweise → nie cachen (Browser/Proxy/Back-Forward-Cache).
+        header('Cache-Control: no-store, max-age=0');
+        // Zugangshinweise (Tresor-Codes) sehen und ändern nur Application-Admins; Resource-/Schedule-/
+        // Group-Admins pflegen weiter Link und Text, ihr Speichern lässt mail_hint unverändert.
+        $canHint = (bool)$session->IsAdmin;
+
         $pdo = zhl_handover_db();
         $h = fn(?string $s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+
+        // Ohne das Attribut „Geräte-Typ" ist diese Seite sinnlos (leere Liste, nichts speicherbar).
+        // Früher fiel genau das lautlos aus — deshalb hier eine klare Ansage statt „0/0".
+        $typAttrId = zhl_geraete_typ_attr_id($pdo);
+        if ($typAttrId <= 0) {
+            http_response_code(500);
+            echo '<p>Das Ressourcen-Attribut <strong>„Geräte-Typ"</strong> (Kategorie „Ressource") existiert '
+                . 'in dieser Installation nicht. Ohne dieses Attribut lässt sich kein Info-Material pflegen. '
+                . 'Bitte das Attribut unter <em>Anwendungsverwaltung → Benutzerdefinierte Attribute</em> anlegen.</p>';
+            return;
+        }
 
         // Gültige Geräte-Typen (aus dem Attribut), gegen die gespeichert werden darf.
         $validTypes = [];
@@ -44,7 +60,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
             'SELECT DISTINCT TRIM(attribute_value) AS typ FROM custom_attribute_values
              WHERE custom_attribute_id = ? AND TRIM(attribute_value) <> ? ORDER BY typ'
         );
-        $stmt->execute([self::TYP_ATTR_ID, '']);
+        $stmt->execute([$typAttrId, '']);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $validTypes[(string)$r['typ']] = true;
         }
@@ -56,13 +72,19 @@ class ZhlTypeInfoAdminPage extends SecurePage
             $labels = is_array($_POST['typelabel'] ?? null) ? $_POST['typelabel'] : [];
             $urls = is_array($_POST['info_url'] ?? null) ? $_POST['info_url'] : [];
             $texts = is_array($_POST['info_text'] ?? null) ? $_POST['info_text'] : [];
+            $hints = is_array($_POST['mail_hint'] ?? null) ? $_POST['mail_hint'] : [];
             $actives = is_array($_POST['active'] ?? null) ? $_POST['active'] : [];
 
             $up = $pdo->prepare(
-                'INSERT INTO zhl_type_info (type_label, info_url, info_text, active, updated_at)
-                 VALUES (?, ?, ?, ?, NOW())
-                 ON DUPLICATE KEY UPDATE info_url = VALUES(info_url), info_text = VALUES(info_text),
-                     active = VALUES(active), updated_at = NOW()'
+                $canHint
+                ? 'INSERT INTO zhl_type_info (type_label, info_url, info_text, mail_hint, active, updated_at)
+                   VALUES (?, ?, ?, ?, ?, NOW())
+                   ON DUPLICATE KEY UPDATE info_url = VALUES(info_url), info_text = VALUES(info_text),
+                       mail_hint = VALUES(mail_hint), active = VALUES(active), updated_at = NOW()'
+                : 'INSERT INTO zhl_type_info (type_label, info_url, info_text, active, updated_at)
+                   VALUES (?, ?, ?, ?, NOW())
+                   ON DUPLICATE KEY UPDATE info_url = VALUES(info_url), info_text = VALUES(info_text),
+                       active = VALUES(active), updated_at = NOW()'
             );
             $n = 0;
             $pdo->beginTransaction();
@@ -80,8 +102,10 @@ class ZhlTypeInfoAdminPage extends SecurePage
                     $url = mb_substr($url, 0, 500);
                     $text = trim((string)($texts[$i] ?? ''));
                     $text = $text === '' ? null : mb_substr($text, 0, 1000);
+                    $hint = trim((string)($hints[$i] ?? ''));
+                    $hint = $hint === '' ? null : mb_substr($hint, 0, 1000);
                     $active = !empty($actives[$i]) ? 1 : 0;
-                    $up->execute([$label, $url, $text, $active]);
+                    $up->execute($canHint ? [$label, $url, $text, $hint, $active] : [$label, $url, $text, $active]);
                     $n++;
                 }
                 $pdo->commit();
@@ -99,7 +123,9 @@ class ZhlTypeInfoAdminPage extends SecurePage
 
         // Bestehende Infos laden und mit der Typenliste mergen.
         $existing = [];
-        foreach ($pdo->query('SELECT type_label, info_url, info_text, active FROM zhl_type_info') as $r) {
+        foreach ($pdo->query($canHint
+            ? 'SELECT type_label, info_url, info_text, mail_hint, active FROM zhl_type_info'
+            : 'SELECT type_label, info_url, info_text, active FROM zhl_type_info') as $r) {
             $existing[(string)$r['type_label']] = $r;
         }
         $types = array_keys($validTypes);
@@ -162,6 +188,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
     <ul class="mb-0 mt-1">
       <li>Nach der Buchung auf der <b>Erfolgsseite</b> und in der <b>Bestätigungs-Mail</b>: „<i>Geräte-Name → Info-Material</i>".</li>
       <li>Als kleines <b>ℹ</b> an den <b>Bundle-Positionen</b> im Assistenten.</li>
+      <?php if ($canHint): ?><li>Der <b>Zugangshinweis</b> (z. B. „Code für den Transponder-Tresor: 1234") steht <b>nur in der Bestätigungs-Mail</b> an den Buchenden — nicht auf der Erfolgsseite, nicht am ℹ. Nur Application-Admins sehen diese Spalte.</li><?php endif; ?>
       <li>Der <b>Link</b> muss mit <code>http://</code> oder <code>https://</code> beginnen (Webseite, PDF oder Video). Leer = kein Info-Link.</li>
     </ul>
   </div>
@@ -174,6 +201,7 @@ class ZhlTypeInfoAdminPage extends SecurePage
             <th style="min-width:220px">Geräte-Typ</th>
             <th style="min-width:320px">Info-Link (http/https)</th>
             <th style="min-width:260px">Info-Text (optional)</th>
+            <?php if ($canHint): ?><th style="min-width:240px">Zugangshinweis — nur Mail (optional)</th><?php endif; ?>
             <th class="text-center">aktiv</th>
           </tr>
         </thead>
@@ -188,6 +216,8 @@ class ZhlTypeInfoAdminPage extends SecurePage
                        value="<?= $h($e['info_url'] ?? '') ?>" placeholder="https://…"></td>
             <td><input class="form-control form-control-sm" type="text" name="info_text[<?= $i ?>]" maxlength="1000"
                        value="<?= $h($e['info_text'] ?? '') ?>" placeholder="kurzer Hinweis"></td>
+            <?php if ($canHint): ?><td><input class="form-control form-control-sm" type="text" name="mail_hint[<?= $i ?>]" maxlength="1000" autocomplete="off"
+                       value="<?= $h($e['mail_hint'] ?? '') ?>" placeholder="z. B. Tresor-Code"></td><?php endif; ?>
             <td class="text-center">
               <input class="form-check-input" type="checkbox" name="active[<?= $i ?>]" value="1" <?= $act ? 'checked' : '' ?>>
             </td>

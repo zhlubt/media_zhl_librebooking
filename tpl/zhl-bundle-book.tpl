@@ -7,13 +7,26 @@
 		<div class="zhl-dash-head">
 			<div>
 				<div class="zhl-uplabel">Medienausleihe ZHL</div>
-				<h1 class="zhl-h1"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Bundle gebucht</h1>
+				<h1 class="zhl-h1"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> {$SuccessTitle|default:"Bundle gebucht"}</h1>
 			</div>
 		</div>
 		<div class="zhl-book-card" style="max-width:620px;">
-			<p class="zhl-sub">Deine Aufnahme-Reservierung ist angelegt.</p>
-			{if $MainReference}<p>Buchungsnummer (Aufnahme): <strong>{$MainReference|escape}</strong></p>{/if}
-			{if $AfterReference}<p>Buchungsnummer (Schnitt-/VR-PC): <strong>{$AfterReference|escape}</strong></p>{/if}
+			<p class="zhl-sub">{$SuccessSub|default:"Deine Aufnahme-Reservierung ist angelegt."}</p>
+				{if $ClearPaket}<script>try { localStorage.removeItem('zhlPaket'); } catch (e) { }</script>{/if}
+			{if $MainReference}<p>Buchungsnummer{if !$SuccessTitle} (Aufnahme){/if}: <strong>{$MainReference|escape}</strong></p>{/if}
+			{if $MainDevices}
+				<div class="zhl-devpreview">
+					<div class="zhl-uplabel">Für dich reserviert — bitte genau diese Geräte abholen</div>
+					<ul class="zhl-devlist">{foreach from=$MainDevices item=d}<li>{$d|escape}</li>{/foreach}</ul>
+				</div>
+			{/if}
+			{if $AfterReference}<p style="margin-top:12px;">Buchungsnummer (Schnitt-/VR-PC): <strong>{$AfterReference|escape}</strong></p>{/if}
+			{if $AfterDevices}
+				<div class="zhl-devpreview">
+					<div class="zhl-uplabel">Für den Schnitt reserviert</div>
+					<ul class="zhl-devlist">{foreach from=$AfterDevices item=d}<li>{$d|escape}</li>{/foreach}</ul>
+				</div>
+			{/if}
 			{if $PickupInfo}<p class="zhl-muted zhl-small">{$PickupInfo|escape}</p>{/if}
 			{if $AfterWarning}
 				<div class="zhl-book-errors" style="margin-top:12px;"><strong>Hinweis:</strong> {$AfterWarning|escape}</div>
@@ -21,7 +34,7 @@
 			{include file='zhl-mediainfo.tpl' MediaInfos=$MediaInfos}
 			<div class="zhl-book-actions" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
 				<a class="zhl-btn" href="{$Path}zhl-bookings.php"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Meine Buchungen</a>
-				<a class="zhl-btn zhl-btn-ghost" href="{$Path}zhl-assistant.php">Weiteres Bundle buchen</a>
+				<a class="zhl-btn zhl-btn-ghost" href="{$SuccessMoreLink|default:"`$Path`zhl-assistant.php"}">{$SuccessMoreLabel|default:"Weiteres Bundle buchen"}</a>
 			</div>
 		</div>
 
@@ -30,23 +43,28 @@
 			<div>
 				<div class="zhl-uplabel">Medienausleihe ZHL</div>
 				<h1 class="zhl-h1">{$BundleName|escape} buchen</h1>
-				<p class="zhl-sub">Wähle den <strong>Aufnahme-Zeitraum</strong> und – falls nötig – eine <strong>Halterung</strong> und einen <strong>Schnitt-Termin danach</strong>. Alles wird <strong>in einer Reservierung</strong> gebucht.</p>
+				<p class="zhl-sub">{$Subtitle|default:"Wähle den <strong>Aufnahme-Zeitraum</strong> und – falls nötig – eine <strong>Halterung</strong> und einen <strong>Schnitt-Termin danach</strong>. Alles wird <strong>in einer Reservierung</strong> gebucht."}</p>
 			</div>
 		</div>
 
-		<a class="zhl-back" href="{$Path}zhl-assistant.php?bundle={$BundleId}">← zurück zur Bundle-Übersicht</a>
+		<a class="zhl-back" href="{$BackLink|default:"`$Path`zhl-assistant.php?bundle=`$BundleId`"}">← {$BackLabel|default:"zurück zur Bundle-Übersicht"}</a>
 
 		{if $Errors}
 			<div class="zhl-book-errors">
 				<strong>Buchung nicht möglich:</strong>
 				<ul>{foreach from=$Errors item=e}<li>{$e|escape}</li>{/foreach}</ul>
+				<div style="margin-top:10px;">
+					{if $BundleId > 0}<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}{if $ProjectTitle}&amp;pt={$ProjectTitle|escape:'url'}{/if}"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Passt der Zeitraum nicht? Wunschtermin anfragen</a>{/if}
+				</div>
 			</div>
 		{/if}
 
-		<form class="zhl-book-grid" method="post" action="{$Path}zhl-bundle-book.php" id="zhl-bundle-form">
+		<form class="zhl-book-grid" method="post" action="{$FormAction|default:"`$Path`zhl-bundle-book.php"}" id="zhl-bundle-form">
 			{csrf_token}
 			<input type="hidden" name="bid" value="{$BundleId}">
 			<input type="hidden" name="formNonce" value="{$FormNonce|escape}">
+			{if $ExtraFields}{foreach from=$ExtraFields key=efKey item=efVal}<input type="hidden" name="{$efKey|escape}" value="{$efVal|escape}">
+			{/foreach}{/if}
 
 			{* Komposition / Packliste *}
 			<div class="zhl-book-card">
@@ -57,13 +75,16 @@
 					{foreach from=$DisplayItems item=it}
 						<li>
 							<label class="zhl-keep">
-								<input type="checkbox" name="keep_item[]" value="{$it.id}"{if $it.keep} checked{/if}>
-								<span class="zhl-keep-label">{$it.quantity}× {$it.label|escape}{if !$it.required} <span class="zhl-opt">optional</span>{/if}{if $it.meta} <span class="zhl-it-note">{$it.meta|escape}</span>{/if}</span>
+								{if !$it.fixed}<input type="checkbox" name="keep_item[]" value="{$it.id}"{if $it.keep} checked{/if}>{/if}
+								<span class="zhl-keep-label">{if $it.qtyMin !== null && $it.qtyMax !== null && $it.qtyMax > $it.qtyMin}<input class="zhl-qty" type="number" name="item_qty[{$it.id}]" min="{$it.qtyMin}" max="{$it.qtyMax}" value="{$it.quantity}" aria-label="Anzahl {$it.label|escape}">×{else}{$it.quantity}×{/if} {$it.label|escape}{if $it.model} <span class="zhl-it-note">nur {$it.model|escape}</span>{/if}{if !$it.required} <span class="zhl-opt">optional</span>{/if}{if $it.meta} <span class="zhl-it-note">{$it.meta|escape}</span>{/if}</span>
 							</label>
 						</li>
 					{/foreach}
 				</ul>
 				<p class="zhl-muted zhl-small" style="margin-top:2px;">Häkchen entfernen, um eine Position wegzulassen (z. B. wenn du sie nicht brauchst).</p>
+
+				{* Konkrete Einheiten zum gewählten Zeitraum — wird per AJAX gefüllt (siehe loadSlots). *}
+				<div id="zhl-devpreview" class="zhl-devpreview" style="display:none;"></div>
 
 				{if $Packlist}
 					<div class="zhl-uplabel" style="margin-top:14px;">Packliste (nicht buchbar)</div>
@@ -89,10 +110,12 @@
 					<input type="hidden" name="dayStart" id="dayStart" value="{$SelStart|escape}">
 					<input type="hidden" name="dayEnd" id="dayEnd" value="{$SelEnd|escape}">
 					<div class="zhl-week-nav">
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-bundle-book.php?bid={$BundleId}&amp;rd={$Cal.prevMonth}">‹ Zurück</a>
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-bundle-book.php?bid={$BundleId}&amp;rd={$Cal.thisMonth}">Heute</a>
+						{* Basis-URL wie das Formular: Mehrfachbuchung blättert auf ihrer eigenen Seite (typ/anzahl/modell via ExtraQuery). *}
+						{if $FormAction}{assign var=calNavBase value=$FormAction}{else}{assign var=calNavBase value="`$Path`zhl-bundle-book.php"}{/if}
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="prev" data-rd="{$Cal.prevMonth}" href="{$calNavBase|escape}?bid={$BundleId}{$ExtraQuery|default:''|escape}&amp;rd={$Cal.prevMonth}">‹ Zurück</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="today" data-rd="{$Cal.thisMonth}" href="{$calNavBase|escape}?bid={$BundleId}{$ExtraQuery|default:''|escape}&amp;rd={$Cal.thisMonth}">Heute</a>
 						<span class="zhl-week-label">{$Cal.monthLabel}</span>
-						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" href="{$Path}zhl-bundle-book.php?bid={$BundleId}&amp;rd={$Cal.nextMonth}">Weiter ›</a>
+						<a class="zhl-btn zhl-btn-ghost zhl-btn-sm" data-nav="next" data-rd="{$Cal.nextMonth}" href="{$calNavBase|escape}?bid={$BundleId}{$ExtraQuery|default:''|escape}&amp;rd={$Cal.nextMonth}">Weiter ›</a>
 					</div>
 					<table class="zhl-monthgrid" data-max-days="{$MaxDays}">
 						<thead><tr><th>Mo</th><th>Di</th><th>Mi</th><th>Do</th><th>Fr</th><th class="wknd">Sa</th><th class="wknd">So</th></tr></thead>
@@ -100,35 +123,40 @@
 							{foreach from=$Cal.weeks item=week}
 								<tr>
 									{foreach from=$week item=c}
-										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" {if $c.state == 'free'}data-day="{$c.date}"{/if}>{$c.dom}</td>
+										<td class="zhl-mg-cell s-{$c.state}{if !$c.inMonth} out{/if}{if $c.weekend} wknd{/if}" data-date="{$c.date}"{if $c.state == 'free'} data-day="{$c.date}"{/if}>{$c.dom}</td>
 									{/foreach}
 								</tr>
 							{/foreach}
 						</tbody>
 					</table>
 					<div class="zhl-wg-legend zhl-muted zhl-small">
-						<span><i class="lg lg-free"></i> frei (Leitgerät)</span>
+						<span><i class="lg lg-free"></i> alle Positionen frei</span>
 						<span><i class="lg lg-busy"></i> belegt</span>
 						<span><i class="lg lg-past"></i> nicht buchbar</span>
 						<span><i class="lg lg-sel"></i> deine Auswahl</span>
 						<strong id="zhl-day-label" style="margin-left:auto;">Klicke Start- und End-Tag an.</strong>
 					</div>
-					<p class="zhl-muted zhl-small" style="margin-top:6px;">Der Kalender zeigt grob die Verfügbarkeit des Leitgeräts. Die vollständige Prüfung aller Bundle-Geräte erfolgt beim Buchen.</p>
+					<p class="zhl-muted zhl-small" style="margin-top:6px;">Der Zeitraum darf über das Monatsende gehen: Start-Tag anklicken, mit „Weiter ›“ blättern, End-Tag anklicken.</p>
+					<p class="zhl-muted zhl-small" style="margin-top:2px;">Grün heißt: An <em>diesem Tag</em> sind genug Geräte für alle angehakten Positionen frei. Über einen längeren Zeitraum können es unterschiedliche Einheiten sein — verbindlich geprüft wird beim Buchen.</p>
+					{if $Cal.minNoticeDays > 0}<p class="zhl-muted zhl-small" style="margin-top:2px;"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Vorlauf {$Cal.minNoticeDays} Tage{if $Cal.earliestLabel} — frühester Aufnahme-Beginn: <strong>{$Cal.earliestLabel}</strong>{/if}. Es zählt das Gerät mit der längsten Frist im Bundle.</p>{/if}
 					{if $MaxDays > 0}<p class="zhl-muted zhl-small" style="margin-top:2px;"><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Maximale Ausleihdauer: <strong>{$MaxDays} Tage</strong>. <em>Wichtig:</em> Die Geräte sind <strong>ab dem Abholtag</strong> für dich reserviert (nicht erst ab Einsatzbeginn) — die Dauer zählt also ab der Übergabe.</p>{/if}
 				{else}
-					<div class="zhl-book-errors">Für dieses Bundle ist kein buchbares Leitgerät hinterlegt — bitte beim ZHL-Team melden.</div>
+					<div class="zhl-book-errors">Für dieses Bundle ist kein buchbares Gerät hinterlegt — bitte beim ZHL-Team melden.</div>
 				{/if}
 
 				{* Alternativen (Stativ ODER Gimbal …) *}
 				{if $AltGroups}
 					<div class="zhl-uplabel" style="margin-top:16px;">Alternativen wählen</div>
 					{foreach from=$AltGroups item=g}
-						<div class="zhl-einf-pick">
-							<div class="zhl-einf-head">{$g.group|escape} <span class="zhl-req">*</span></div>
+						<div class="zhl-einf-pick"{if $g.mode == 'multi'} data-altmulti="1"{/if}>
+							<div class="zhl-einf-head">{$g.group|capitalize|escape}{if $g.required} <span class="zhl-req">*</span>{/if}{if $g.mode == 'multi'} <span class="zhl-muted zhl-small">— mehrere möglich{if $g.required} (mind. eine){/if}</span>{/if}</div>
 							{foreach from=$g.options item=opt name=optl}
 								<label class="zhl-slot">
-									<input type="radio" name="alt_{$g.group|escape}" value="{$opt.type|escape}" required
-										{if isset($AltChoices[$g.group]) && $AltChoices[$g.group] == $opt.type}checked{elseif $smarty.foreach.optl.first && !isset($AltChoices[$g.group])}checked{/if}>
+									{if $g.mode == 'multi'}
+										<input type="checkbox" name="alt_{$g.group|escape}[]" value="{$opt.type|escape}"{if $opt.checked} checked{/if}>
+									{else}
+										<input type="radio" name="alt_{$g.group|escape}" value="{$opt.type|escape}" required{if $opt.checked} checked{/if}>
+									{/if}
 									<span>{$opt.type|escape}{if $opt.models} <span class="zhl-muted zhl-small">({foreach from=$opt.models item=m name=ml}{$m|escape}{if !$smarty.foreach.ml.last}, {/if}{/foreach})</span>{/if}</span>
 								</label>
 							{/foreach}
@@ -139,14 +167,17 @@
 				{* Übergabe / Abholung + Einführung — werden per AJAX zum GEWÄHLTEN Aufnahme-Start geladen
 				   (zhl-bundle-book.php?ajax=slots), damit die Termine gegen dein Datum gefiltert werden und
 				   kein Reload nötig ist (Titel/Auswahl bleiben erhalten). Datenattribute steuern das JS. *}
-				{if $EinfCertified}<div class="zhl-ueb-item ok" style="margin-top:16px;"><strong>✓ Du bist bereits eingeführt</strong></div>{/if}
-				{if $PickupActive || $EinfActive}
+				{if $EinfCertified}<div class="zhl-ueb-item ok" style="margin-top:16px;"><strong>✓ Keine Einführung nötig</strong></div>{/if}
+				{if $PickupActive || $EinfActive || $ReturnActive}
 					<div id="zhl-slots"
 						data-bid="{$BundleId}"
 						data-pickup-active="{if $PickupActive}1{else}0{/if}"
 						data-pickup-mandatory="{if $PickupMandatory}1{else}0{/if}"
 						data-einf-active="{if $EinfActive}1{else}0{/if}"
+						data-return-active="{if $ReturnActive}1{else}0{/if}"
+						data-return-mandatory="{if $ReturnMandatory}1{else}0{/if}"
 						data-sel-pickup="{$SelPickupSlot|escape}"
+						data-sel-return="{$SelReturnSlot|escape}"
 						data-sel-einf="{$SelEinfSlot|escape}">
 						{if $CombineEligible}
 <div class="zhl-handovermode" style="margin-bottom:8px;">
@@ -157,9 +188,10 @@
 {else}
 <input type="hidden" name="handover_mode" value="getrennt">
 {/if}
-<p id="zhl-slot-hint" class="zhl-muted zhl-small" style="margin-top:16px;">⤴ Wähle oben den Aufnahme-Zeitraum — dann erscheinen hier die möglichen <strong>Abhol-</strong>{if $EinfActive} und <strong>Einführungs-</strong>{/if}termine.</p>
+<p id="zhl-slot-hint" class="zhl-muted zhl-small" style="margin-top:16px;">⤴ Wähle oben den Aufnahme-Zeitraum — dann erscheinen hier die möglichen <strong>Abhol-</strong>{if $EinfActive}, <strong>Einführungs-</strong>{/if}{if $ReturnActive} und <strong>Rückgabe-</strong>{/if}termine.</p>
 						<div id="zhl-pickup-wrap"></div>
 						<div id="zhl-einf-wrap"></div>
+						<div id="zhl-return-wrap"></div>
 					</div>
 				{/if}
 
@@ -212,12 +244,13 @@
 				<div class="zhl-book-actions" style="margin-top:18px;">
 					<button class="zhl-btn" type="submit" id="zhl-submit" {if !$Cal}disabled{/if}>Bundle verbindlich buchen ▸</button>
 				</div>
-				<p class="zhl-note">Verfügbarkeit, Vorlauf und Konflikte aller Geräte werden beim Buchen verbindlich geprüft. Es wird <strong>in einer Reservierung</strong> gebucht. <a href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}">Kein passender Zeitraum? Wunschtermin anfragen.</a></p>
+				<p class="zhl-note">Verfügbarkeit, Vorlauf und Konflikte aller Geräte werden beim Buchen verbindlich geprüft. Es wird <strong>in einer Reservierung</strong> gebucht. {if $BundleId > 0}<a href="{$Path}zhl-termin-anfrage.php?bundle={$BundleId}">Kein passender Zeitraum? Wunschtermin anfragen.</a>{/if}</p>
 			</div>
 		</form>
 	{/if}
 </div>
 
+<script src="{$Path}scripts/zhl-monthgrid.js?v=20261118"></script>
 <script>
 (function () {
 	var dStart = document.getElementById('dayStart'), dEnd = document.getElementById('dayEnd');
@@ -226,20 +259,38 @@
 	var hint = document.getElementById('zhl-slot-hint');
 	var pickupWrap = document.getElementById('zhl-pickup-wrap');
 	var einfWrap = document.getElementById('zhl-einf-wrap');
+	var returnWrap = document.getElementById('zhl-return-wrap');
 	var hmRadios = document.querySelectorAll('.zhl-hm-radio');
 	var lastVm = null;
 	function curMode() { var v = 'zusammen'; hmRadios.forEach(function (r) { if (r.checked) { v = r.value; } }); return v; }
-	function combinedActive() { return hmRadios && hmRadios.length > 0 && curMode() === 'zusammen' && slotBox && slotBox.getAttribute('data-einf-active') === '1' && slotBox.getAttribute('data-pickup-active') === '1'; }
+	function combinedActive() {
+		var flagged = hmRadios && hmRadios.length > 0 && curMode() === 'zusammen' && slotBox && slotBox.getAttribute('data-einf-active') === '1' && slotBox.getAttribute('data-pickup-active') === '1';
+		if (!flagged) { return false; }
+		// ZHL 2026-09-19: Das Lade-Flag data-einf-active gilt für den TYP (irgendeine Einheit braucht eine Einführung).
+		// Nach dem AJAX zählt das AUFGELÖSTE Gerät: braucht es keine Einführung (einf=null) oder ist der Nutzer
+		// zertifiziert, gibt es keinen gemeinsamen Termin — sonst verschwinden Abhol- UND Einführungs-Picker
+		// (Befund E2E-Tiefen-Tour: Set 9 „Insta360" zeigte gar keinen Termin-Picker, Submit blieb aktiv).
+		if (lastVm && (!lastVm.einf || lastVm.einf.certified)) { return false; }
+		return true;
+	}
 	function applyMode() {
 		var combined = combinedActive();
 		var pBlock = false;
 		if (combined) { if (pickupWrap) { pickupWrap.innerHTML = ''; } }
 		else { pBlock = renderPickup(lastVm ? lastVm.pickup : null); }
 		var eBlock = renderEinf(lastVm ? lastVm.einf : null, combined);
+		var rBlock = renderReturn(lastVm ? lastVm.return : null);
 		var needEinf = slotBox && slotBox.getAttribute('data-einf-active') === '1';
 		var needPickup = !combined && slotBox && slotBox.getAttribute('data-pickup-mandatory') === '1';
-		if (eBlock && needEinf) { setSubmitBlocked(true, 'Kein Einführungstermin verfügbar — bitte anderen Zeitraum wählen.'); }
+		// Rückgabe-Pflicht kommt aus dem VM, nicht mehr aus dem Server-Render: ob ein Termin zwingend
+		// ist, hängt am gewählten Weg (mit Ablage-Möglichkeit ist er es nicht).
+		var needReturn = !!(lastVm && lastVm.return && lastVm.return.applies);
+		// ZHL 2026-09-19: Ohne aufgelöste Geräte (z. B. Alternativgruppe noch nicht gewählt) liefert der Server keine
+		// Termine — der Submit darf dann nicht aktiv sein (Befund E2E-Tiefen-Tour: Set 10 „Sony ZV1", Gruppe „ton").
+		if (lastVm && lastVm.devices && lastVm.devices.ok === false) { setSubmitBlocked(true, lastVm.devices.note || 'Bitte zuerst alle Optionen des Bundles wählen.'); }
+		else if (eBlock && needEinf) { setSubmitBlocked(true, 'Kein Einführungstermin verfügbar — bitte anderen Zeitraum wählen.'); }
 		else if (pBlock && needPickup) { setSubmitBlocked(true, 'Kein Abholtermin verfügbar — bitte anderen Zeitraum wählen.'); }
+		else if (rBlock && needReturn) { setSubmitBlocked(true, 'Kein Rückgabetermin verfügbar — bitte anderen Zeitraum wählen.'); }
 		else { setSubmitBlocked(false); }
 	}
 	// Modus-Wechsel (zusammen/getrennt): erst neu rendern; im Tagesmodus zusätzlich Slots neu laden,
@@ -274,13 +325,91 @@
 			var act = (selDay ? d.date === selDay : i === 0);
 			h += '<div class="zhl-pickup-times" data-day="' + esc(d.date) + '"' + (act ? '' : ' style="display:none;"') + '>';
 			(d.slots || []).forEach(function (s) {
-				h += '<label class="zhl-pickup-pill"><input type="radio" name="pickup_slot" value="' + esc(s.slot_id) + '"' + (vm.mandatory ? ' required' : '') + (s.slot_id === sel ? ' checked' : '') + '><span>' + esc(s.timeLabel) + '</span></label>';
+				h += '<label class="zhl-pickup-pill"><input type="radio" name="pickup_slot" value="' + esc(s.slot_id) + '"' + (vm.mandatory ? ' required' : '') + (s.slot_id === sel ? ' checked' : '') + '><span>' + esc(s.timeLabel) + (s.memberName ? ' · ' + esc(s.memberName) : '') + '</span></label>';
 			});
 			h += '</div>';
 		});
 		h += '</div>';
 		pickupWrap.innerHTML = h;
 		return false;
+	}
+	function renderReturn(vm) {
+		if (!returnWrap) { return false; }
+		if (!vm || !vm.applies) { returnWrap.innerHTML = ''; return false; }
+		var modes = vm.modes || ['termin'];
+		var hasAblage = modes.indexOf('ablage') !== -1;
+		var mode = returnMode(modes);
+		var sel = slotBox.getAttribute('data-sel-return') || '';
+		var selDay = '';
+		var h = '<div class="zhl-uplabel" style="margin-top:16px;">Rückgabe</div>';
+
+		// Wahl des Rückgabewegs. Nur ein Weg → Hidden-Feld, sonst zwei Radios ohne Vorbelegung.
+		if (modes.length > 1) {
+			h += '<div class="zhl-einf-pick"><div class="zhl-einf-head">Wie gibst du die Geräte zurück? <span class="zhl-req">*</span></div>' +
+				'<div class="zhl-muted zhl-small" style="margin-bottom:8px;">Bis zum gewählten Rückgabezeitpunkt bleiben die Geräte auf dich gebucht — nicht nur bis zum Nutzungsende.</div>' +
+				'<label class="zhl-pickup-pill"><input type="radio" name="return_mode" value="termin"' + (mode === 'termin' ? ' checked' : '') + ' required><span>Persönlich übergeben (Termin wählen)</span></label>' +
+				'<label class="zhl-pickup-pill"><input type="radio" name="return_mode" value="ablage"' + (mode === 'ablage' ? ' checked' : '') + ' required><span>Selbst ablegen (Ort und Zeitpunkt wählen)</span></label></div>';
+		} else {
+			h += '<input type="hidden" name="return_mode" value="' + esc(modes[0]) + '">';
+		}
+
+		// Termin-Bereich
+		h += '<div id="zhl-return-pane-termin"' + (mode === 'termin' ? '' : ' style="display:none;"') + '>';
+		if (!vm.days || !vm.days.length) {
+			h += '<div class="zhl-ueb-item req" style="margin-top:16px;"><strong><svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg> Kein Rückgabetermin verfügbar</strong> <span class="zhl-muted zhl-small">' +
+				(vm.earliestLabel ? 'Frühester Termin: ' + esc(vm.earliestLabel) + '.' : 'Aktuell kein Rückgabetermin frei.') +
+				(hasAblage ? ' Du kannst die Geräte stattdessen selbst ablegen.' : '') + '</span></div>';
+		} else {
+			h += '<div class="zhl-einf-pick zhl-pickup"><div class="zhl-einf-head">Rückgabetermin wählen <span class="zhl-req">*</span> <span class="zhl-muted zhl-small">— am/nach dem Nutzungsende</span></div><div class="zhl-pickup-daybar">';
+			vm.days.forEach(function (d) { if ((d.slots || []).some(function (s) { return s.slot_id === sel; })) { selDay = d.date; } });
+			vm.days.forEach(function (d, i) { var act = (selDay ? d.date === selDay : i === 0); h += '<button type="button" class="zhl-pickup-day' + (act ? ' active' : '') + '" data-day="' + esc(d.date) + '">' + esc(d.label) + '</button>'; });
+			h += '</div>';
+			vm.days.forEach(function (d, i) {
+				var act = (selDay ? d.date === selDay : i === 0);
+				h += '<div class="zhl-pickup-times" data-day="' + esc(d.date) + '"' + (act ? '' : ' style="display:none;"') + '>';
+				(d.slots || []).forEach(function (s) {
+					h += '<label class="zhl-pickup-pill"><input type="radio" name="return_slot" value="' + esc(s.slot_id) + '"' + (mode === 'termin' ? ' required' : '') + (s.slot_id === sel ? ' checked' : '') + '><span>' + esc(s.timeLabel) + (s.memberName ? ' · ' + esc(s.memberName) : '') + '</span></label>';
+				});
+				h += '</div>';
+			});
+			h += '</div>';
+		}
+		h += '</div>';
+
+		// Ablage-Bereich
+		if (hasAblage) {
+			var selLoc = slotBox.getAttribute('data-sel-returnloc') || '';
+			var selDate = slotBox.getAttribute('data-sel-returndate') || '';
+			var selTime = slotBox.getAttribute('data-sel-returntime') || '';
+			h += '<div id="zhl-return-pane-ablage"' + (mode === 'ablage' ? '' : ' style="display:none;"') + '><div class="zhl-einf-pick">' +
+				'<div class="zhl-einf-head">Wo legst du sie ab? <span class="zhl-req">*</span></div>';
+			(vm.locations || []).forEach(function (l) {
+				h += '<label class="zhl-pickup-pill"><input type="radio" name="return_location" value="' + l.id + '"' + (String(l.id) === selLoc ? ' checked' : '') + (mode === 'ablage' ? ' required' : '') + '><span>' + esc(l.label) + '</span></label>';
+			});
+			h += '<div class="zhl-muted zhl-small" style="margin-top:6px;">Es werden nur Orte angeboten, die für <strong>alle</strong> Geräte dieses Bundles zugelassen sind.</div>';
+			(vm.locations || []).forEach(function (l) {
+				if (l.note) { h += '<div class="zhl-muted zhl-small" style="margin-top:4px;"><strong>' + esc(l.label) + ':</strong> ' + esc(l.note) + '</div>'; }
+			});
+			h += '<div class="zhl-einf-head" style="margin-top:12px;">Wann legst du sie ab? <span class="zhl-req">*</span></div>' +
+				'<div class="zhl-muted zhl-small" style="margin-bottom:8px;">Frühestens am Ende deiner Nutzung. Vor Ort scannst du den QR-Code am Ablageort und machst ein Foto — erst die Prüfung durch das ZHL-Team schließt die Ausleihe ab.</div>' +
+				'<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+				'<input class="zhl-input" type="date" name="return_drop_date" min="' + esc(vm.floorYmd || '') + '" value="' + esc(selDate) + '"' + (mode === 'ablage' ? ' required' : '') + '>' +
+				'<input class="zhl-input" type="time" name="return_drop_time" value="' + esc(selTime) + '"' + (mode === 'ablage' ? ' required' : '') + '>' +
+				'</div></div></div>';
+		}
+
+		returnWrap.innerHTML = h;
+		// Nur der Termin-Weg kann in eine Sackgasse laufen.
+		return mode === 'termin' && (!vm.days || !vm.days.length);
+	}
+
+	/** Gewählter Rückgabeweg: gemerkte Wahl, sonst der einzige Weg, sonst noch keine Wahl. */
+	function returnMode(modes) {
+		var checked = returnWrap ? returnWrap.querySelector('input[name=return_mode]:checked') : null;
+		if (checked) { return checked.value; }
+		var remembered = slotBox ? (slotBox.getAttribute('data-sel-returnmode') || '') : '';
+		if (remembered && modes.indexOf(remembered) !== -1) { return remembered; }
+		return modes.length === 1 ? modes[0] : '';
 	}
 	function renderEinf(vm, combined) {
 		if (!einfWrap) { return false; }
@@ -306,7 +435,7 @@
 		vm.days.forEach(function (d, i) {
 			var act = (selDay ? d.date === selDay : i === 0);
 			h += '<div class="zhl-pickup-times" data-day="' + esc(d.date) + '"' + (act ? '' : ' style="display:none;"') + '>';
-			(d.slots || []).forEach(function (s) { h += '<label class="zhl-pickup-pill"><input type="radio" name="einf_slot" value="' + esc(s.slot_id) + '" required' + (s.slot_id === sel ? ' checked' : '') + '><span>' + esc(s.timeLabel) + '</span></label>'; });
+			(d.slots || []).forEach(function (s) { h += '<label class="zhl-pickup-pill"><input type="radio" name="einf_slot" value="' + esc(s.slot_id) + '" required' + (s.slot_id === sel ? ' checked' : '') + '><span>' + esc(s.timeLabel) + (s.memberName ? ' · ' + esc(s.memberName) : '') + '</span></label>'; });
 			h += '</div>';
 		});
 		h += '</div>';
@@ -315,6 +444,14 @@
 	}
 	// B-remove: aktuelle Positions-Auswahl (Häkchen) als Query, damit die AJAX-Termine nur die
 	// behaltenen Geräte berücksichtigen (abgewähltes einf-/abhol-pflichtiges Gerät → kein Pflicht-Slot).
+	// Stückzahlen (Positionen mit Mengenbereich): loadBundle() liest item_qty aus der Anfrage.
+	function qtyQuery() {
+		var qs = '';
+		document.querySelectorAll('.zhl-keep-list input.zhl-qty').forEach(function (q) {
+			qs += '&' + encodeURIComponent(q.name) + '=' + encodeURIComponent(q.value);
+		});
+		return qs;
+	}
 	function keepQuery() {
 		var boxes = document.querySelectorAll('.zhl-keep-list input[name="keep_item[]"]');
 		if (!boxes.length) { return ''; }
@@ -330,7 +467,38 @@
 		document.querySelectorAll('input[type="radio"][name^="alt_"]:checked').forEach(function (r) {
 			qs += '&' + encodeURIComponent(r.name) + '=' + encodeURIComponent(r.value);
 		});
+		// Multi-Wahl-Gruppen (alt_mode='multi') sind Checkboxen (name="alt_<group>[]") — ohne diese
+		// würde der Server bei Mehrfachauswahl nie eine Wahl sehen und die Gruppe ungefiltert lassen.
+		document.querySelectorAll('input[type="checkbox"][name^="alt_"]:checked').forEach(function (c) {
+			qs += '&' + encodeURIComponent(c.name) + '=' + encodeURIComponent(c.value);
+		});
+		document.querySelectorAll('.zhl-keep-list input.zhl-qty').forEach(function (q) {
+			qs += '&' + encodeURIComponent(q.name) + '=' + encodeURIComponent(q.value);
+		});
 		return qs;
+	}
+	// Zeigt die Einheiten, die der Server für den gewählten Zeitraum zuteilen WÜRDE. Bewusst
+	// „voraussichtlich": bis zum Absenden kann eine konkurrierende Buchung die Zuteilung verschieben.
+	function renderDevices(d) {
+		var box = document.getElementById('zhl-devpreview');
+		if (!box) { return; }
+		if (d && d.ok === false && d.note) {
+			// ZHL 2026-09-19: Grund sichtbar machen, warum noch keine Termine/Geräte erscheinen.
+			box.innerHTML = '<div class="zhl-ueb-item req" style="margin-top:8px;"><strong>Noch nicht vollständig</strong> <span class="zhl-muted zhl-small">' + esc(d.note) + '</span></div>';
+			box.style.display = '';
+			return;
+		}
+		if (!d || !d.ok || !d.names || !d.names.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+		var items = d.names.map(function (n) {
+			var li = document.createElement('li');
+			li.textContent = n;
+			return li.outerHTML;
+		}).join('');
+		box.innerHTML = '<div class="zhl-uplabel">Diese Geräte bekommst du voraussichtlich</div>'
+			+ '<ul class="zhl-devlist">' + items + '</ul>'
+			+ '<p class="zhl-muted zhl-small">Zugeteilt wird verbindlich beim Buchen. Wird in der Zwischenzeit '
+			+ 'ein Gerät anderweitig gebucht, kann eine andere Einheit desselben Typs zugeteilt werden.</p>';
+		box.style.display = '';
 	}
 	function loadSlots(startYmd) {
 		if (!slotBox || !startYmd) { return; }
@@ -338,20 +506,23 @@
 		// Task B: Nutzungs-Ende mitgeben → der Server filtert Abhol-/Einführungs-Slots gegen die
 		// Geräte-Verfügbarkeit über [Abholtag … Nutzungsende].
 		var endYmd = (dEnd && dEnd.value) ? dEnd.value : startYmd;
-		var needsSlot = (slotBox.getAttribute('data-einf-active') === '1') || (slotBox.getAttribute('data-pickup-mandatory') === '1');
+		var needsSlot = (slotBox.getAttribute('data-einf-active') === '1') || (slotBox.getAttribute('data-pickup-mandatory') === '1') || (slotBox.getAttribute('data-return-mandatory') === '1');
 		var token = ++fetchToken;
 		// Während des Ladens: alte (zum alten Datum gehörende) Termine entfernen + bei Pflicht-Terminen Submit sperren.
 		if (pickupWrap) { pickupWrap.innerHTML = ''; }
 		if (einfWrap) { einfWrap.innerHTML = ''; }
+		if (returnWrap) { returnWrap.innerHTML = ''; }
 		if (needsSlot) { setSubmitBlocked(true, 'Termine werden geladen …'); }
+		renderDevices(null);
 		if (hint) { hint.innerHTML = '<svg class="zhl-ic" style="width:1.05em;height:1.05em;vertical-align:-0.16em;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Termine werden geladen …'; hint.style.display = ''; }
-		fetch(window.location.pathname + '?ajax=slots&bid=' + encodeURIComponent(bid) + '&start=' + encodeURIComponent(startYmd) + '&end=' + encodeURIComponent(endYmd) + '&mode=' + encodeURIComponent(curMode()) + keepQuery() + altQuery(), { headers: { 'X-Requested-With': 'fetch' } })
+		fetch(window.location.pathname + '?ajax=slots{$ExtraQuery|default:""}&bid=' + encodeURIComponent(bid) + '&start=' + encodeURIComponent(startYmd) + '&end=' + encodeURIComponent(endYmd) + '&mode=' + encodeURIComponent(curMode()) + keepQuery() + altQuery(), { headers: { 'X-Requested-With': 'fetch' } })
 			.then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
 			.then(function (j) {
 				if (token !== fetchToken) { return; } // veraltete Antwort verwerfen
 				if (!j || j.error) { throw new Error(j && j.error ? j.error : 'data'); }
 				if (hint) { hint.style.display = 'none'; }
 				lastVm = j;
+				renderDevices(j.devices);
 				applyMode(); // rendert Abholung/Einführung je nach „zusammen/getrennt" + setzt Submit-Zustand
 			})
 			.catch(function () {
@@ -369,10 +540,18 @@
 			if (ds && ds.value) { loadSlots(ds.value); }
 		});
 	});
+	// Mengenfelder wie Häkchen behandeln: eine andere Stückzahl ändert Verfügbarkeit und Zuteilung.
+	document.querySelectorAll('.zhl-keep-list input.zhl-qty').forEach(function (q) {
+		q.addEventListener('change', function () {
+			var ds = document.getElementById('dayStart');
+			if (ds && ds.value) { loadSlots(ds.value); }
+		});
+	});
 
 	// E1: Wechselt der Nutzer eine Alternativ-Option (Stativ↔Gimbal o.ä.), die Slots neu gegen die
 	// nun gewählte Option filtern (ein zuvor passender Slot kann mit der anderen Option belegt sein).
-	document.querySelectorAll('input[type="radio"][name^="alt_"]').forEach(function (r) {
+	// Radios (choice) UND Checkboxen (multi) — siehe altQuery().
+	document.querySelectorAll('input[name^="alt_"]').forEach(function (r) {
 		r.addEventListener('change', function () {
 			var ds = document.getElementById('dayStart');
 			if (ds && ds.value) { loadSlots(ds.value); }
@@ -380,40 +559,44 @@
 	});
 
 	// --- Monats-Kalender: zusammenhängende Spanne aus ganzen Tagen anklicken. ---
+	// Blättern per AJAX (zhl-monthgrid.js): Start- und End-Tag dürfen in verschiedenen Monaten liegen.
 	var mgrid = document.querySelector('.zhl-monthgrid');
-	if (mgrid) {
+	if (mgrid && window.ZhlMonthGrid) {
 		var dLabel = document.getElementById('zhl-day-label');
 		var maxDays = parseInt(mgrid.getAttribute('data-max-days') || '0', 10) || 0;
-		var anchorDay = null;
-		var freeCells = Array.prototype.slice.call(mgrid.querySelectorAll('td.s-free'));
-		function clearDaySel() { mgrid.querySelectorAll('td.zhl-mg-cell.sel').forEach(function (c) { c.classList.remove('sel'); }); }
-		function applyRange(a, b, fetchSlots) {
-			var lo = (a <= b) ? a : b, hi = (a <= b) ? b : a;
-			clearDaySel();
-			var sel = freeCells.filter(function (c) { var d = c.getAttribute('data-day'); return d >= lo && d <= hi; });
-			sel.forEach(function (c) { c.classList.add('sel'); });
-			dStart.value = lo; dEnd.value = hi;
-			if (dLabel) { dLabel.textContent = (lo === hi) ? ('Aufnahme: ' + lo) : ('Aufnahme: ' + lo + ' – ' + hi); }
-			if (fetchSlots !== false) { loadSlots(lo); }
-		}
-		function setOneDay(td) { anchorDay = td.getAttribute('data-day'); applyRange(anchorDay, anchorDay); }
-		mgrid.addEventListener('click', function (ev) {
-			var td = ev.target.closest('td.s-free'); if (!td) { return; }
-			var day = td.getAttribute('data-day');
-			if (!anchorDay) { setOneDay(td); return; }
-			var lo = (anchorDay <= day) ? anchorDay : day, hi = (anchorDay <= day) ? day : anchorDay;
-			var contiguous = freeCells.filter(function (c) { var d = c.getAttribute('data-day'); return d >= lo && d <= hi; }).length;
-			var span = Math.round((Date.parse(hi) - Date.parse(lo)) / 86400000) + 1;
-			if (contiguous !== span) { setOneDay(td); return; }
-			if (maxDays > 0 && span > maxDays) {
-				if (dLabel) { dLabel.textContent = 'Max. ' + maxDays + ' Tage (zählt ab Abholtag) — bitte kürzer wählen.'; }
-				setOneDay(td); return;
+		var calBid = slotBox ? slotBox.getAttribute('data-bid') : (document.querySelector('input[name=bid]') || { value: '' }).value;
+		var mg = window.ZhlMonthGrid({
+			grid: mgrid,
+			nav: mgrid.previousElementSibling,
+			selectable: ['free'],
+			url: function (rd) {
+				return window.location.pathname + '?ajax=month{$ExtraQuery|default:""}&bid=' + encodeURIComponent(calBid) + '&rd=' + encodeURIComponent(rd) + keepQuery() + qtyQuery();
+			},
+			validate: function (lo, hi, span) {
+				return (maxDays > 0 && span > maxDays) ? ('Max. ' + maxDays + ' Tage (zählt ab Abholtag) — bitte kürzer wählen.') : '';
+			},
+			onSelect: function (lo, hi, pending, message) {
+				dStart.value = lo; dEnd.value = hi;
+				if (dLabel) {
+					var t = (lo === hi) ? ('Aufnahme: ' + lo) : ('Aufnahme: ' + lo + ' – ' + hi);
+					if (message) { t = message + ' Neuer Start. ' + t; }
+					if (pending) { t += ' · End-Tag anklicken (auch in einem anderen Monat)'; }
+					dLabel.textContent = t;
+				}
+				loadSlots(lo);
+			},
+			onClear: function (message) {
+				dStart.value = ''; dEnd.value = '';
+				if (dLabel) { dLabel.textContent = message; }
 			}
-			applyRange(lo, hi);
-			anchorDay = null;
+		});
+		// Andere Positionen/Stückzahlen ändern, welche Tage frei sind → Kalender neu bewerten
+		// (sonst mischt der Tages-Cache Zustände verschiedener Zusammenstellungen).
+		document.querySelectorAll('.zhl-keep-list input[name="keep_item[]"], .zhl-keep-list input.zhl-qty').forEach(function (el) {
+			el.addEventListener('change', function () { mg.refresh(); });
 		});
 		// Re-Render nach POST-Fehler: vorgewählten Zeitraum wieder markieren + Termine laden.
-		if (dStart.value) { applyRange(dStart.value, dEnd.value || dStart.value); }
+		if (dStart.value) { mg.select(dStart.value, dEnd.value || dStart.value); }
 	}
 
 	// Abhol-/Einführungs-Picker (AJAX-gerendert): Tag-Chip wählt die sichtbare Zeitliste (Event-Delegation).
@@ -426,8 +609,26 @@
 			wrap.querySelectorAll('.zhl-pickup-times').forEach(function (tl) { tl.style.display = (tl.getAttribute('data-day') === day) ? '' : 'none'; });
 		});
 	}
+	// Wechsel des Rückgabewegs: Wahl merken und den Block neu aufbauen (Slots bleiben im lastVm).
+	if (returnWrap) {
+		returnWrap.addEventListener('change', function (ev) {
+			var t = ev.target;
+			if (!t || t.name !== 'return_mode') { return; }
+			if (slotBox) { slotBox.setAttribute('data-sel-returnmode', t.value); }
+			applyMode();
+		});
+		// Eingaben des Ablage-Wegs über Re-Render hinweg halten.
+		returnWrap.addEventListener('input', function (ev) {
+			var t = ev.target;
+			if (!t || !slotBox) { return; }
+			if (t.name === 'return_drop_date') { slotBox.setAttribute('data-sel-returndate', t.value); }
+			if (t.name === 'return_drop_time') { slotBox.setAttribute('data-sel-returntime', t.value); }
+			if (t.name === 'return_location') { slotBox.setAttribute('data-sel-returnloc', t.value); }
+		});
+	}
 	bindDayChips(pickupWrap);
 	bindDayChips(einfWrap);
+	bindDayChips(returnWrap);
 
 	// Folge-Phase: Dauer-Auswahl ein-/ausblenden.
 	var afterChk = document.getElementById('afterChosen');

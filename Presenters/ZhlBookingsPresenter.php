@@ -134,10 +134,14 @@ class ZhlBookingsPresenter
                 'id' => (int)$r['id'],
                 'label' => (string)$r['label'],
                 'isBundle' => ($r['kind'] ?? 'single') === 'bundle',
+                'purposeLabel' => ZhlTerminRequest::Words($r['purpose'] ?? 'einf')['badge'],
                 'fromLabel' => $fmt($r['desired_start'] ?? null),
                 'toLabel' => $fmt($r['desired_end'] ?? null),
                 'projectTitle' => (string)($r['project_title'] ?? ''),
                 'createdLabel' => $fmt($r['created_at'] ?? null),
+                'status' => (string)($r['status'] ?? 'open'),
+                'isOffered' => ((string)($r['status'] ?? '')) === 'offered',
+                'token' => (string)($r['accept_token'] ?? ''),
             ];
         }
         return $out;
@@ -180,14 +184,18 @@ class ZhlBookingsPresenter
      */
     private function toCancelledRow(array $row, $tz): array
     {
+        // resource_names wird beim Stornieren zeilenweise mitgeschrieben — bisher las das niemand,
+        // also stand hier „2 Geräte" statt der Namen.
+        $names = array_values(array_filter(
+            array_map('trim', preg_split('/\r\n|\r|\n/', (string)($row['resource_names'] ?? '')) ?: []),
+            static fn ($n) => $n !== ''
+        ));
         $deviceCount = (int)($row['device_count'] ?? 0);
-        if ($deviceCount <= 1) {
-            $itemsLabel = 'Einzelgerät';
-            $kind = 'device';
-        } else {
-            $itemsLabel = $deviceCount . ' Geräte';
-            $kind = 'bundle';
+        if ($deviceCount <= 0) {
+            $deviceCount = count($names);
         }
+        $kind = $deviceCount <= 1 ? 'device' : 'bundle';
+        $itemsLabel = $names ? self::deviceLabel($names) : ($deviceCount === 1 ? 'Einzelgerät' : $deviceCount . ' Geräte');
 
         // Zeitraum aus den gespeicherten UTC-Eckdaten rekonstruieren (gleiches Format wie toRow).
         $range = '';
@@ -219,6 +227,7 @@ class ZhlBookingsPresenter
             'title' => $title,
             'range' => $range,
             'items' => $itemsLabel,
+            'itemsFull' => implode(', ', $names),
             'deviceCount' => $deviceCount,
             'pickup' => $cancelledLabel,
             'state' => 'err',
@@ -260,13 +269,8 @@ class ZhlBookingsPresenter
             $resourceNames = [$r->ResourceName];
         }
         $deviceCount = count($resourceNames);
-        if ($deviceCount <= 1) {
-            $itemsLabel = 'Einzelgerät';
-            $kind = 'device';
-        } else {
-            $itemsLabel = $deviceCount . ' Geräte';
-            $kind = 'bundle';
-        }
+        $kind = $deviceCount <= 1 ? 'device' : 'bundle';
+        $itemsLabel = self::deviceLabel($resourceNames);
 
         // Titel: Reservierungstitel, sonst erstes Gerät.
         $title = trim((string)$r->Title);
@@ -290,6 +294,7 @@ class ZhlBookingsPresenter
             'title' => $title,
             'range' => $range,
             'items' => $itemsLabel,
+            'itemsFull' => implode(', ', $resourceNames),
             'deviceCount' => $deviceCount,
             'pickup' => $pickup,
             'state' => $state,
@@ -297,6 +302,25 @@ class ZhlBookingsPresenter
             'group' => $group,
             'startSort' => $startLocal->Format('Y-m-d H:i:s'),
         ];
+    }
+
+    /**
+     * Geräte-Label für eine Zeile: die Namen selbst, nicht bloß ihre Anzahl. Ab vier Geräten
+     * werden drei genannt und der Rest gezählt, damit die Zeile nicht umbricht — die vollständige
+     * Liste hängt als `itemsFull` am Tooltip.
+     *
+     * @param string[] $names
+     */
+    private static function deviceLabel(array $names): string
+    {
+        $n = count($names);
+        if ($n === 0) {
+            return 'Kein Gerät';
+        }
+        if ($n <= 3) {
+            return implode(', ', $names);
+        }
+        return implode(', ', array_slice($names, 0, 3)) . ' und ' . ($n - 3) . ' weitere';
     }
 
     /**
@@ -321,21 +345,25 @@ class ZhlBookingsPresenter
         $out = [];
         try {
             $db = ServiceLocator::GetDatabase();
-            foreach (array_keys($refs) as $ref) {
-                $cmd = new AdHocCommand(
-                    'SELECT scheduled_start_utc FROM zhl_booking_handover ' .
-                    "WHERE reference_number = @ref AND type = 'pickup' " .
-                    'ORDER BY id DESC LIMIT 1'
-                );
-                $cmd->AddParameter(new Parameter('@ref', $ref));
-                $reader = $db->Query($cmd);
-                $row = $reader->GetRow();
-                $reader->Free();
-                if ($row && !empty($row['scheduled_start_utc'])) {
-                    $when = Date::Parse((string)$row['scheduled_start_utc'], 'UTC')->ToTimezone($tz);
-                    $out[$ref] = 'Abholung ' . $when->Format('d.m.Y, H:i') . ' Uhr';
+            // EINE Abfrage für alle Buchungen (vorher eine je Buchung — bei 50 Zeilen 50 Queries).
+            // Je Buchung gewinnt die jüngste pickup-Zeile, deshalb aufsteigend lesen und überschreiben.
+            // EIN Array-Parameter — der Adapter baut die IN-Liste. Nummerierte Namen (@r0…@rN)
+            // gehen hier schief: die Ersetzung ist ein str_replace, @r1 trifft auch in @r10.
+            $cmd = new AdHocCommand(
+                'SELECT reference_number, scheduled_start_utc FROM zhl_booking_handover '
+                . "WHERE type = 'pickup' AND reference_number IN (@refs) "
+                . 'ORDER BY id ASC'
+            );
+            $cmd->AddParameter(new Parameter('@refs', array_keys($refs)));
+            $reader = $db->Query($cmd);
+            while ($row = $reader->GetRow()) {
+                if (empty($row['scheduled_start_utc'])) {
+                    continue;
                 }
+                $when = Date::Parse((string)$row['scheduled_start_utc'], 'UTC')->ToTimezone($tz);
+                $out[(string)$row['reference_number']] = 'Abholung ' . $when->Format('d.m.Y, H:i') . ' Uhr';
             }
+            $reader->Free();
         } catch (Exception $e) {
             // Übergabe-Infos sind optional — ohne sie funktioniert die Übersicht trotzdem.
             return $out;

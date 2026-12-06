@@ -1,5 +1,7 @@
 <?php
 
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
+
 /**
  * ZHL-Verfügbarkeits-Service (Dashboard v1/v2) — die EINE Wahrheitsquelle fürs
  * verfügbarkeit-first Raster (SPEC-UX-DASHBOARD §11.1).
@@ -105,7 +107,9 @@ class ZhlAvailabilityService
         $end = $start->AddDays($days);
         $items = empty($resourceIds) ? [] : $this->availability->GetItemsBetween($start, $end, $resourceIds);
         // Vorlaufzeit je Ressource (native min_notice_time_add, in SEKUNDEN) → frühester buchbarer Tag (US-17).
-        $noticeMap = empty($resourceIds) ? [] : $this->GetMinNoticeMap($resourceIds);
+        // Admins umgehen die Vorlaufzeit (sofort buchbar, wie im Buch-Flow ZhlBookPresenter) → im Raster
+        // erst gar kein „vorlauf“-Zustand, damit die Anzeige zur tatsächlichen Buchbarkeit passt.
+        $noticeMap = (empty($resourceIds) || $user->IsAdmin) ? [] : $this->GetMinNoticeMap($resourceIds);
 
         // Belegung je Ressource indexieren — Interface-Methoden gelten für Reservierung UND Blackout.
         $byResource = [];
@@ -127,6 +131,11 @@ class ZhlAvailabilityService
             $earliestDateStr = null;
             if ($noticeSec > 0) {
                 $earliestLocal = Date::Now()->ApplyDifference(TimeInterval::Parse($noticeSec)->Interval())->ToTimezone($tz);
+                // Eine Tagesbuchung startet am Tagesanfang. Fällt die Frist mitten in den Tag, ist dieser
+                // Tag noch NICHT buchbar — sonst zeigt das Raster „frei", wo die Buchung scheitert.
+                if ($earliestLocal->Format('H:i:s') !== '00:00:00') {
+                    $earliestLocal = Date::Parse($earliestLocal->Format('Y-m-d') . ' 00:00:00', $tz)->AddDays(1)->ToTimezone($tz);
+                }
                 $earliestDateStr = $earliestLocal->Format('Y-m-d');
                 $row->minNoticeDays = (int)ceil($noticeSec / 86400);
                 $row->earliestLabel = $earliestLocal->Format('d.m.Y');
@@ -228,7 +237,13 @@ class ZhlAvailabilityService
         );
         $reader = $this->db->Query($cmd);
         while ($row = $reader->GetRow()) {
-            $map[(int)$row['resource_id']] = (int)$row['min_notice_time_add'];
+            // Dieselbe Toleranz wie Buchungsseite und Validierung (siehe ZhlVorlauf) — sonst zeigt das
+            // Raster einen Tag als „Vorlauf", den die Buchung längst annimmt.
+            $rid = (int)$row['resource_id'];
+            $eff = ZhlVorlauf::EffektiverVorlauf($rid, (int)$row['min_notice_time_add']);
+            if ($eff > 0) {
+                $map[$rid] = $eff;
+            }
         }
         $reader->Free();
         return $map;

@@ -145,6 +145,9 @@ class ZhlTermineAdminPage extends SecurePage
     <div class="btn-group btn-group-sm">
       <a class="btn btn-outline-secondary" href="zhl-medienmanager.php"><i class="bi bi-truck"></i> Rückgaben heute</a>
       <a class="btn btn-outline-secondary" href="zhl-handover-admin.php"><i class="bi bi-box-seam"></i> Alle Übergaben</a>
+<?php if ($calUrl !== ''): ?>
+      <a class="btn btn-outline-success" href="#kalenderabo"><i class="bi bi-calendar-plus"></i> Kalender abonnieren (.ics)</a>
+<?php endif; ?>
     </div>
   </div>
   <p class="text-muted mb-3">Übergaben, Rückgaben und Einführungen im Überblick — mit Buchungslink und Mailkontakt zum Ausleihenden.</p>
@@ -248,7 +251,7 @@ class ZhlTermineAdminPage extends SecurePage
   <?php endif; ?>
 
   <?php if ($calUrl !== ''): ?>
-    <div class="mt-4 pt-3 border-top text-muted small d-flex align-items-center flex-wrap gap-2">
+    <div id="kalenderabo" class="mt-4 pt-3 border-top text-muted small d-flex align-items-center flex-wrap gap-2">
       <span><i class="bi bi-calendar-plus"></i>
         <strong>Outlook-Kalender abonnieren</strong> — diese Termine + Videostudio-Buchungen, laufend aktualisiert:</span>
       <input class="form-control form-control-sm" style="min-width:300px;max-width:480px" readonly

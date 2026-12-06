@@ -419,7 +419,10 @@
             waitlistUrl: 'ajax/reservation_waitlist.php',
         };
         var reservation = new Reservation(reservationOpts);
-        reservation.init('{$UserId}');
+        reservation.init('{$UserId}',
+            '{format_date date=$StartDate key=system_datetime timezone=$Timezone}',
+            '{format_date date=$EndDate key=system_datetime timezone=$Timezone}'
+        );
 
         var ajaxOptions = {
             target: '#result', // target element(s) to be updated with server response

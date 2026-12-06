@@ -218,6 +218,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function Deactivate()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may deactivate accounts
+            Log::Error('Deactivate denied. UserId=%s is not an application administrator. Target UserId=%s', $userSession->UserId, $this->page->GetUserId());
+            return;
+        }
+
         if ($this->page->GetUserId() != ServiceLocator::GetServer()->GetUserSession()->UserId) {
             $user = $this->userRepository->LoadById($this->page->GetUserId());
             $user->Deactivate();
@@ -230,6 +237,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function Activate()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may activate accounts
+            Log::Error('Activate denied. UserId=%s is not an application administrator. Target UserId=%s', $userSession->UserId, $this->page->GetUserId());
+            return;
+        }
+
         $user = $this->userRepository->LoadById($this->page->GetUserId());
         $user->Activate();
         $this->userRepository->Update($user);
@@ -256,6 +270,10 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
             $extraAttributes,
             $this->GetAttributeValues()
         );
+
+        if ($user == null) {
+            return;
+        }
 
         $userId = $user->Id();
         $groupId = $this->page->GetUserGroup();
@@ -306,6 +324,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ChangePermissions()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may change resource permissions
+            Log::Error('ChangePermissions denied. UserId=%s is not an application administrator. Target UserId=%s', $userSession->UserId, $this->page->GetUserId());
+            return;
+        }
+
         $currentUser = $this->userRepository->LoadById(ServiceLocator::GetServer()->GetUserSession()->UserId);
         $managedResourceIds = $this->resourcePermissionService->GetResourceIdsThatUserCanAdminister($currentUser);
 
@@ -336,12 +361,7 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ResetPassword()
     {
-        $salt = $this->passwordEncryption->Salt();
-        $encryptedPassword = $this->passwordEncryption->Encrypt($this->page->GetPassword(), $salt);
-
-        $user = $this->userRepository->LoadById($this->page->GetUserId());
-        $user->ChangePassword($encryptedPassword, $salt);
-        $this->userRepository->Update($user);
+        $this->manageUsersService->UpdatePassword($this->page->GetUserId(), $this->page->GetPassword());
     }
 
     public function ChangeAttribute()
@@ -351,6 +371,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ExportUsers()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may export users
+            Log::Error('ExportUsers denied. UserId=%s is not an application administrator', $userSession->UserId);
+            return;
+        }
+
         $this->PageLoad();
         $this->page->ShowExportCsv();
     }
@@ -493,10 +520,21 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ChangeColor()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may change reservation colors
+            Log::Error('ChangeColor denied. UserId=%s is not an application administrator. Target UserId=%s', $userSession->UserId, $this->page->GetUserId());
+            return;
+        }
+
         $userId = $this->page->GetUserId();
         Log::Debug('Changing reservation color for userId: %s', $userId);
 
         $color = $this->page->GetReservationColor();
+        if (!$this->IsValidReservationColor($color)) {
+            Log::Error('ChangeColor denied. Invalid reservation color. UserId=%s, Target UserId=%s', $userSession->UserId, $this->page->GetUserId());
+            return;
+        }
 
         $user = $this->userRepository->LoadById($userId);
         $user->ChangePreference(UserPreferences::RESERVATION_COLOR, $color);
@@ -506,6 +544,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ChangeCredits()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may change credits
+            Log::Error('ChangeCredits denied. UserId=%s is not an application administrator. Target UserId=%s', $userSession->UserId, $this->page->GetUserId());
+            return;
+        }
+
         $userId = $this->page->GetUserId();
         $creditCount = $this->page->GetValue();
 
@@ -537,6 +582,12 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ImportUsers()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            $this->page->SetImportResult(new CsvImportResult(0, [], 'User is not an admin'));
+            return;
+        }
+
         ini_set('max_execution_time', 600);
 
         $attributes = $this->attributeService->GetByCategory(CustomAttributeCategory::USER);
@@ -660,7 +711,11 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
                     }
 
                     if ($row->color != null) {
-                        $user->ChangePreference(UserPreferences::RESERVATION_COLOR, $row->color);
+                        if ($this->IsValidReservationColor($row->color)) {
+                            $user->ChangePreference(UserPreferences::RESERVATION_COLOR, $row->color);
+                        } else {
+                            Log::Error('Ignoring invalid reservation color during user import. Username=%s', $row->username);
+                        }
                     }
 
                     foreach ($row->attributes as $label => $value) {
@@ -689,6 +744,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function InviteUsers()
     {
+        $userSession = ServiceLocator::GetServer()->GetUserSession();
+        if (!$userSession->IsAdmin) {
+            // only application administrators may invite new accounts
+            Log::Error('InviteUsers denied. UserId=%s is not an application administrator', $userSession->UserId);
+            return;
+        }
+
         $emailList = $this->page->GetInvitedEmails();
         $emails = preg_split('/[,;\s\n]+/', $emailList);
         foreach ($emails as $email) {
@@ -724,6 +786,11 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
         }
 
         return AccountStatus::ACTIVE;
+    }
+
+    private function IsValidReservationColor($color): bool
+    {
+        return is_string($color) && ($color === '' || preg_match('/^#[0-9a-fA-F]{6}\z/', $color) === 1);
     }
 
     public function ShowUpdate()

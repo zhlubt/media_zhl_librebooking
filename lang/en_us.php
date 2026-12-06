@@ -135,6 +135,8 @@ class en_us extends Language
         $strings['NextWeek'] = 'Next Week';
         $strings['SignOut'] = 'Sign Out';
         $strings['JavascriptRequired'] = 'This application requires JavaScript to function properly. Please enable JavaScript in your browser settings.';
+        $strings['ScriptUrlNotConfigured'] = 'LibreBooking is not configured correctly. The <code>script.url</code> setting is empty, so some application features will not work. Please contact the administrator.';
+        $strings['ScriptUrlMissingWebSuffix'] = 'LibreBooking is not configured correctly. The <code>script.url</code> setting must end with <code>/Web</code>, or navigation links and login redirects will not work correctly. Please contact the administrator.';
         $strings['LayoutDescription'] = 'Starts on %s, showing %s days at a time';
         $strings['AllResources'] = 'All Resources';
         $strings['TakeOffline'] = 'Take Offline';
@@ -356,6 +358,7 @@ class en_us extends Language
         $strings['TurnOffSubscription'] = 'Hide from public';
         $strings['TurnOnSubscription'] = 'Show to public (RSS, iCalendar, Tablet, Monitor)';
         $strings['SubscribeToCalendar'] = 'Subscribe to this Calendar';
+        $strings['UrlCopiedToClipboard'] = 'URL copied to clipboard';
         $strings['SubscriptionsAreDisabled'] = 'The administrator has disabled calendar subscriptions';
         $strings['NoResourceAdministratorLabel'] = '(No Resource Administrator)';
         $strings['WhoCanManageThisResource'] = 'Who Can Manage This Resource?';
@@ -877,8 +880,8 @@ class en_us extends Language
         $strings['QuotaExceeded'] = 'Quota limit exceeded.';
         $strings['MultiDayRule'] = '%s does not allow reservations across days.';
         $strings['InvalidReservationData'] = 'There were problems with your reservation request.';
-        $strings['PasswordError'] = 'Password must contain at least %s letters and at least %s numbers.';
-        $strings['PasswordErrorRequirements'] = 'Password must contain a combination of at least %s upper and lower case letters and %s numbers.';
+        $strings['PasswordError'] = 'Password must contain at least %s letters, %s numbers, and %s special characters.';
+        $strings['PasswordErrorRequirements'] = 'Password must contain a combination of at least %s upper and lower case letters, %s numbers, and %s special characters.';
         $strings['NoReservationAccess'] = 'You are not allowed to change this reservation.';
         $strings['PasswordControlledExternallyError'] = 'Your password is controlled by an external system and cannot be updated here.';
         $strings['AccessoryResourceRequiredErrorMessage'] = 'Accessory %s can only be booked with resources %s';
