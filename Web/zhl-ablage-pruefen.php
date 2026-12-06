@@ -252,12 +252,12 @@ class ZhlAblagePruefenPage extends SecurePage
                   $opts = zhl_return_assignable_refs($rid, (string)($r['reference_number'] ?? ''));
               ?>
                 <div class="row g-2 mt-1 align-items-center">
-                  <div class="col-md-6">
+                  <div class="col-12">
                     <label class="form-label small mb-0">Buchung</label>
                     <select class="form-select form-select-sm" name="ref[<?= $id ?>]">
                       <?php foreach ($opts as $ref => $loan): ?>
                         <option value="<?= $h((string)$ref) ?>" <?= (string)$ref === (string)$r['reference_number'] ? 'selected' : '' ?>>
-                          <?= $h($loan !== null ? $loanLabel($loan) : $r['owner_name'] . ($r['booking_title'] ? ' · ' . $r['booking_title'] : '') . ' (bisher)') ?>
+                          <?= $h($loan !== null ? $loanLabel($loan) : $loanLabel(['owner_name' => (string)$r['owner_name'], 'title' => (string)($r['booking_title'] ?? ''), 'end_date' => (string)($r['end_date'] ?? '')])) ?>
                         </option>
                       <?php endforeach; ?>
                       <option value="" <?= ($r['reference_number'] ?? '') === '' ? 'selected' : '' ?>>keine Buchung zuordnen</option>
@@ -266,8 +266,8 @@ class ZhlAblagePruefenPage extends SecurePage
                       <a class="small" href="zhl-buchung-admin.php?ref=<?= $h(rawurlencode((string)$r['reference_number'])) ?>" target="_blank" rel="noopener">Buchungsakte</a>
                     <?php endif; ?>
                   </div>
-                  <div class="col-md-6">
-                    <div class="btn-group btn-group-sm flex-wrap" role="group">
+                  <div class="col-12">
+                    <div class="btn-group btn-group-sm w-100" role="group">
                       <input type="radio" class="btn-check" name="state[<?= $id ?>]" id="ok<?= $id ?>" value="ok" required>
                       <label class="btn btn-outline-success" for="ok<?= $id ?>">Da, vollständig</label>
                       <input type="radio" class="btn-check" name="state[<?= $id ?>]" id="mis<?= $id ?>" value="missing" <?= $r['status'] === 'missing' ? 'checked' : '' ?>>

@@ -53,18 +53,18 @@ class ZhlReturnSchildPage extends SecurePage
   .bar { background: #009260; color: #fff; border-radius: 6mm; padding: 7mm 9mm; }
   .bar .ort { font-size: 15pt; opacity: .9; margin: 0 0 1mm; }
   .bar h1 { font-size: 34pt; line-height: 1.05; margin: 0; }
-  .must { margin: 7mm 0 0; font-size: 17pt; line-height: 1.3; font-weight: 600; }
+  .must { margin: 10mm 0 0; font-size: 20pt; line-height: 1.3; font-weight: 600; }
   .must span { color: #009260; }
-  .why { margin: 2mm 0 0; font-size: 12.5pt; color: #444; }
-  .main { display: flex; gap: 9mm; align-items: center; margin-top: 8mm; }
-  .qr { flex: none; width: 82mm; text-align: center; }
-  .qr img { width: 82mm; height: 82mm; border: 1.2mm solid #009260; border-radius: 4mm; padding: 2mm; background: #fff; }
+  .why { margin: 3mm 0 0; font-size: 14pt; color: #444; }
+  .main { display: flex; gap: 9mm; align-items: center; margin-top: 14mm; }
+  .qr { flex: none; width: 96mm; text-align: center; }
+  .qr img { width: 96mm; height: 96mm; border: 1.2mm solid #009260; border-radius: 4mm; padding: 2mm; background: #fff; }
   .qr .scan { font-size: 13pt; font-weight: 600; margin-top: 2mm; }
   ol { list-style: none; counter-reset: s; padding: 0; margin: 0; flex: 1; }
-  ol li { counter-increment: s; position: relative; padding-left: 13mm; margin-bottom: 6mm; font-size: 14pt; line-height: 1.3; }
+  ol li { counter-increment: s; position: relative; padding-left: 13mm; margin-bottom: 8mm; font-size: 16pt; line-height: 1.3; }
   ol li::before { content: counter(s); position: absolute; left: 0; top: -1mm; width: 9mm; height: 9mm; border-radius: 50%;
                   background: #009260; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 13pt; }
-  ol li small { display: block; font-size: 11pt; color: #555; }
+  ol li small { display: block; font-size: 12pt; color: #555; }
   .after { margin-top: auto; border-top: .4mm solid #cfd8d3; padding-top: 4mm; font-size: 11pt; color: #444; }
   .after .url { font-family: ui-monospace, Menlo, monospace; font-size: 8pt; color: #777; word-break: break-all; margin-top: 2mm; }
   .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 3mm; font-size: 10pt; color: #555; }
