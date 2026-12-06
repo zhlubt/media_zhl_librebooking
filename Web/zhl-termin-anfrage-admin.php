@@ -91,10 +91,16 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
                     $flashErr = 'Diese Anfrage ist bereits abgeschlossen.';
                 } elseif (ZhlTerminRequest::CountOpenOffers($db, $id) < 1) {
                     $flashErr = 'Bitte zuerst mindestens einen Termin anbieten.';
-                } elseif (in_array((string)($req['purpose'] ?? ''), ['pickup', 'return'], true)
-                    && ZhlTerminRequest::ReservationWindow($db, (string)($req['reference_number'] ?? '')) === null) {
-                    // Buchung gerade erst storniert/gelöscht (nach der Bereinigung oben): nichts senden.
-                    ZhlTerminCancel::CancelForReservation($db, (string)($req['reference_number'] ?? ''));
+                } elseif (($sendRef = trim((string)($req['reference_number'] ?? ''))) !== ''
+                    && in_array((string)($req['purpose'] ?? ''), ['pickup', 'return'], true)
+                    && ZhlTerminRequest::ReservationWindow($db, $sendRef) === null) {
+                    // Verknüpfte Buchung gerade erst storniert/gelöscht (nach der Bereinigung oben): nichts
+                    // senden. Anfragen ohne Buchungsnummer (Formular zhl-termin-anfrage) sind nicht betroffen.
+                    ZhlTerminCancel::CancelForReservation($db, $sendRef);
+                    zhl_audit_log(array_merge(zhl_audit_actor($session), [
+                        'action' => 'termin.request.auto_cancel', 'entity_type' => 'request', 'entity_id' => (string)$id,
+                        'detail' => ['grund' => 'Buchung storniert', 'refs' => [$sendRef]],
+                    ]));
                     $flashErr = 'Die zugehörige Buchung wurde storniert oder gelöscht. Die Anfrage ist geschlossen.';
                 } else {
                     $token = ZhlTerminRequest::EnsureToken($db, $id);
