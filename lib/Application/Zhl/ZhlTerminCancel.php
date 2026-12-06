@@ -36,15 +36,19 @@ class ZhlTerminCancel
             if ((string)$req['status'] === 'confirmed') {
                 $offerId = (int)($req['chosen_offer_id'] ?? 0);
                 $offer = $offerId > 0 ? ZhlTerminRequest::GetOffer($db, $offerId) : null;
-                ZhlTerminRequest::CancelConfirmed($db, $rid);
+                // Nur wer den Status selbst umgelegt hat, schickt die Absage (parallele Aufrufe der
+                // Anfragenliste oder ein gleichzeitiges Nutzer-Storno senden sonst doppelt).
+                if (!ZhlTerminRequest::CancelConfirmed($db, $rid)) {
+                    continue;
+                }
                 // Absage-Mail nur für Termine, die noch bevorstehen; vergangene (Altfälle aus
                 // CloseOrphaned) werden still geschlossen.
                 if ($offer !== null && (string)$offer['start_utc'] > gmdate('Y-m-d H:i:s')) {
                     $tz = ((string)($req['timezone'] ?? '')) !== '' ? (string)$req['timezone'] : 'Europe/Berlin';
                     self::SendCancelMail($db, $req, $offer, $tz, 'Grund: Die Ausleihe wurde storniert.');
                 }
-            } else {
-                ZhlTerminRequest::WithdrawRequest($db, $rid);
+            } elseif (!ZhlTerminRequest::WithdrawRequest($db, $rid)) {
+                continue;
             }
             $count++;
         }

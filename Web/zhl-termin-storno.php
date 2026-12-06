@@ -60,15 +60,16 @@ if ($req !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string
     if ($statusBefore === 'confirmed') {
         $offerId = (int)($req['chosen_offer_id'] ?? 0);
         $offer = $offerId > 0 ? ZhlTerminRequest::GetOffer($db, $offerId) : null;
-        // 1) Status umlegen (idempotent über WHERE status='confirmed').
-        ZhlTerminRequest::CancelConfirmed($db, $rid);
+        // 1) Status umlegen (idempotent über WHERE status='confirmed'). Nur der Aufruf, der wirklich
+        //    umgelegt hat, schickt die Absage (Doppelklick oder paralleles Buchungs-Storno).
+        $won = ZhlTerminRequest::CancelConfirmed($db, $rid);
         // 2) Native Einführungs-Reservierung absagen (falls vorhanden).
         $resRef = trim((string)($req['einf_reservation_ref'] ?? ''));
         if ($resRef !== '' && $offer !== null) {
             ZhlEinfuehrungReservation::Cancel($db, $resRef, (int)$offer['instructor_uid']);
         }
         // 3) CANCEL-ICS an alle.
-        if ($offer !== null) {
+        if ($won && $offer !== null) {
             ZhlTerminCancel::SendCancelMail($db, $req, $offer, $tz);
         }
     } elseif (in_array($statusBefore, ['offered', 'open'], true)) {
