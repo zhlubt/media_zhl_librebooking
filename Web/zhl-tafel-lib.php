@@ -66,6 +66,16 @@ function zhl_tafel_token_off(): void
     zhl_return_setting_set(ZHL_TAFEL_TOKEN_KEY, '');
 }
 
+/**
+ * Mailadressen in angezeigtem Text auf den lokalen Teil kürzen. Zentral in der Ausgabe, weil
+ * Namen aus mehreren Quellen kommen (Termin-Angebote, Freitext der Abgabe), die bei fehlendem
+ * Namen die volle Adresse tragen.
+ */
+function zhl_tafel_no_mail(string $s): string
+{
+    return (string)preg_replace('/([A-Za-z0-9._%+\-]+)@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/u', '$1', $s);
+}
+
 // --------------------------------------------------------------------------------------------------
 // Zeit
 // --------------------------------------------------------------------------------------------------
@@ -144,7 +154,7 @@ function zhl_tafel_day(?DateTimeImmutable $d, ?DateTimeImmutable $now = null): s
 function zhl_tafel_duration(DateTimeImmutable $start, DateTimeImmutable $end): string
 {
     $days = (int)$start->setTime(0, 0)->diff($end->setTime(0, 0))->days + 1;
-    if ($end->format('H:i') === '00:00' && $days > 1) {
+    if ($end->format('H:i:s') === '00:00:00' && $days > 1) {
         $days--; // endet um Mitternacht: der Folgetag zählt nicht
     }
     return $days === 1 ? '1 Tag' : $days . ' Tage';
@@ -303,17 +313,39 @@ function zhl_tafel_pickup_sort(array $row): DateTimeImmutable
 /** Ablageorte mit gemeldeten Abgaben und Ankündigungen. */
 function zhl_tafel_locations(array $announced, DateTimeImmutable $nowLocal): array
 {
+    $rooms = zhl_tafel_room_ids();
     $batches = [];
     foreach (zhl_return_open_batches() as $b) {
+        // Geräte und Namen aus den Einzelzeilen neu bilden: ohne Räume (die liegen nie im Schrank)
+        // und ohne volle Mailadresse, die der Ablage-Helfer bei Konten ohne Namen einsetzt.
+        $names = [];
+        $borrowers = [];
+        foreach ($b['rows'] as $r) {
+            if (($r['status'] ?? '') === 'cancelled' || isset($rooms[(int)($r['resource_id'] ?? 0)])) {
+                continue;
+            }
+            $names[] = (string)$r['resource_name'];
+            $who = zhl_tafel_borrower(['fname' => $r['owner_fname'] ?? '', 'lname' => $r['owner_lname'] ?? '', 'email' => $r['owner_email'] ?? '']);
+            if (($r['owner_id'] ?? null) !== null && $who !== 'unbekannt') {
+                $borrowers[$who] = true;
+            }
+        }
+        $missing = array_values(array_filter(array_map(
+            static fn(array $r): string => ($r['status'] ?? '') === 'missing' && !isset($rooms[(int)($r['resource_id'] ?? 0)]) ? (string)$r['resource_name'] : '',
+            $b['rows']
+        )));
+        if (!$names && trim((string)($b['device_text'] ?? '')) === '') {
+            continue; // nur Räume gemeldet: liegt nichts im Schrank
+        }
         $batches[(int)$b['location_id']][] = [
-            'devices' => (string)$b['devicesLabel'],
+            'devices' => implode(', ', $names),
             'deviceText' => trim((string)($b['device_text'] ?? '')),
-            'borrowers' => (string)$b['borrowersLabel'],
+            'borrowers' => implode(', ', array_keys($borrowers)),
             'reportedLabel' => zhl_tafel_when(zhl_tafel_local((string)$b['reported_at']), $nowLocal),
             'ageLabel' => (string)$b['ageLabel'],
             'old' => (int)$b['ageHours'] >= 24,
             'partial' => ($b['status'] ?? '') === 'partial',
-            'missing' => (string)$b['missingLabel'],
+            'missing' => implode(', ', $missing),
         ];
     }
     $out = [];
@@ -327,6 +359,19 @@ function zhl_tafel_locations(array $announced, DateTimeImmutable $nowLocal): arr
             'batches' => $batches[$id] ?? [],
             'announced' => $ann,
         ];
+    }
+    return $out;
+}
+
+/** Geräte-IDs der Räume (Video-/Podcaststudio). @return array<int,true> */
+function zhl_tafel_room_ids(): array
+{
+    // Bewusst ohne try: scheitert die Abfrage, zeigt die Seite einen Fehler statt Räume.
+    $out = [];
+    $stmt = zhl_handover_db()->prepare('SELECT resource_id FROM zhl_uebergabe WHERE abholung = ?');
+    $stmt->execute([ZHL_RETURN_ROOM_PICKUP_MODE]);
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $out[(int)$id] = true;
     }
     return $out;
 }

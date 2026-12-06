@@ -33,7 +33,7 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" . $nonce . "'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
 
-$given = (string)($_GET['k'] ?? '');
+$given = isset($_GET['k']) && is_string($_GET['k']) ? $_GET['k'] : '';
 $ok = false;
 try {
     $ok = zhl_tafel_token_ok($given);
@@ -60,7 +60,7 @@ try {
 }
 
 header('Content-Type: text/html; charset=utf-8');
-if (($_GET['part'] ?? '') === '1') {
+if (isset($_GET['part']) && $_GET['part'] === '1') {
     echo $html;
     exit;
 }
@@ -69,9 +69,10 @@ if (($_GET['part'] ?? '') === '1') {
 // Darstellung
 // --------------------------------------------------------------------------------------------------
 
+/** Escape für die Tafel; kürzt dabei jede Mailadresse auf den lokalen Teil (nie volle Adressen auf dem iPad). */
 function zhl_tafel_e(?string $s): string
 {
-    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars(zhl_tafel_no_mail((string)$s), ENT_QUOTES, 'UTF-8');
 }
 
 /** Zelle „wer + wann + Vermerk". */
@@ -264,16 +265,23 @@ function zhl_tafel_render(array $d): string
   url.searchParams.set('part', '1');
   var loadedAt = Date.now();
   var failedSince = null;
+  var revoked = false;
+  var seq = 0;      // jüngste gestartete Abfrage
+  var applied = 0;  // jüngste ausgewertete Antwort (Erfolg oder Fehler); ältere werden verworfen
 
   function hhmm(d) { return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
   function tick() {
+    if (revoked) { return; }
+    var mine = ++seq;
     if (Date.now() - loadedAt > <?= ZHL_TAFEL_FULL_RELOAD_MS ?> && failedSince === null) {
       window.location.reload();
       return;
     }
     fetch(url.toString(), { cache: 'no-store', credentials: 'omit' }).then(function (r) {
+      if (revoked) { return null; }
       if (r.status === 404) {
+        revoked = true;
         // Abgeschaltet (z. B. iPad verloren): keine Namen mehr stehen lassen.
         board.innerHTML = '<p class="empty" style="margin-top:24px">Dieser Link wurde abgeschaltet. Einen neuen gibt es in der Ablageort-Verwaltung.</p>';
         conn.textContent = 'Link abgeschaltet';
@@ -284,12 +292,16 @@ function zhl_tafel_render(array $d): string
       if (!r.ok) { throw new Error(String(r.status)); }
       return r.text();
     }).then(function (html) {
-      if (html === null || html === undefined) { return; }
+      // Nach einer 404 nie wieder Daten zeigen, und ältere Antworten nie über neuere legen.
+      if (revoked || html === null || html === undefined || mine < applied) { return; }
+      applied = mine;
       board.innerHTML = html;
       failedSince = null;
       conn.textContent = 'aktualisiert sich jede Minute';
       conn.className = '';
     }).catch(function () {
+      if (revoked || mine < applied) { return; }
+      applied = mine;
       if (failedSince === null) { failedSince = new Date(); }
       conn.textContent = 'keine Verbindung seit ' + hhmm(failedSince) + ', Anzeige veraltet';
       conn.className = 'off';
