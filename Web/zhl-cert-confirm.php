@@ -7,6 +7,8 @@
  */
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/lib/Application/Zhl/ZhlCertPermission.php';
+
 function db(): PDO
 {
     $conf = require dirname(__DIR__) . '/config/config.php';
@@ -27,6 +29,8 @@ function rebuildProjection(PDO $pdo): void
         FROM zhl_cert_grant g JOIN zhl_cert_type_resource ctr ON ctr.cert_type_id=g.cert_type_id
         JOIN zhl_cert_type t ON t.id=g.cert_type_id AND t.active=1
         GROUP BY g.user_id, ctr.resource_id');
+    // Zertifikat = buchbar: ohne natives Buchungsrecht scheitert die Buchung trotz Zertifikat.
+    ZhlCertPermission::EnsureBookablePdo($pdo);
 }
 function h(string $s): string
 {
@@ -49,12 +53,29 @@ if ($row && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $decision = (string)($_POST['decision'] ?? '');
     if ($row['status'] === 'pending' && $decision === 'ja') {
         $now = gmdate('Y-m-d H:i:s');
-        $g = $pdo->prepare('INSERT INTO zhl_cert_grant (user_id,cert_type_id,granted_at,expires_at,granted_by)
-            VALUES (?,?,?,NULL,NULL) ON DUPLICATE KEY UPDATE granted_at=VALUES(granted_at)');
-        $g->execute([$row['user_id'], $row['cert_type_id'], $now]);
-        $pdo->prepare('UPDATE zhl_cert_confirmation SET status=?, confirmed_at=? WHERE id=?')->execute(['confirmed', $now, $row['id']]);
-        rebuildProjection($pdo);
-        $result = 'confirmed';
+        // Eine Transaktion: Scheitert ein Schritt (z. B. das Buchungsrecht), bleibt die Bestätigung offen und
+        // der Link lässt sich erneut benutzen. Ohne sie bliebe „bestätigt, aber nicht buchbar" zurück, und ein
+        // zweiter Klick würde nichts mehr reparieren (nur „pending" wird verarbeitet).
+        try {
+            $pdo->beginTransaction();
+            $g = $pdo->prepare('INSERT INTO zhl_cert_grant (user_id,cert_type_id,granted_at,expires_at,granted_by)
+                VALUES (?,?,?,NULL,NULL) ON DUPLICATE KEY UPDATE granted_at=VALUES(granted_at)');
+            $g->execute([$row['user_id'], $row['cert_type_id'], $now]);
+            $pdo->prepare('UPDATE zhl_cert_confirmation SET status=?, confirmed_at=? WHERE id=?')->execute(['confirmed', $now, $row['id']]);
+            rebuildProjection($pdo);
+            $pdo->commit();
+            $result = 'confirmed';
+        } catch (Throwable $e) {
+            try {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+            } catch (Throwable $rollbackError) {
+                // Verbindung weg: Der Server verwirft die offene Transaktion selbst.
+            }
+            error_log('ZHL cert-confirm: Bestätigung id=' . (int)$row['id'] . ' fehlgeschlagen: ' . $e->getMessage());
+            $result = 'error';
+        }
     } elseif ($row['status'] === 'pending' && $decision === 'nein') {
         $pdo->prepare('UPDATE zhl_cert_confirmation SET status=? WHERE id=?')->execute(['rejected', $row['id']]);
         $result = 'rejected';
@@ -80,6 +101,9 @@ $name = $row ? trim(($row['fname'] ?? '') . ' ' . ($row['lname'] ?? '')) : '';
     <?php elseif ($result === 'rejected' || $row['status'] === 'rejected'): ?>
       <div class="alert alert-secondary mb-0">Notiert — es wurde <strong>kein</strong> Zertifikat vergeben.</div>
     <?php else: ?>
+      <?php if ($result === 'error'): ?>
+        <div class="alert alert-danger">Die Bestätigung konnte gerade nicht gespeichert werden. Bitte erneut versuchen.</div>
+      <?php endif; ?>
       <p>Hat <strong><?= h($name) ?></strong> <span class="text-muted">(<?= h($row['email']) ?>)</span> die Einführung <strong>„<?= h($row['cert_name']) ?>"</strong> erfolgreich absolviert?</p>
       <form method="post" class="d-flex gap-2 mt-3">
         <input type="hidden" name="t" value="<?= h($token) ?>">
