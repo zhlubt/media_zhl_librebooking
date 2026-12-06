@@ -10,6 +10,7 @@ require_once(ROOT_DIR . 'lib/Application/Attributes/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlBundleResolver.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSlotTitle.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
 require_once(ROOT_DIR . 'Presenters/Reservation/ReservationPresenterFactory.php');
 require_once(ROOT_DIR . 'Presenters/ZhlReservationFacade.php');
@@ -804,6 +805,8 @@ class ZhlBundleBookPresenter
         // Für die Terminplaner-Notizen: die konkret reservierten Geräte und der Rückgabe-Hinweis.
         // Damit steht im Kalender des Ausleihenden dasselbe wie im Team-Kalender.
         $slotDeviceNames = $this->resourceNamesFor($mainResourceIds);
+        // Link zur Buchungsakte: zeigt der Terminplaner nur der zuständigen Person (ZhlSlotTitle).
+        $slotOwnerLink = ZhlSlotTitle::OwnerLink((string)Configuration::Instance()->GetScriptUrl(), (string)$mainRef);
         $slotReturnHint = 'ohne gesonderten Termin bis zum Ausleihende';
         if ($returnPlan !== null) {
             $rLabel = Date::Parse($returnPlan['start_utc'], 'UTC')->ToTimezone($tz)->Format('d.m.Y, H:i');
@@ -825,6 +828,8 @@ class ZhlBundleBookPresenter
                 'name' => trim($user->FirstName . ' ' . $user->LastName),
                 'email' => $user->Email,
                 'note' => $this->slotNote('ZHL Rückgabe (Bundle)', $projectTitle, $slotDeviceNames, $mainEndUtc, '', $tz),
+                'title' => ZhlSlotTitle::Build('Rückgabe', $slotDeviceNames),
+                'owner_link' => $slotOwnerLink,
             ]);
             if (!$rb || ($rb['status'] ?? '') !== 'ok') {
                 $postWarnings[] = 'Die Aufnahme ist gebucht, aber der Rückgabetermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -841,6 +846,8 @@ class ZhlBundleBookPresenter
                 'name' => trim($user->FirstName . ' ' . $user->LastName),
                 'email' => $user->Email,
                 'note' => $this->slotNote('ZHL Einführung (Bundle)', $projectTitle, $slotDeviceNames, $mainEndUtc, $slotReturnHint, $tz),
+                'title' => ZhlSlotTitle::Build($combined ? 'Einführung und Abholung' : 'Einführung', $slotDeviceNames),
+                'owner_link' => $slotOwnerLink,
             ]);
             if (!$book || ($book['status'] ?? '') !== 'ok') {
                 $postWarnings[] = 'Die Aufnahme ist gebucht, aber der Einführungstermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
@@ -903,6 +910,8 @@ class ZhlBundleBookPresenter
                 'name' => trim($user->FirstName . ' ' . $user->LastName),
                 'email' => $user->Email,
                 'note' => $this->slotNote('ZHL Abholung (Bundle)', $projectTitle, $slotDeviceNames, $mainEndUtc, $slotReturnHint, $tz),
+                'title' => ZhlSlotTitle::Build('Abholung', $slotDeviceNames),
+                'owner_link' => $slotOwnerLink,
             ]);
             if (!$pb2 || ($pb2['status'] ?? '') !== 'ok') {
                 $postWarnings[] = 'Die Aufnahme ist gebucht, aber der Abholtermin konnte nicht final reserviert werden — bitte beim ZHL-Team melden.';
