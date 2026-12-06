@@ -1021,6 +1021,30 @@ function zhl_return_batch_confirm(
             }
         }
 
+        // Was in einer früheren Abgabe als „fehlt" offen blieb und jetzt da ist, dort mit erledigen,
+        // sonst bliebe der alte Vorgang für immer „teilweise".
+        $laterFound = $pdo->prepare(
+            "UPDATE zhl_self_return
+                SET status = 'confirmed',
+                    check_note = LEFT(CONCAT(COALESCE(CONCAT(check_note, '; '), ''), ?), 500)
+              WHERE reference_number = ? AND resource_id = ? AND status = 'missing' AND batch_id <> ?"
+        );
+        $otherBatches = $pdo->prepare(
+            "SELECT DISTINCT batch_id FROM zhl_self_return
+              WHERE reference_number = ? AND resource_id = ? AND status = 'missing' AND batch_id <> ?"
+        );
+        $touched = [];
+        foreach ($perRef as $ref => $states) {
+            foreach ($states['ok'] ?? [] as $rid) {
+                $otherBatches->execute([(string)$ref, (int)$rid, $batchId]);
+                $touched = array_merge($touched, array_map('intval', array_column($otherBatches->fetchAll(), 'batch_id')));
+                $laterFound->execute(['nachgereicht mit Abgabe Nr. ' . $batchId, (string)$ref, (int)$rid, $batchId]);
+            }
+        }
+        if (!empty($touched)) {
+            zhl_return_batch_refresh($touched);
+        }
+
         // Buchungen schließen, deren Geräte jetzt alle zurück sind.
         $refsOut = [];
         foreach ($perRef as $ref => $states) {
