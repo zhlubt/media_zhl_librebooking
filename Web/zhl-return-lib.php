@@ -468,6 +468,17 @@ function zhl_return_lock_refs(PDO $pdo, array $refs): void
     $stmt->fetchAll();
 }
 
+/** true, wenn die Buchung schon eine erledigte Rückgabe hat (sperrend gelesen, also aktueller Stand). */
+function zhl_return_ref_done(PDO $pdo, string $ref): bool
+{
+    $stmt = $pdo->prepare(
+        "SELECT id FROM zhl_booking_handover
+          WHERE reference_number = ? AND type = 'return' AND status = 'done' LIMIT 1 LOCK IN SHARE MODE"
+    );
+    $stmt->execute([$ref]);
+    return $stmt->fetch() !== false;
+}
+
 /** true, wenn für (Buchung, Gerät) schon eine gemeldete oder bestätigte Ablage existiert (sperrend gelesen). */
 function zhl_return_already_reported(PDO $pdo, string $ref, int $resourceId): bool
 {
@@ -622,7 +633,9 @@ function zhl_return_create_batch(
         }
         zhl_return_lock_refs($pdo, array_map(static fn(?array $l): string => (string)($l['reference_number'] ?? ''), $loans));
         foreach ($loans as $rid => $loan) {
-            if ($loan === null || zhl_return_already_reported($pdo, (string)$loan['reference_number'], $rid)) {
+            if ($loan === null
+                || zhl_return_ref_done($pdo, (string)$loan['reference_number'])
+                || zhl_return_already_reported($pdo, (string)$loan['reference_number'], $rid)) {
                 unset($chosen[$rid], $loans[$rid]);
             }
         }
@@ -953,21 +966,21 @@ function zhl_return_batch_confirm(
 ): array {
     $pdo = zhl_handover_db();
     $now = gmdate('Y-m-d H:i:s');
+
+    // Zusätzliche Geräte ohne gewählte Buchung vorab zuordnen, damit auch diese Buchung gesperrt wird.
+    foreach ($added as $i => $a) {
+        if ((int)($a['resource_id'] ?? 0) > 0 && (string)($a['ref'] ?? '') === '') {
+            $best = zhl_return_best_loan((int)$a['resource_id']);
+            $added[$i]['ref'] = (string)($best['reference_number'] ?? '');
+        }
+    }
+
     $pdo->beginTransaction();
     try {
-        $bs = $pdo->prepare('SELECT * FROM zhl_self_return_batch WHERE id = ? FOR UPDATE');
-        $bs->execute([$batchId]);
-        $batch = $bs->fetch();
-        if (!$batch || !in_array($batch['status'], ZHL_RETURN_OPEN_STATES, true)) {
-            $pdo->rollBack();
-            return ['ok' => false, 'error' => 'Dieser Vorgang ist bereits abgeschlossen.'];
-        }
-        $locationId = (int)$batch['location_id'];
-
-        // Alle betroffenen Buchungen sperren, BEVOR irgendetwas gelesen oder geändert wird: bisherige
-        // Zuordnungen, im Formular gewählte und die der zusätzlichen Geräte. Zwei Prüfungen derselben
-        // Buchung laufen damit nacheinander, und die zweite sieht die erste.
-        $cur = $pdo->prepare('SELECT reference_number FROM zhl_self_return WHERE batch_id = ? FOR UPDATE');
+        // Sperrreihenfolge überall gleich: erst Buchungen (sortiert), dann Vorgang, dann Zeilen.
+        // Zwei Prüfungen derselben Buchung laufen damit nacheinander, und die zweite sieht die erste;
+        // auch das Nachreichen in einen anderen Vorgang (siehe unten) erzeugt so keinen Zyklus.
+        $cur = $pdo->prepare('SELECT reference_number FROM zhl_self_return WHERE batch_id = ?');
         $cur->execute([$batchId]);
         $lockRefs = array_column($cur->fetchAll(), 'reference_number');
         foreach ($decisions as $d) {
@@ -977,6 +990,15 @@ function zhl_return_batch_confirm(
             $lockRefs[] = (string)($a['ref'] ?? '');
         }
         zhl_return_lock_refs($pdo, $lockRefs);
+
+        $bs = $pdo->prepare('SELECT * FROM zhl_self_return_batch WHERE id = ? FOR UPDATE');
+        $bs->execute([$batchId]);
+        $batch = $bs->fetch();
+        if (!$batch || !in_array($batch['status'], ZHL_RETURN_OPEN_STATES, true)) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Dieser Vorgang ist bereits abgeschlossen.'];
+        }
+        $locationId = (int)$batch['location_id'];
 
         // Zusätzliche Geräte als eigene Zeilen anlegen (gelten sofort als „da").
         $rowIns = $pdo->prepare(
@@ -995,11 +1017,8 @@ function zhl_return_batch_confirm(
             // vorfindet, ist zurück, auch wenn es eigentlich an den anderen Ort gehört hätte.
             $refs = array_filter(zhl_return_assignable_refs($rid), static fn($l): bool => $l !== null);
             $ref = (string)($a['ref'] ?? '');
-            if ($ref === '') {
-                $best = zhl_return_best_loan($rid);
-                $ref = (string)($best['reference_number'] ?? '');
-            }
-            if ($ref === '' || !array_key_exists($ref, $refs)) {
+            if ($ref === '' || !array_key_exists($ref, $refs)
+                || zhl_return_ref_done($pdo, $ref) || zhl_return_already_reported($pdo, $ref, $rid)) {
                 $pdo->rollBack();
                 return ['ok' => false, 'error' => 'Ein zusätzliches Gerät gehört zu keiner offenen Ausleihe. Bitte die Seite neu öffnen.'];
             }
