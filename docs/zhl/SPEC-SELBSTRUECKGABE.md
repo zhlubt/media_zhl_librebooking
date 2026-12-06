@@ -1,4 +1,59 @@
-# SPEC-SELBSTRUECKGABE — Selbst-Rückgabe kleiner Medien (QR + Foto + Mail-Nachweis)
+# SPEC-SELBSTRUECKGABE: Rückgabe am Ablageort (QR + Fotos + Prüfung durch das Team)
+
+## Umbau 2026-12-06: ohne Konto, Team prüft auf „Rückgaben" (Migration 040)
+
+**Anlass (Paul):** Abgaben im Cateringwagen/Videostudio blieben unbemerkt, die nächste Ausgabe
+scheiterte. Befund im Dump vom 23.10.2026: 13 Meldungen seit Juni, **keine einzige bestätigt**;
+die zugehörigen Rückgaben standen weiter auf `confirmed`. Ursache: Die Seite „Rückgaben" zeigte
+Ablagen nur bei Buchungen mit persönlicher Rückgabe (`needsPersonal`), also praktisch nie, und der
+Bestätigen-Knopf fehlte dort ebenfalls. Außerdem verlangte die Abgabe ein Konto oder einen
+Magic-Link per Mail.
+
+**Entscheidungen (Paul, 2026-12-06):**
+1. Abgabe **ohne Konto**. Zuordnung über eine **Geräteliste**: gerade verliehene Geräte, die an
+   diesen Ort dürfen, nur Gerätenamen; dazu Freitext „Sonstiges / weiß nicht". Eingeloggte sehen
+   ihre Geräte vorausgewählt. Magic-Link entfällt.
+2. **Fotos:** mindestens eins, bis zu 6 (im Browser auf 1800 px JPEG verkleinert).
+3. **Beleg:** optionale Adresse, **nur @uni-bayreuth.de / @myubt.de**; Beleg mit Foto(s).
+4. **Team-Info:** Kasten „Liegt am Ablageort: bitte prüfen" oben auf „Rückgaben" + Zähler am
+   Dashboard-Knopf, Mail an `self_return_notify_email` (zhlmedien@) **und** an die in der
+   Ablageort-Verwaltung pflegbaren weiteren Adressen (`self_return_notify_extra`), tägliche
+   Erinnerung Mo bis Fr ab 07:30 für Abgaben, die über Nacht (≥ 12 h) ungeprüft liegen.
+5. **Prüfen je Gerät:** da und vollständig / fehlt oder unvollständig / nicht abgelegt. Häkchen
+   „alles da" und „alles zurückgeräumt" sind Pflicht. Sind **alle** Geräte einer Buchung zurück,
+   wird sie geschlossen (Rückgabe `done`, fehlt die Zeile, wird eine angelegt; Reservierung endet
+   jetzt) und das ausleihende Konto bekommt eine Bestätigung. Fehlt etwas, bleibt der Vorgang
+   `partial` sichtbar, die Person bekommt eine Mail mit der Liste.
+
+**Bewusste Grenze:** Einzelne Geräte einer noch offenen Mehrgeräte-Buchung werden NICHT vorzeitig
+freigegeben. LibreBooking sperrt je Reservierung; ein Gerät herauszulösen hieße
+`reservation_resources` umzuschreiben. Bei Bedarf „Ausleihe beenden" in der Buchungsakte nutzen.
+
+**Datenmodell (040):** `zhl_self_return_batch` (Vorgang, Status open | partial | confirmed |
+cancelled, ip_hash nur für die Mengenbegrenzung), `zhl_self_return_photo` (n Fotos),
+`zhl_self_return.batch_id` + `.check_note` (Zeilenstatus reported | confirmed | missing |
+cancelled). Altbestand wird in Vorgänge gebündelt und bleibt offen, damit das Team ihn sichtet.
+
+**Offene Ausleihe (Geräteliste + Zuordnung)** = native Reservierung `status_id=1`, begonnen,
+Ende höchstens 21 Tage her, keine `done`-Rückgabe, für das Gerät keine gemeldete/bestätigte
+Ablage; ohne Pflicht-Rückgabe-Geräte und Räume. Zuordnung: Ausleihe des abgebenden Kontos, sonst
+gerade laufende (frühester Beginn), sonst zuletzt beendete. Das Team kann umhängen.
+
+**Schutz der öffentlichen Seite:** gültiger QR-Token, Honeypot, 10 Abgaben je Absender und 60
+insgesamt je Stunde, 5 Belege je Adresse und Stunde, Fotos privat + MIME-Prüfung, keine
+Buchungs- oder Personendaten auf der Seite.
+
+**Komponenten:** `zhl-return-drop.php` (öffentlich), `zhl-ablage-pruefen.php` (Team),
+`zhl-return-lib.php`, `zhl-return-mail-lib.php`, `zhl-return-schild.php` (A4-Schild mit Live-QR),
+`zhl-return-photo.php?photo=`, `Jobs/zhl_ablage_erinnerung.php` (Cron `only=` nimmt jetzt eine
+Komma-Liste), Anpassungen in `ZhlRueckgabenPresenter`/`zhl-rueckgaben.tpl`, `ZhlDashboardPresenter`/
+`zhl-dashboard.tpl`, `zhl-return-locations-admin.php`, `zhl-resource-return.php`.
+
+Der Mail-Dienst kennt nur EINEN Anhang: mehrere Fotos gehen als Collage (GD) raus.
+
+---
+
+## Ursprüngliche Spec (2026-06-29), in Teilen abgelöst
 
 Status: in Arbeit (2026-06-29). Vom Nutzer beauftragt: kleine Medien sollen nicht nur zu
 Übergabezeiten, sondern **jederzeit an einem vorbereiteten Ort** (Cateringwagen / Videostudio)

@@ -46,6 +46,10 @@ class ZhlRueckgabenPresenter
             }
         }
 
+        // Abgaben am Ablageort: offene Vorgänge oben auf der Seite, und in den Listen je Buchung
+        // markiert (vorher nur bei Buchungen mit persönlicher Rückgabe, Ablage-Buchungen fielen durch).
+        $openByRef = zhl_return_open_by_refs(array_column($rows, 'ref'));
+
         $overdue = [];
         $upcoming = [];
         foreach ($rows as &$r) {
@@ -58,10 +62,10 @@ class ZhlRueckgabenPresenter
                 $r['staffRoleLabel'] = $r['staffRole'] === 'primary' ? 'Hilfskraft' : ($r['staffRole'] === 'backup' ? 'Team' : null);
             }
 
-            $self = $r['handoverId'] ? zhl_return_self_for_handover($r['handoverId']) : null;
+            $self = $openByRef[$r['ref']] ?? null;
             $r['selfReturn'] = $self !== null;
             $r['selfReturnLocation'] = $self['location_label'] ?? '';
-            $r['selfReturnPhotoId'] = $self['id'] ?? null;
+            $r['selfReturnBatchId'] = $self['batch_id'] ?? null;
 
             $isOverdue = $r['needsPersonal'] && $r['statusKey'] !== 'done' && $r['effectiveLocal']->LessThan($todayLocal);
             if ($isOverdue) {
@@ -79,7 +83,11 @@ class ZhlRueckgabenPresenter
         }
         unset($day);
 
+        $ablage = zhl_return_open_batches();
+
         $this->page->BindRueckgaben([
+            'ablage' => $ablage,
+            'ablageTotal' => count($ablage),
             'days' => $days,
             'total' => count($upcoming),
             'overdueTotal' => count($overdue),

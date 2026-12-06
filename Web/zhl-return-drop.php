@@ -1,20 +1,19 @@
 <?php
 /**
- * ZHL Selbst-Rückgabe — öffentliche QR-Landeseite (SPEC-SELBSTRUECKGABE).
+ * ZHL Rückgabe am Ablageort: öffentliche QR-Seite, OHNE Konto (Migration 040, Paul 2026-12-06).
  *
- * Aufruf vom orts-eigenen QR: zhl-return-drop.php?loc=<qr_token>[&t=<magic-link-token>]
+ * Aufruf vom orts-eigenen QR: zhl-return-drop.php?loc=<qr_token>
  *
- * Identifikation:
- *  - gültiges ?t=  → login-freier Magic-Link (das Token IST die Capability/CSRF-Schutz, einmalig, 2 h),
- *  - sonst bestehende LB-Session (ohne Zwangs-Redirect; CSRF via $session->CSRFToken),
- *  - sonst Auswahl: „Einloggen" ODER „E-Mail eingeben" (Magic-Link, immer neutrale Antwort).
+ * Die Person kreuzt die abgelegten Geräte an (Liste der gerade verliehenen Geräte, die an diesen
+ * Ort dürfen; nur Gerätenamen, keine Buchungsdaten) oder beschreibt sie im Freitext, macht ein oder
+ * mehrere Fotos und gibt optional ihre Uni-Adresse für den Abgabe-Beleg an. Ist sie eingeloggt,
+ * sind ihre eigenen Geräte vorausgewählt und die Abgabe hängt an ihrem Konto.
  *
- * Der Nutzer wählt seine gerade abgelegten Medien (nur selbst-rückgabefähige, eigene), macht ein
- * PFLICHT-Foto (Kamera in der App) und sendet ab → je Medium eine zhl_self_return-Zeile (status
- * 'reported'), Foto privat abgelegt, Mail mit Foto-Nachweis an Nutzer + Team. Das Gerät bleibt
- * gesperrt, bis das Team die Rückgabe über die bestehende Checkliste bestätigt.
+ * Danach: Vorgang in zhl_self_return_batch, Mail an das Team, Beleg an die Adresse. Die Buchung
+ * bleibt offen, bis das Team auf der Seite „Rückgaben" prüft und bestätigt.
  *
- * Eigenständige ZHL-Datei (Vorbild zhl-termin-auswahl.php), bootstrappt das LB-Framework lazy.
+ * Schutz der öffentlichen Seite: nur gültiger QR-Token, Honeypot, Mengenbegrenzung je Absender und
+ * insgesamt, Beleg nur an Uni-Adressen, Fotos privat abgelegt und per MIME geprüft.
  */
 
 declare(strict_types=1);
@@ -26,204 +25,138 @@ require_once(ROOT_DIR . 'lib/Database/namespace.php');
 require_once(ROOT_DIR . 'lib/Server/namespace.php');
 require_once(ROOT_DIR . 'lib/Email/namespace.php');
 require_once(__DIR__ . '/zhl-return-lib.php');
+require_once(__DIR__ . '/zhl-return-mail-lib.php');
 
 ExceptionHandler::SetExceptionHandler(new WebExceptionHandler(function () {
     http_response_code(500);
-    echo 'Es ist ein Fehler aufgetreten. Bitte später erneut versuchen oder das ZHL-Team kontaktieren.';
+    echo 'Es ist ein Fehler aufgetreten. Bitte später erneut versuchen oder dem ZHL-Team Bescheid geben.';
 }));
 
-// #5: Magic-Link-Token (?t=) ist ein Capability-Token — nicht als Referer an Subresourcen weitergeben.
 if (!headers_sent()) {
     header('Referrer-Policy: no-referrer');
+    header('X-Robots-Tag: noindex');
 }
 
 $h = fn(?string $s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 
-$tzName = 'Europe/Berlin';
-try {
-    $tzName = (string)Configuration::Instance()->GetDefaultTimezone();
-} catch (Throwable $e) {
-    // Fallback
-}
-$fmtLocal = function (?string $utcStr) use ($tzName): string {
-    if (!$utcStr) {
-        return '—';
+$isAjax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
+$fail = function (string $msg) use ($isAjax): ?string {
+    if ($isAjax) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE);
+        exit;
     }
-    try {
-        return (new DateTime($utcStr, new DateTimeZone('UTC')))
-            ->setTimezone(new DateTimeZone($tzName))->format('d.m.Y H:i');
-    } catch (Throwable $e) {
-        return '—';
-    }
+    return $msg;
 };
 
-/** Magic-Link-Mail verschicken (best effort). */
-function zhl_return_send_link(array $user, array $location, string $token): void
-{
-    try {
-        require_once(dirname(__DIR__) . '/Presenters/ZhlTerminRequestEmail.php');
-        $name = trim((string)($user['fname'] ?? '') . ' ' . (string)($user['lname'] ?? ''));
-        $email = trim((string)($user['email'] ?? ''));
-        if ($email === '') {
-            return;
-        }
-        $link = zhl_return_base_url() . 'zhl-return-drop.php?loc=' . urlencode((string)$location['qr_token'])
-            . '&t=' . urlencode($token);
-        $lines = [
-            ($name !== '' ? 'Hallo ' . $name . ',' : 'Hallo,'), '',
-            'Sie möchten am Ablageort „' . (string)$location['label'] . '" Medien zurückgeben.',
-            'Über diesen Link sehen Sie Ihre ausgeliehenen Medien und können die Rückgabe melden',
-            '(der Link gilt 2 Stunden und ist einmalig nutzbar):',
-            '',
-            '  ' . $link,
-            '',
-            'Falls Sie das nicht angefordert haben, können Sie diese Mail ignorieren.',
-            '',
-            'Viele Grüße',
-            'ZHL Medienausleihe',
-        ];
-        $body = implode("\n", $lines);
-        $lang = !empty($user['language']) ? (string)$user['language'] : null;
-        $mail = new ZhlTerminRequestEmail([new EmailAddress($email, $name !== '' ? $name : $email)], [],
-            'ZHL Medienausleihe — Rückgabe melden', $body, $lang);
-        ServiceLocator::GetEmailService()->Send($mail);
-    } catch (Throwable $e) {
-        Log::Error('zhl_return_send_link: %s', $e);
-    }
-}
-
-// --- Standort auflösen ----------------------------------------------------------------------------
+// --- Standort -------------------------------------------------------------------------------------
 $loc = (string)($_REQUEST['loc'] ?? '');
 $location = $loc !== '' ? zhl_return_location_by_qr($loc) : null;
 
-// --- Identität bestimmen --------------------------------------------------------------------------
-$accessToken = (string)($_REQUEST['t'] ?? '');
-$server = ServiceLocator::GetServer();
-$session = $server->GetUserSession();
-
-$user = null;
-$viaMagic = false;
-$csrf = '';
-if ($accessToken !== '') {
-    $acc = zhl_return_access_resolve($accessToken);
-    if ($acc !== null) {
-        $user = zhl_return_user_by_id((int)$acc['user_id']);
-        $viaMagic = $user !== null;
-        // #2: Standort ist an das Token gebunden — maßgeblich ist die im Token gespeicherte location_id,
-        // NICHT der (manipulierbare) loc-Parameter. Verhindert das Melden an einem fremden Ablageort.
-        if ($viaMagic && !empty($acc['location_id'])) {
-            $tokLoc = zhl_return_location_by_id((int)$acc['location_id']);
-            $location = $tokLoc; // null → unten freundliche Ablehnung (Ort entfernt/deaktiviert)
-        }
-    }
-}
-if ($user === null && $session->IsLoggedIn()) {
-    $user = zhl_return_user_by_id((int)$session->UserId);
-    if ($user !== null) {
-        $csrf = (string)$session->CSRFToken;
-    }
+// --- Optional eingeloggt --------------------------------------------------------------------------
+$session = ServiceLocator::GetServer()->GetUserSession();
+$userId = 0;
+$userEmail = '';
+$userName = '';
+if ($session->IsLoggedIn()) {
+    $userId = (int)$session->UserId;
+    $userEmail = (string)($session->Email ?? '');
+    $userName = trim((string)($session->FirstName ?? '') . ' ' . (string)($session->LastName ?? ''));
 }
 
 $error = null;
-$flash = null;
-$linkSent = false;
-$done = null; // array{count,label} nach erfolgreicher Meldung
+$form = ['devices' => [], 'device_text' => '', 'note' => '', 'receipt_email' => $userEmail];
 
-// --- POST verarbeiten -----------------------------------------------------------------------------
+// --- Absenden -------------------------------------------------------------------------------------
 if ($location !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $action = (string)($_POST['action'] ?? '');
+    if (empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        $error = $fail('Die Fotos waren zusammen zu groß. Bitte weniger oder kleinere Fotos wählen.');
+    } else {
+        $form['devices'] = array_map('intval', is_array($_POST['devices'] ?? null) ? $_POST['devices'] : []);
+        $form['device_text'] = mb_substr(trim((string)($_POST['device_text'] ?? '')), 0, 500);
+        $form['note'] = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 500);
+        $form['receipt_email'] = trim((string)($_POST['receipt_email'] ?? ''));
 
-    if ($action === 'request_link') {
-        $emailIn = trim((string)($_POST['email'] ?? ''));
-        $u = zhl_return_user_by_email($emailIn);
-        if ($u !== null) {
-            $token = zhl_return_access_create((int)$u['user_id'], (int)$location['id']);
-            zhl_return_send_link($u, $location, $token);
+        // Eingeloggt zählt nur mit gültigem Sitzungs-Token, sonst als anonyme Abgabe behandeln.
+        if ($userId > 0 && !hash_equals((string)$session->CSRFToken, (string)($_POST['csrf'] ?? ''))) {
+            $userId = 0;
         }
-        // Immer neutral (keine Account-Enumeration).
-        $linkSent = true;
+        $photos = array_slice(zhl_return_normalize_files($_FILES['photos'] ?? null), 0, ZHL_RETURN_MAX_PHOTOS);
+        $ipHash = zhl_return_client_ip_hash();
 
-    } elseif ($action === 'submit') {
-        if ($user === null) {
-            $error = 'Bitte zuerst einloggen oder per E-Mail anmelden.';
-        } elseif (!$viaMagic && !hash_equals($csrf, (string)($_POST['csrf'] ?? ''))) {
-            $error = 'Sicherheitsprüfung fehlgeschlagen. Bitte die Seite neu laden.';
+        if (trim((string)($_POST['website'] ?? '')) !== '') {
+            $error = $fail('Die Abgabe konnte nicht gespeichert werden.'); // Honeypot
+        } elseif (!zhl_return_rate_ok($ipHash)) {
+            $error = $fail('Gerade sind sehr viele Abgaben eingegangen. Bitte in ein paar Minuten erneut versuchen oder dem ZHL-Team Bescheid geben.');
+        } elseif (empty($form['devices']) && $form['device_text'] === '') {
+            $error = $fail('Bitte kreuzen Sie an, was Sie abgelegt haben, oder beschreiben Sie es unter „Sonstiges".');
+        } elseif (empty($photos)) {
+            $error = $fail('Bitte machen Sie mindestens ein Foto der abgelegten Medien.');
+        } elseif ($form['receipt_email'] !== '' && !zhl_return_receipt_email_ok($form['receipt_email'])) {
+            $error = $fail('Für den Beleg bitte eine Uni-Adresse angeben (@uni-bayreuth.de oder @myubt.de), oder das Feld leer lassen.');
         } else {
-            $openItems = zhl_return_open_items_for_user((int)$user['user_id'], (int)$location['id']);
-            // Schlüssel = Vorgang UND Gerät: eine Rückgabe-Zeile kann mehrere Geräte abdecken,
-            // allein nach handover_id wären fünf von sechs Brillen unter den Tisch gefallen.
-            $byId = [];
-            foreach ($openItems as $it) {
-                // Ort-Sperre auch serverseitig: ein großes Gerät darf nicht per manipuliertem
-                // Formular im Cateringwagen landen (Migration 038).
-                if (!(int)$it['already_reported'] && (int)$it['location_allowed']) {
-                    $byId[(int)$it['handover_id'] . ':' . (int)$it['resource_id']] = $it;
+            $stored = [];
+            foreach ($photos as $f) {
+                $res = zhl_return_store_photo($f);
+                if (!$res['ok']) {
+                    zhl_return_discard_photos($stored);
+                    $error = $fail((string)$res['error']);
+                    break;
                 }
+                $stored[] = (string)$res['path'];
             }
-            $selRaw = $_POST['items'] ?? [];
-            $selIds = is_array($selRaw) ? array_map('strval', $selRaw) : [];
-            $chosen = [];
-            foreach ($selIds as $id) {
-                if (isset($byId[$id])) {
-                    $chosen[] = $byId[$id];
-                }
-            }
-
-            $photo = $_FILES['photo'] ?? null;
-            $hasPhoto = is_array($photo) && (int)($photo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK;
-
-            if (empty($chosen)) {
-                $error = 'Bitte wählen Sie mindestens ein Medium aus, das Sie jetzt zurückgeben.';
-            } elseif (!$hasPhoto) {
-                $error = 'Bitte machen Sie ein Foto der abgelegten Medien (Pflicht-Nachweis).';
-            } else {
-                $store = zhl_return_store_photo($photo);
-                if (!$store['ok']) {
-                    $error = $store['error'] ?? 'Foto konnte nicht verarbeitet werden.';
-                } elseif ($viaMagic && !zhl_return_access_claim($accessToken)) {
-                    // #1: Magic-Link genau einmal — wer das Rennen verliert oder einen abgelaufenen
-                    // Link nutzt, speichert NICHT. Soeben hochgeladenes Foto verwerfen (kein Waisenfile).
-                    $orphan = zhl_return_photo_abs_path((string)$store['path']);
-                    if ($orphan !== null) {
-                        @unlink($orphan);
-                    }
-                    $error = 'Dieser Link wurde bereits verwendet oder ist abgelaufen. Bitte scannen Sie den QR-Code erneut.';
+            if ($error === null) {
+                $receipt = $form['receipt_email'] !== '' && zhl_return_receipt_rate_ok($form['receipt_email'])
+                    ? $form['receipt_email'] : null;
+                $batchId = zhl_return_create_batch(
+                    (int)$location['id'],
+                    $userId,
+                    $receipt,
+                    $form['devices'],
+                    $form['device_text'],
+                    $form['note'],
+                    $stored,
+                    $ipHash
+                );
+                if ($batchId <= 0) {
+                    zhl_return_discard_photos($stored);
+                    $error = $fail('Die Abgabe konnte nicht gespeichert werden. Bitte wählen Sie die Geräte erneut aus oder beschreiben Sie sie unter „Sonstiges".');
                 } else {
-                    $note = trim((string)($_POST['note'] ?? ''));
-                    $n = zhl_return_record(
-                        (int)$location['id'],
-                        (int)$user['user_id'],
-                        (string)($user['email'] ?? ''),
-                        $chosen,
-                        (string)$store['path'],
-                        $note !== '' ? $note : null
-                    );
-                    if ($n > 0) {
-                        $abs = zhl_return_photo_abs_path((string)$store['path']);
-                        if ($abs !== null) {
-                            zhl_return_notify($user, (string)($user['email'] ?? ''), $location, $chosen, $abs, $note !== '' ? $note : null);
-                        }
-                        $done = ['count' => $n, 'label' => (string)$location['label']];
-                    } else {
-                        // Nichts gespeichert (z. B. alles bereits gemeldet) → Foto verwerfen.
-                        $orphan = zhl_return_photo_abs_path((string)$store['path']);
-                        if ($orphan !== null) {
-                            @unlink($orphan);
-                        }
-                        $error = 'Es wurde nichts gespeichert — diese Medien sind möglicherweise bereits als zurückgegeben gemeldet.';
+                    zhl_return_notify_team($batchId);
+                    if ($receipt !== null) {
+                        zhl_return_send_receipt($batchId);
                     }
+                    $target = 'zhl-return-drop.php?loc=' . rawurlencode((string)$location['qr_token'])
+                        . '&ok=' . $batchId . ($receipt !== null ? '&m=1' : '');
+                    if ($isAjax) {
+                        header('Content-Type: application/json; charset=utf-8');
+                        echo json_encode(['ok' => true, 'redirect' => $target]);
+                        exit;
+                    }
+                    header('Location: ' . $target, true, 303);
+                    exit;
                 }
             }
         }
     }
 }
 
-// --- Items für die Anzeige (nach erfolgreicher Meldung neu, also frisch) ---------------------------
-$items = ($user !== null && $done === null) ? zhl_return_open_items_for_user((int)$user['user_id'], (int)$location['id']) : [];
-$userName = $user !== null ? trim((string)($user['fname'] ?? '') . ' ' . (string)($user['lname'] ?? '')) : '';
-// LB-Login mit Rücksprung auf DIESE Drop-Seite: ohne ?redirect= landet der Nutzer nach dem Login auf
-// dem Dashboard und der Ablageort-Kontext (loc) ginge verloren. Das Ziel ist ein relativer Pfad (gleiches
-// /Web/-Verzeichnis wie index.php) → RedirectUrlSanitizer lässt es als same-origin passieren.
+// --- Danke-Seite (nach Weiterleitung) ------------------------------------------------------------
+$done = null;
+if ($location !== null && isset($_GET['ok'])) {
+    $b = zhl_return_batch_get((int)$_GET['ok']);
+    // Nur frische Abgaben dieses Orts anzeigen (keine Auskunft über alte Vorgänge).
+    if ($b !== null && (int)$b['location_id'] === (int)$location['id']
+        && strtotime((string)$b['created_at'] . ' UTC') > time() - 3600) {
+        $done = ['id' => (int)$b['id'], 'label' => (string)$location['label'], 'mail' => !empty($_GET['m'])];
+    }
+}
+
+$devices = ($location !== null && $done === null) ? zhl_return_droppable_devices((int)$location['id'], $userId) : [];
+$here = array_values(array_filter($devices, static fn(array $d): bool => $d['location_allowed']));
+$elsewhere = array_values(array_filter($devices, static fn(array $d): bool => !$d['location_allowed']));
+$selected = array_flip($form['devices']);
+$isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 $loginUrl = zhl_return_base_url() . 'index.php';
 if ($location !== null) {
     $loginUrl .= '?redirect=' . rawurlencode('zhl-return-drop.php?loc=' . (string)$location['qr_token']);
@@ -234,7 +167,8 @@ if ($location !== null) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Medien zurückgeben — ZHL Medienausleihe</title>
+    <meta name="robots" content="noindex">
+    <title>Medien zurückgeben: ZHL Medienausleihe</title>
     <link rel="stylesheet" href="assets/vendor/bootstrap/5.3.3/css/bootstrap.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/1.11.3/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="css/zhl-theme.css">
@@ -242,175 +176,251 @@ if ($location !== null) {
         body { background:#f6f8f7; }
         .wrap { max-width: 620px; }
         .btn-zhl { background:#009260; border-color:#009260; color:#fff; }
-        .btn-zhl:hover { background:#007a50; border-color:#007a50; color:#fff; }
-        .item { border:1px solid #e3eae6; border-radius:10px; padding:12px 14px; margin-bottom:10px; }
-        .item.disabled { opacity:.6; }
-        #photoPreview { max-width:100%; border-radius:10px; margin-top:10px; display:none; }
-        .photo-drop { border:2px dashed #b9c2bd; border-radius:12px; padding:18px; text-align:center; }
+        .btn-zhl:hover, .btn-zhl:focus { background:#007a50; border-color:#007a50; color:#fff; }
+        .step { display:flex; gap:10px; align-items:baseline; margin:22px 0 8px; }
+        .step .num { flex:none; width:26px; height:26px; border-radius:50%; background:#009260; color:#fff;
+                     font-weight:600; display:inline-flex; align-items:center; justify-content:center; font-size:.9rem; }
+        .step h2 { font-size:1.05rem; margin:0; }
+        .dev { display:flex; gap:10px; align-items:center; border:1px solid #e3eae6; border-radius:10px;
+               padding:10px 12px; margin-bottom:8px; background:#fff; cursor:pointer; }
+        .dev.own { border-color:#9fd4bd; background:#f2fbf6; }
+        .dev.off { opacity:.6; cursor:default; }
+        .thumbs { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+        .thumb { position:relative; width:96px; height:96px; border-radius:8px; overflow:hidden; border:1px solid #d5ddd9; }
+        .thumb img { width:100%; height:100%; object-fit:cover; }
+        .thumb button { position:absolute; top:3px; right:3px; border:0; border-radius:50%; width:24px; height:24px;
+                        background:rgba(0,0,0,.6); color:#fff; line-height:1; padding:0; }
+        .hp { position:absolute; left:-5000px; width:1px; height:1px; overflow:hidden; }
     </style>
 </head>
 <body>
 <div class="container wrap py-4">
   <div class="card shadow-sm">
     <div class="card-body p-4">
-      <h1 class="h4 mb-3"><i class="bi bi-box-arrow-in-down text-success"></i> Medien zurückgeben</h1>
+      <h1 class="h4 mb-1"><i class="bi bi-box-arrow-in-down text-success"></i> Medien zurückgeben</h1>
 
       <?php if ($location === null): ?>
-        <div class="alert alert-danger"><i class="bi bi-x-circle"></i> Dieser QR-Code ist ungültig oder der Ablageort ist nicht aktiv.</div>
-        <p class="text-muted small mb-0">Bitte wenden Sie sich an das ZHL-Medien-Team.</p>
+        <div class="alert alert-danger mt-3"><i class="bi bi-x-circle"></i> Dieser QR-Code ist ungültig oder der Ablageort ist nicht aktiv.</div>
+        <p class="text-muted small mb-0">Bitte geben Sie dem ZHL-Medienteam Bescheid (zhlmedien@uni-bayreuth.de).</p>
 
       <?php elseif ($done !== null): ?>
-        <div class="alert alert-success">
-          <i class="bi bi-check-circle"></i> Vielen Dank! <strong><?= (int)$done['count'] ?></strong>
-          <?= $done['count'] === 1 ? 'Medium wurde' : 'Medien wurden' ?> als am
-          <strong><?= $h($done['label']) ?></strong> abgelegt gemeldet.
+        <div class="alert alert-success mt-3">
+          <i class="bi bi-check-circle"></i> <strong>Vielen Dank!</strong> Ihre Abgabe am <?= $h($done['label']) ?> ist gemeldet.
+          <div class="mt-1">Abgabe-Nr. <strong><?= (int)$done['id'] ?></strong></div>
         </div>
-        <p class="text-muted small">
-          Sie haben eine Bestätigungs-Mail mit dem Foto-Nachweis erhalten. Das ZHL-Team holt die Medien
-          vom Ablageort und schließt die Rückgabe nach einer kurzen Sichtprüfung ab.
+        <?php if ($done['mail']): ?>
+          <p class="mb-2"><i class="bi bi-envelope-check text-success"></i> Den Abgabe-Beleg mit Foto haben wir an Ihre E-Mail-Adresse geschickt.</p>
+        <?php else: ?>
+          <p class="mb-2 text-muted">Tipp: Machen Sie ein Bildschirmfoto dieser Seite als Nachweis.</p>
+        <?php endif; ?>
+        <p class="text-muted small mb-0">
+          Das ZHL-Medienteam ist informiert, prüft die Abgabe und räumt alles zurück. Danach bekommt das Konto,
+          das die Geräte ausgeliehen hat, eine Bestätigung, und die Ausleihe ist abgeschlossen.
         </p>
 
       <?php else: ?>
-        <p class="text-muted">Ablageort: <strong><?= $h((string)$location['label']) ?></strong></p>
+        <p class="text-muted mb-2">Ablageort: <strong><?= $h((string)$location['label']) ?></strong> · kein Konto nötig</p>
         <?php if (($location['note'] ?? '') !== ''): ?>
-          <div class="alert alert-light border small"><i class="bi bi-info-circle text-success"></i> <?= $h((string)$location['note']) ?></div>
+          <div class="alert alert-light border small mb-2"><i class="bi bi-info-circle text-success"></i> <?= $h((string)$location['note']) ?></div>
         <?php endif; ?>
 
-        <?php if ($error !== null): ?>
-          <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> <?= $h($error) ?></div>
-        <?php endif; ?>
+        <div id="errBox" class="alert alert-danger" <?= $error === null ? 'style="display:none"' : '' ?>>
+          <i class="bi bi-exclamation-triangle"></i> <span id="errText"><?= $h($error) ?></span>
+        </div>
 
-        <?php if ($linkSent): ?>
-          <div class="alert alert-info">
-            <i class="bi bi-envelope-check"></i> Falls ein Konto mit dieser E-Mail-Adresse existiert,
-            haben wir Ihnen einen Link zum Melden der Rückgabe geschickt. Bitte prüfen Sie Ihr Postfach.
-          </div>
-        <?php endif; ?>
+        <form method="post" enctype="multipart/form-data" id="dropForm" novalidate>
+          <input type="hidden" name="loc" value="<?= $h((string)$location['qr_token']) ?>">
+          <?php if ($userId > 0): ?><input type="hidden" name="csrf" value="<?= $h((string)$session->CSRFToken) ?>"><?php endif; ?>
+          <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
-        <?php if ($user === null): ?>
-          <!-- Identifikation: Login ODER E-Mail-Magic-Link -->
-          <p>Um Ihre ausgeliehenen Medien anzuzeigen, melden Sie sich bitte an:</p>
-          <a class="btn btn-zhl w-100 mb-3" href="<?= $h($loginUrl) ?>">
-            <i class="bi bi-box-arrow-in-right"></i> Mit ZHL-Konto einloggen
-          </a>
-          <div class="text-center text-muted small mb-3">— oder Passwort vergessen? —</div>
-          <form method="post">
-            <input type="hidden" name="loc" value="<?= $h((string)$location['qr_token']) ?>">
-            <input type="hidden" name="action" value="request_link">
-            <label class="form-label">E-Mail-Adresse Ihres ZHL-Kontos</label>
-            <div class="input-group">
-              <input type="email" class="form-control" name="email" required placeholder="name@uni-bayreuth.de">
-              <button class="btn btn-outline-success" type="submit"><i class="bi bi-send"></i> Link senden</button>
-            </div>
-            <div class="form-text">Sie erhalten einen Link per E-Mail, ohne Passwort.</div>
-          </form>
-
-        <?php else: ?>
-          <!-- Identität bekannt: Medien wählen + Foto -->
-          <p class="mb-1">Angemeldet als <strong><?= $h($userName !== '' ? $userName : (string)$user['email']) ?></strong>
-            <?php if ($viaMagic): ?><span class="badge bg-secondary">per E-Mail-Link</span><?php endif; ?>
-          </p>
-
-          <?php
-          $selectable = array_filter($items, fn($it) => !(int)$it['already_reported'] && (int)$it['location_allowed']);
-          if (empty($items)):
-          ?>
-            <div class="alert alert-light border">
-              <i class="bi bi-info-circle text-success"></i> Für Ihr Konto ist aktuell keine
-              selbst-rückgabefähige Ausleihe offen. Geräte mit persönlicher Pflicht-Rückgabe geben Sie
-              bitte wie gewohnt zum Übergabetermin zurück.
-            </div>
+          <div class="step"><span class="num">1</span><h2>Was haben Sie abgelegt?</h2></div>
+          <?php if ($userId > 0): ?>
+            <p class="small text-muted mb-2">Angemeldet als <?= $h($userName !== '' ? $userName : $userEmail) ?>. Ihre ausgeliehenen Geräte sind schon ausgewählt.</p>
           <?php else: ?>
-            <form method="post" enctype="multipart/form-data" id="dropForm">
-              <input type="hidden" name="loc" value="<?= $h((string)$location['qr_token']) ?>">
-              <?php if ($viaMagic): ?>
-                <input type="hidden" name="t" value="<?= $h($accessToken) ?>">
-              <?php else: ?>
-                <input type="hidden" name="csrf" value="<?= $h($csrf) ?>">
-              <?php endif; ?>
-              <input type="hidden" name="action" value="submit">
-
-              <p class="mb-2">Welche Medien legen Sie jetzt ab?</p>
-              <?php foreach ($items as $it):
-                  $reported = (int)$it['already_reported'];
-                  $falscherOrt = !(int)$it['location_allowed'];
-                  $gesperrt = $reported || $falscherOrt;
-                  $hid = (int)$it['handover_id'] . ':' . (int)$it['resource_id'];
-                  $rname = ($it['resource_name'] ?? '') !== '' ? (string)$it['resource_name'] : 'Gerät #' . (int)$it['resource_id'];
-              ?>
-                <label class="item d-flex align-items-start gap-2 <?= $gesperrt ? 'disabled' : '' ?>">
-                  <input class="form-check-input mt-1" type="checkbox" name="items[]" value="<?= $h($hid) ?>"
-                         <?= $gesperrt ? 'disabled' : 'checked' ?>>
-                  <span>
-                    <strong><?= $h($rname) ?></strong>
-                    <?php if ($reported): ?>
-                      <span class="badge bg-secondary">bereits gemeldet</span>
-                    <?php elseif ($falscherOrt): ?>
-                      <span class="badge bg-warning text-dark">nicht an diesem Ort</span>
-                    <?php endif; ?>
-                    <br>
-                    <span class="text-muted small">
-                      Rückgabe bis: <?= $h($fmtLocal($it['scheduled_end_utc'] ?? null)) ?> Uhr
-                      <?php if (($it['rueckgabeort'] ?? '') !== ''): ?> · regulärer Ort: <?= $h((string)$it['rueckgabeort']) ?><?php endif; ?>
-                      <?php if ($falscherOrt): ?><br>Dieses Gerät gehört nach
-                        <?= $h(($it['erlaubte_orte'] ?? '') !== '' ? (string)$it['erlaubte_orte'] : 'zum ZHL-Team') ?> —
-                        bitte dort ablegen und den QR-Code vor Ort scannen.<?php endif; ?>
-                    </span>
-                  </span>
-                </label>
-              <?php endforeach; ?>
-
-              <div class="mt-3">
-                <label class="form-label">Foto der abgelegten Medien <span class="text-danger">*</span></label>
-                <div class="photo-drop">
-                  <input class="form-control" type="file" name="photo" id="photoInput"
-                         accept="image/*" capture="environment" required>
-                  <div class="form-text">Pflicht-Nachweis. Auf dem Handy öffnet sich direkt die Kamera.</div>
-                  <img id="photoPreview" alt="Vorschau">
-                </div>
-              </div>
-
-              <div class="mt-3">
-                <label class="form-label">Notiz (optional)</label>
-                <textarea class="form-control" name="note" rows="2" maxlength="500"
-                          placeholder="z. B. Akku fast leer, Tasche fehlt …"></textarea>
-              </div>
-
-              <button class="btn btn-zhl btn-lg w-100 mt-3" type="submit" id="submitBtn" <?= empty($selectable) ? 'disabled' : '' ?>>
-                <i class="bi bi-check2-circle"></i> Rückgabe melden
-              </button>
-            </form>
-            <script>
-              (function () {
-                var input = document.getElementById('photoInput');
-                var preview = document.getElementById('photoPreview');
-                if (input) {
-                  input.addEventListener('change', function () {
-                    if (input.files && input.files[0]) {
-                      preview.src = URL.createObjectURL(input.files[0]);
-                      preview.style.display = 'block';
-                    }
-                  });
-                }
-              })();
-            </script>
+            <p class="small text-muted mb-2">Bitte alles ankreuzen, was Sie gerade hingelegt haben.
+              <a href="<?= $h($loginUrl) ?>">Mit ZHL-Konto anmelden</a>, dann sind Ihre Geräte schon ausgewählt (freiwillig).</p>
           <?php endif; ?>
-        <?php endif; ?>
+
+          <?php if (count($here) > 8): ?>
+            <input type="search" class="form-control form-control-sm mb-2" id="devFilter" placeholder="Gerät suchen, z. B. Mic">
+          <?php endif; ?>
+          <div id="devList">
+            <?php foreach ($here as $d):
+                $checked = $isPost ? isset($selected[$d['resource_id']]) : $d['own'];
+            ?>
+              <label class="dev <?= $d['own'] ? 'own' : '' ?>" data-name="<?= $h(mb_strtolower($d['resource_name'])) ?>">
+                <input class="form-check-input m-0" type="checkbox" name="devices[]" value="<?= (int)$d['resource_id'] ?>" <?= $checked ? 'checked' : '' ?>>
+                <span><?= $h($d['resource_name']) ?><?php if ($d['own']): ?> <span class="badge text-bg-success">Ihre Ausleihe</span><?php endif; ?></span>
+              </label>
+            <?php endforeach; ?>
+            <?php if (empty($here)): ?>
+              <p class="small text-muted">Für diesen Ort sind gerade keine verliehenen Geräte bekannt. Bitte beschreiben Sie unten, was Sie abgelegt haben.</p>
+            <?php endif; ?>
+          </div>
+          <?php if (!empty($elsewhere)): ?>
+            <details class="mb-2">
+              <summary class="small text-muted">Gerät nicht dabei? Diese Geräte gehören an einen anderen Ort</summary>
+              <?php foreach ($elsewhere as $d): ?>
+                <div class="dev off mt-2">
+                  <i class="bi bi-signpost-split text-warning"></i>
+                  <span><?= $h($d['resource_name']) ?><br><span class="small text-muted">Bitte ablegen:
+                    <?= $h($d['erlaubte_orte'] !== '' ? $d['erlaubte_orte'] : 'persönlich beim ZHL-Team') ?>, und dort den QR-Code scannen.</span></span>
+                </div>
+              <?php endforeach; ?>
+            </details>
+          <?php endif; ?>
+          <label class="form-label small mt-2 mb-1" for="deviceText">Sonstiges oder weiß nicht genau (optional)</label>
+          <textarea class="form-control" id="deviceText" name="device_text" rows="2" maxlength="500"
+                    placeholder="z. B. Stativ und zwei Akkus, Name des Geräts unbekannt"><?= $h($form['device_text']) ?></textarea>
+
+          <div class="step"><span class="num">2</span><h2>Fotos der Ablage</h2></div>
+          <p class="small text-muted mb-2">Mindestens ein Foto, auf dem alles zu sehen ist. Gern mehrere (bis zu <?= ZHL_RETURN_MAX_PHOTOS ?>).</p>
+          <input class="form-control" type="file" name="photos[]" id="photoInput" accept="image/*" multiple>
+          <button type="button" class="btn btn-outline-success w-100" id="addPhoto" style="display:none">
+            <i class="bi bi-camera"></i> Foto aufnehmen oder auswählen
+          </button>
+          <div class="thumbs" id="thumbs"></div>
+
+          <div class="step"><span class="num">3</span><h2>Beleg per E-Mail (optional)</h2></div>
+          <input class="form-control" type="email" name="receipt_email" id="receiptEmail" inputmode="email" autocomplete="email"
+                 value="<?= $h($form['receipt_email']) ?>" placeholder="name@uni-bayreuth.de">
+          <div class="form-text">Nur Uni-Adressen (@uni-bayreuth.de, @myubt.de). Sie bekommen dann einen Abgabe-Beleg mit Foto.</div>
+
+          <label class="form-label small mt-3 mb-1" for="note">Hinweis an das Team (optional)</label>
+          <textarea class="form-control" id="note" name="note" rows="2" maxlength="500"
+                    placeholder="z. B. Akku fast leer, Kabel fehlt"><?= $h($form['note']) ?></textarea>
+
+          <button class="btn btn-zhl btn-lg w-100 mt-4" type="submit" id="submitBtn">
+            <i class="bi bi-check2-circle"></i> Abgabe melden
+          </button>
+          <p class="small text-muted text-center mt-2 mb-0">Das ZHL-Medienteam wird sofort informiert.</p>
+        </form>
+
+        <script>
+        (function () {
+          var MAX = <?= ZHL_RETURN_MAX_PHOTOS ?>;
+          var MAX_EDGE = 1800;
+          var form = document.getElementById('dropForm');
+          var input = document.getElementById('photoInput');
+          var addBtn = document.getElementById('addPhoto');
+          var thumbs = document.getElementById('thumbs');
+          var errBox = document.getElementById('errBox');
+          var errText = document.getElementById('errText');
+          var submitBtn = document.getElementById('submitBtn');
+          var files = [];
+
+          function showError(msg) {
+            errText.textContent = msg;
+            errBox.style.display = '';
+            errBox.scrollIntoView({behavior: 'smooth', block: 'center'});
+          }
+
+          // Mit JavaScript: eigene Fotoliste (mehrfach hinzufügen, Vorschau, entfernen).
+          // Ohne JavaScript bleibt das normale Dateifeld und das Formular funktioniert trotzdem.
+          if (window.FormData && window.fetch) {
+            input.style.display = 'none';
+            input.removeAttribute('name');
+            addBtn.style.display = '';
+            addBtn.addEventListener('click', function () { input.click(); });
+            input.addEventListener('change', function () {
+              for (var i = 0; i < input.files.length && files.length < MAX; i++) {
+                files.push(input.files[i]);
+              }
+              input.value = '';
+              render();
+            });
+
+            form.addEventListener('submit', function (ev) {
+              ev.preventDefault();
+              errBox.style.display = 'none';
+              var anyDevice = form.querySelector('input[name="devices[]"]:checked');
+              if (!anyDevice && document.getElementById('deviceText').value.trim() === '') {
+                showError('Bitte kreuzen Sie an, was Sie abgelegt haben, oder beschreiben Sie es unter „Sonstiges".');
+                return;
+              }
+              if (files.length === 0) {
+                showError('Bitte machen Sie mindestens ein Foto der abgelegten Medien.');
+                return;
+              }
+              submitBtn.disabled = true;
+              submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Wird hochgeladen …';
+              var fd = new FormData(form);
+              Promise.all(files.map(shrink)).then(function (blobs) {
+                blobs.forEach(function (b, i) { fd.append('photos[]', b, 'foto-' + (i + 1) + '.jpg'); });
+                return fetch(form.action || location.href, {
+                  method: 'POST', body: fd, credentials: 'same-origin',
+                  headers: {'X-Requested-With': 'fetch'}
+                });
+              }).then(function (r) { return r.json(); }).then(function (res) {
+                if (res.ok && res.redirect) { location.href = res.redirect; return; }
+                throw new Error(res.error || 'Die Abgabe konnte nicht gespeichert werden.');
+              }).catch(function (e) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="bi bi-check2-circle"></i> Abgabe melden';
+                showError(e && e.message && e.message.indexOf('JSON') === -1 ? e.message
+                  : 'Die Übertragung hat nicht geklappt. Bitte prüfen Sie die Verbindung und versuchen Sie es erneut.');
+              });
+            });
+          }
+
+          function render() {
+            thumbs.innerHTML = '';
+            files.forEach(function (f, i) {
+              var div = document.createElement('div');
+              div.className = 'thumb';
+              var img = document.createElement('img');
+              img.src = URL.createObjectURL(f);
+              img.alt = 'Foto ' + (i + 1);
+              var del = document.createElement('button');
+              del.type = 'button';
+              del.setAttribute('aria-label', 'Foto entfernen');
+              del.textContent = '×';
+              del.addEventListener('click', function () { files.splice(i, 1); render(); });
+              div.appendChild(img);
+              div.appendChild(del);
+              thumbs.appendChild(div);
+            });
+            addBtn.innerHTML = files.length >= MAX
+              ? 'Höchstzahl erreicht'
+              : '<i class="bi bi-camera"></i> ' + (files.length ? 'Weiteres Foto hinzufügen' : 'Foto aufnehmen oder auswählen');
+            addBtn.disabled = files.length >= MAX;
+          }
+
+          // Fotos vor dem Hochladen verkleinern (spart Datenvolumen; wandelt HEIC in JPEG, wo der
+          // Browser es lesen kann). Klappt das nicht, geht das Original hoch.
+          function shrink(file) {
+            return new Promise(function (resolve) {
+              var img = new Image();
+              var url = URL.createObjectURL(file);
+              img.onload = function () {
+                var scale = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+                var c = document.createElement('canvas');
+                c.width = Math.round(img.naturalWidth * scale);
+                c.height = Math.round(img.naturalHeight * scale);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                URL.revokeObjectURL(url);
+                c.toBlob(function (b) { resolve(b || file); }, 'image/jpeg', 0.82);
+              };
+              img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+              img.src = url;
+            });
+          }
+
+          var filter = document.getElementById('devFilter');
+          if (filter) {
+            filter.addEventListener('input', function () {
+              var q = filter.value.trim().toLowerCase();
+              document.querySelectorAll('#devList .dev').forEach(function (el) {
+                el.style.display = !q || el.getAttribute('data-name').indexOf(q) !== -1 ? '' : 'none';
+              });
+            });
+          }
+        })();
+        </script>
       <?php endif; ?>
     </div>
   </div>
-  <p class="text-center text-muted small mt-3">ZHL Medienausleihe · Universität Bayreuth</p>
+  <p class="text-center text-muted small mt-3">Medienausleihe des ZHL · Universität Bayreuth</p>
 </div>
-<?php if ($viaMagic): ?>
-<script>
-  // #5: Capability-Token aus der sichtbaren Adresszeile/History entfernen, sobald die Seite geladen ist
-  // (das Formular trägt es weiterhin im Hidden-Feld). Mindert das Mitloggen des Tokens bei Reload/Teilen.
-  try {
-    if (location.search.indexOf('t=') !== -1) {
-      history.replaceState(null, '', location.pathname);
-    }
-  } catch (e) {}
-</script>
-<?php endif; ?>
 </body>
 </html>

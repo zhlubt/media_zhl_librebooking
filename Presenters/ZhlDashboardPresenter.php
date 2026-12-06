@@ -151,10 +151,24 @@ class ZhlDashboardPresenter
             'startInput' => $start->Format('Y-m-d'),
             'days' => $days,
             'isAdmin' => ($user->IsAdmin || $user->IsResourceAdmin || $user->IsScheduleAdmin || $user->IsGroupAdmin),
+            // Ungeprüfte Abgaben am Ablageort (Cateringwagen/Videostudio), Zähler am Knopf „Rückgaben".
+            'ablageOffen' => ($user->IsAdmin || $user->IsResourceAdmin || $user->IsScheduleAdmin || $user->IsGroupAdmin)
+                ? $this->ablageOffen() : 0,
             'rangeLabel' => $start->ToTimezone($tz)->Format('d.m.Y') . ' – '
                 . $end->AddDays(-1)->ToTimezone($tz)->Format('d.m.Y'),
             'totalVisible' => $grid['totalVisible'],
         ]);
+    }
+
+    /** Anzahl ungeprüfter Abgaben am Ablageort; 0, wenn die Tabelle (Migration 040) fehlt. */
+    private function ablageOffen(): int
+    {
+        try {
+            require_once(ROOT_DIR . 'Web/zhl-return-lib.php');
+            return zhl_return_open_batch_count();
+        } catch (Throwable $e) {
+            return 0;
+        }
     }
 
     /**

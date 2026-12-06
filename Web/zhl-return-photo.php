@@ -2,7 +2,7 @@
 /**
  * ZHL Selbst-Rückgabe — geschützter Foto-Stream (SPEC-SELBSTRUECKGABE).
  *
- * Liefert das Ablage-Foto einer gemeldeten Rückgabe (?id=<self_return_id>). Die Fotos liegen PRIVAT
+ * Liefert ein Ablage-Foto (?photo=<foto_id>, alte Links ?id=<self_return_id>). Die Fotos liegen PRIVAT
  * unter <root>/uploads/zhl-return/ (root-uploads trägt „deny from all") und sind nur über diesen
  * Endpunkt erreichbar — und nur für das ZHL-Team (Admin) ODER den Eigentümer der Rückgabe.
  *
@@ -28,8 +28,16 @@ class ZhlReturnPhotoPage extends SecurePage
         $isStaff = $session->IsAdmin || $session->IsResourceAdmin
             || $session->IsScheduleAdmin || $session->IsGroupAdmin;
 
+        // ?photo=<zhl_self_return_photo.id> (seit Migration 040, mehrere Fotos je Abgabe) oder
+        // ?id=<zhl_self_return.id> (alte Links aus Mails und der Geräteseite).
+        $photoId = filter_var($this->GetQuerystring('photo'), FILTER_VALIDATE_INT);
         $id = filter_var($this->GetQuerystring('id'), FILTER_VALIDATE_INT);
-        $row = ($id !== false && $id > 0) ? zhl_return_get((int)$id) : null;
+        $row = null;
+        if ($photoId !== false && $photoId > 0) {
+            $row = zhl_return_photo_get((int)$photoId);
+        } elseif ($id !== false && $id > 0) {
+            $row = zhl_return_get((int)$id);
+        }
         if ($row === null) {
             http_response_code(404);
             echo 'Nicht gefunden.';
@@ -57,7 +65,8 @@ class ZhlReturnPhotoPage extends SecurePage
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . (string)filesize($abs));
         header('Cache-Control: private, no-store');
-        header('Content-Disposition: inline; filename="rueckgabe-' . (int)$row['id'] . '"');
+        header('Content-Disposition: inline; filename="abgabe-' . (int)$row['id'] . '"');
+        header('X-Content-Type-Options: nosniff');
         readfile($abs);
     }
 }

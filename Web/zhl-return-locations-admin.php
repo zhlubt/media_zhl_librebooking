@@ -68,6 +68,17 @@ class ZhlReturnLocationsAdminPage extends SecurePage
                     zhl_audit_log(array_merge(zhl_audit_actor($session), [
                         'action' => 'return_location.update', 'entity_type' => 'config', 'entity_id' => $id,
                     ]));
+                } elseif ($action === 'recipients') {
+                    $raw = (string)($_POST['notify_extra'] ?? '');
+                    $list = zhl_return_parse_emails($raw);
+                    zhl_return_setting_set('self_return_notify_extra', implode(', ', $list));
+                    $flash = count($list) > 0
+                        ? 'Weitere Empfänger gespeichert (' . count($list) . ').'
+                        : 'Keine weiteren Empfänger; Hinweise gehen nur an ' . zhl_return_notify_email() . '.';
+                    zhl_audit_log(array_merge(zhl_audit_actor($session), [
+                        'action' => 'return_location.recipients', 'entity_type' => 'config',
+                        'detail' => ['extra' => $list],
+                    ]));
                 } elseif ($action === 'regen') {
                     $id = (int)($_POST['id'] ?? 0);
                     zhl_return_location_regenerate_token($id);
@@ -90,7 +101,7 @@ class ZhlReturnLocationsAdminPage extends SecurePage
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ablageorte (Selbst-Rückgabe) — ZHL Medienausleihe</title>
+    <title>Ablageorte: ZHL Medienausleihe</title>
     <link rel="stylesheet" href="assets/vendor/bootstrap/5.3.3/css/bootstrap.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/1.11.3/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="css/zhl-theme.css">
@@ -111,10 +122,28 @@ class ZhlReturnLocationsAdminPage extends SecurePage
   </div>
 
   <p class="text-muted">
-    Kleine Medien (Rückgabe-Modus „Am Rückgabeort abgeben" / „Nicht nötig") können Ausleihende selbst an
-    einem dieser Orte ablegen: QR scannen → einloggen oder per E-Mail anmelden → Medien wählen → Pflicht-Foto
-    → Meldung. Das Team bestätigt die Rückgabe anschließend über die normale Checkliste.
+    Medien ohne Pflicht-Rückgabe können an diesen Orten abgelegt werden, ohne Konto: QR scannen, Geräte
+    ankreuzen, Fotos machen, optional Uni-Adresse für den Beleg. Das Team bekommt sofort eine Mail und sieht
+    die Abgabe oben auf der Seite <a href="zhl-medienmanager.php">Rückgaben</a>; erst die Prüfung dort schließt
+    die Buchung ab.
   </p>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body">
+      <h2 class="h6"><i class="bi bi-envelope text-success"></i> Wer wird über Abgaben informiert?</h2>
+      <p class="small text-muted mb-2">
+        Immer: <strong><?= $h(zhl_return_notify_email()) ?></strong>. Dazu die Adressen hier (Komma oder Zeile je Adresse).
+        Alle bekommen den Hinweis bei jeder Abgabe und Mo bis Fr ab 07:30 eine Erinnerung, wenn etwas über Nacht ungeprüft liegt.
+      </p>
+      <form method="post" class="d-flex gap-2 align-items-start">
+        <input type="hidden" name="<?= FormKeys::CSRF_TOKEN ?>" value="<?= $h($csrf) ?>">
+        <input type="hidden" name="action" value="recipients">
+        <textarea class="form-control form-control-sm" name="notify_extra" rows="2"
+                  placeholder="hilfskraft@uni-bayreuth.de"><?= $h(implode("\n", zhl_return_notify_extra())) ?></textarea>
+        <button class="btn btn-zhl btn-sm" type="submit"><i class="bi bi-save"></i> Speichern</button>
+      </form>
+    </div>
+  </div>
 
   <?php if ($flash !== null): ?><div class="alert alert-success"><i class="bi bi-check-circle"></i> <?= $h($flash) ?></div><?php endif; ?>
   <?php if ($flashErr !== null): ?><div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> <?= $h($flashErr) ?></div><?php endif; ?>
@@ -129,8 +158,11 @@ class ZhlReturnLocationsAdminPage extends SecurePage
           <div class="col-md-3 text-center">
             <img class="qr-img" src="zhl-return-qr.php?loc=<?= $id ?>" alt="QR <?= $h((string)$loc['label']) ?>">
             <div class="mt-2 d-flex flex-column gap-1">
+              <a class="btn btn-zhl btn-sm" href="zhl-return-schild.php?loc=<?= $id ?>" target="_blank" rel="noopener">
+                <i class="bi bi-printer"></i> Schild drucken (A4)
+              </a>
               <a class="btn btn-outline-secondary btn-sm" href="zhl-return-qr.php?loc=<?= $id ?>" target="_blank" rel="noopener">
-                <i class="bi bi-printer"></i> QR öffnen / drucken
+                <i class="bi bi-qr-code"></i> Nur QR öffnen
               </a>
               <form method="post" onsubmit="return confirm('Neues Token erzeugen? Der bisher gedruckte QR wird damit ungültig.');">
                 <input type="hidden" name="<?= FormKeys::CSRF_TOKEN ?>" value="<?= $h($csrf) ?>">
