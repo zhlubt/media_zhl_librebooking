@@ -106,18 +106,25 @@ if ($location !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $stored[] = (string)$res['path'];
             }
             if ($error === null) {
-                $receipt = $form['receipt_email'] !== '' && zhl_return_receipt_rate_ok($form['receipt_email'])
-                    ? $form['receipt_email'] : null;
-                $batchId = zhl_return_create_batch(
-                    (int)$location['id'],
-                    $userId,
-                    $receipt,
-                    $form['devices'],
-                    $form['device_text'],
-                    $form['note'],
-                    $stored,
-                    $ipHash
-                );
+                $receipt = null;
+                $batchId = 0;
+                try {
+                    $receipt = $form['receipt_email'] !== '' && zhl_return_receipt_rate_ok($form['receipt_email'])
+                        ? $form['receipt_email'] : null;
+                    $batchId = zhl_return_create_batch(
+                        (int)$location['id'],
+                        $userId,
+                        $receipt,
+                        $form['devices'],
+                        $form['device_text'],
+                        $form['note'],
+                        $stored,
+                        $ipHash
+                    );
+                } catch (Throwable $e) {
+                    Log::Error('zhl-return-drop: %s', $e);
+                    $batchId = 0;
+                }
                 if ($batchId <= 0) {
                     zhl_return_discard_photos($stored);
                     $error = $fail('Die Abgabe konnte nicht gespeichert werden. Bitte wählen Sie die Geräte erneut aus oder beschreiben Sie sie unter „Sonstiges".');

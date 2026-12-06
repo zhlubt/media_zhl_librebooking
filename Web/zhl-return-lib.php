@@ -188,14 +188,16 @@ function zhl_return_receipt_email_ok(string $email): bool
 
 /**
  * Gekürzte Kennung des Absenders, nur für die Mengenbegrenzung (keine Klar-IP in der DB).
- * Hinter dem Proxy steht die echte Adresse im ersten X-Forwarded-For-Eintrag.
  */
 function zhl_return_client_ip_hash(): string
 {
+    // Den LETZTEN Eintrag nehmen: den hängt unser Proxy an. Frühere Einträge kann der Client selbst
+    // mitschicken, damit ließe sich die Begrenzung mit wechselnden Werten umgehen.
     $ip = '';
     $xff = (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
     if ($xff !== '') {
-        $ip = trim(explode(',', $xff)[0]);
+        $parts = array_values(array_filter(array_map('trim', explode(',', $xff)), static fn(string $p): bool => $p !== ''));
+        $ip = $parts !== [] ? (string)end($parts) : '';
     }
     if ($ip === '') {
         $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
@@ -449,6 +451,35 @@ function zhl_return_best_loan(int $resourceId, int $ownerId = 0): ?array
     return $loans[0];
 }
 
+/**
+ * Buchungen für die laufende Transaktion sperren (reservation_instances, sortiert gegen Deadlocks).
+ * Serialisiert Abgaben und Prüfungen, die dieselbe Buchung betreffen.
+ */
+function zhl_return_lock_refs(PDO $pdo, array $refs): void
+{
+    $refs = array_values(array_unique(array_filter(array_map('strval', $refs), static fn(string $r): bool => $r !== '')));
+    if (empty($refs)) {
+        return;
+    }
+    sort($refs);
+    $in = implode(',', array_fill(0, count($refs), '?'));
+    $stmt = $pdo->prepare("SELECT reservation_instance_id FROM reservation_instances WHERE reference_number IN ($in) ORDER BY reference_number FOR UPDATE");
+    $stmt->execute($refs);
+    $stmt->fetchAll();
+}
+
+/** true, wenn für (Buchung, Gerät) schon eine gemeldete oder bestätigte Ablage existiert (sperrend gelesen). */
+function zhl_return_already_reported(PDO $pdo, string $ref, int $resourceId): bool
+{
+    $stmt = $pdo->prepare(
+        "SELECT id FROM zhl_self_return
+          WHERE reference_number = ? AND resource_id = ? AND status IN ('reported','confirmed')
+          LIMIT 1 LOCK IN SHARE MODE"
+    );
+    $stmt->execute([$ref, $resourceId]);
+    return $stmt->fetch() !== false;
+}
+
 // --------------------------------------------------------------------------------------------------
 // Fotos
 // --------------------------------------------------------------------------------------------------
@@ -582,6 +613,24 @@ function zhl_return_create_batch(
     $now = gmdate('Y-m-d H:i:s');
     $pdo->beginTransaction();
     try {
+        // Zuordnung je Gerät unter Sperre der Buchung festlegen und erneut prüfen: zwei gleichzeitige
+        // Abgaben desselben Geräts dürfen nicht beide eine offene Meldung anlegen. Ohne offene Ausleihe
+        // entsteht keine Gerätezeile (die Angabe bleibt über den Freitext beim Team sichtbar).
+        $loans = [];
+        foreach (array_keys($chosen) as $rid) {
+            $loans[$rid] = zhl_return_best_loan($rid, $userId);
+        }
+        zhl_return_lock_refs($pdo, array_map(static fn(?array $l): string => (string)($l['reference_number'] ?? ''), $loans));
+        foreach ($loans as $rid => $loan) {
+            if ($loan === null || zhl_return_already_reported($pdo, (string)$loan['reference_number'], $rid)) {
+                unset($chosen[$rid], $loans[$rid]);
+            }
+        }
+        if (empty($chosen) && $deviceText === '') {
+            $pdo->rollBack();
+            return 0;
+        }
+
         $pdo->prepare(
             'INSERT INTO zhl_self_return_batch
                 (location_id, user_id, receipt_email, device_text, note, reported_at, status, ip_hash, created_at)
@@ -610,15 +659,14 @@ function zhl_return_create_batch(
                  photo_path, note, reported_at, status, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
-        foreach ($chosen as $rid => $_d) {
-            $loan = zhl_return_best_loan($rid, $userId);
+        foreach ($loans as $rid => $loan) {
             $rowIns->execute([
                 $batchId,
                 $locationId,
                 $userId > 0 ? $userId : null,
                 ($receiptEmail ?? '') !== '' ? $receiptEmail : null,
-                $loan !== null && $loan['return_handover_id'] !== null ? (int)$loan['return_handover_id'] : null,
-                $loan['reference_number'] ?? null,
+                $loan['return_handover_id'] !== null ? (int)$loan['return_handover_id'] : null,
+                (string)$loan['reference_number'],
                 $rid,
                 $photoPaths[0],
                 null,
@@ -630,7 +678,9 @@ function zhl_return_create_batch(
         $pdo->commit();
         return $batchId;
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log('zhl_return_create_batch: ' . $e->getMessage());
         return 0;
     }
@@ -838,26 +888,25 @@ function zhl_return_handover_for_ref(PDO $pdo, string $ref): ?array
 /** true, wenn für ALLE Geräte der Buchung eine bestätigte Ablage vorliegt. */
 function zhl_return_ref_complete(PDO $pdo, string $ref): bool
 {
-    $stmt = $pdo->prepare(
-        "SELECT rr.resource_id,
-                EXISTS(SELECT 1 FROM zhl_self_return sr
-                        WHERE sr.reference_number = ri.reference_number
-                          AND sr.resource_id = rr.resource_id AND sr.status = 'confirmed') AS back
-           FROM reservation_instances ri
+    // Sperrend lesen: so sieht die Prüfung auch Bestätigungen, die eine parallele Prüfung derselben
+    // Buchung gerade festgeschrieben hat (sonst hielten beide die Buchung für unvollständig).
+    $dev = $pdo->prepare(
+        'SELECT rr.resource_id FROM reservation_instances ri
            JOIN reservation_resources rr ON rr.series_id = ri.series_id
-          WHERE ri.reference_number = ?"
+          WHERE ri.reference_number = ? LOCK IN SHARE MODE'
     );
-    $stmt->execute([$ref]);
-    $rows = $stmt->fetchAll();
-    if (empty($rows)) {
+    $dev->execute([$ref]);
+    $need = array_map('intval', array_column($dev->fetchAll(), 'resource_id'));
+    if (empty($need)) {
         return false;
     }
-    foreach ($rows as $r) {
-        if (!(int)$r['back']) {
-            return false;
-        }
-    }
-    return true;
+    $back = $pdo->prepare(
+        "SELECT DISTINCT resource_id FROM zhl_self_return
+          WHERE reference_number = ? AND status = 'confirmed' LOCK IN SHARE MODE"
+    );
+    $back->execute([$ref]);
+    $have = array_map('intval', array_column($back->fetchAll(), 'resource_id'));
+    return array_diff($need, $have) === [];
 }
 
 /**
@@ -915,6 +964,20 @@ function zhl_return_batch_confirm(
         }
         $locationId = (int)$batch['location_id'];
 
+        // Alle betroffenen Buchungen sperren, BEVOR irgendetwas gelesen oder geändert wird: bisherige
+        // Zuordnungen, im Formular gewählte und die der zusätzlichen Geräte. Zwei Prüfungen derselben
+        // Buchung laufen damit nacheinander, und die zweite sieht die erste.
+        $cur = $pdo->prepare('SELECT reference_number FROM zhl_self_return WHERE batch_id = ? FOR UPDATE');
+        $cur->execute([$batchId]);
+        $lockRefs = array_column($cur->fetchAll(), 'reference_number');
+        foreach ($decisions as $d) {
+            $lockRefs[] = (string)($d['ref'] ?? '');
+        }
+        foreach ($added as $a) {
+            $lockRefs[] = (string)($a['ref'] ?? '');
+        }
+        zhl_return_lock_refs($pdo, $lockRefs);
+
         // Zusätzliche Geräte als eigene Zeilen anlegen (gelten sofort als „da").
         $rowIns = $pdo->prepare(
             "INSERT INTO zhl_self_return
@@ -927,15 +990,18 @@ function zhl_return_batch_confirm(
             if ($rid <= 0) {
                 continue;
             }
-            $refs = zhl_return_assignable_refs($rid);
+            // Nur Geräte aus einer offenen Ausleihe (damit gelten auch hier die Ausschlüsse für
+            // Pflicht-Rückgabe und Räume). Den Ablageort prüfen wir bewusst nicht: was das Team dort
+            // vorfindet, ist zurück, auch wenn es eigentlich an den anderen Ort gehört hätte.
+            $refs = array_filter(zhl_return_assignable_refs($rid), static fn($l): bool => $l !== null);
             $ref = (string)($a['ref'] ?? '');
-            if ($ref !== '' && !array_key_exists($ref, $refs)) {
-                $pdo->rollBack();
-                return ['ok' => false, 'error' => 'Die gewählte Buchung passt nicht zum zusätzlichen Gerät.'];
-            }
             if ($ref === '') {
                 $best = zhl_return_best_loan($rid);
-                $ref = $best['reference_number'] ?? '';
+                $ref = (string)($best['reference_number'] ?? '');
+            }
+            if ($ref === '' || !array_key_exists($ref, $refs)) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => 'Ein zusätzliches Gerät gehört zu keiner offenen Ausleihe. Bitte die Seite neu öffnen.'];
             }
             $rowIns->execute([$batchId, $locationId, $batch['user_id'], $batch['receipt_email'],
                 $ref !== '' ? $ref : null, $rid, $batch['reported_at'], $now]);
