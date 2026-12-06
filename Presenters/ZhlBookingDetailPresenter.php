@@ -8,7 +8,6 @@ require_once(ROOT_DIR . 'Domain/Access/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 require_once(ROOT_DIR . 'Presenters/ZhlTerminplaner.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlCertTypeInfo.php');
-require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminCancel.php');
 
 /**
  * Presenter Ausleih-Detail. Lädt eine einzelne Buchung des angemeldeten Nutzers
@@ -255,10 +254,6 @@ class ZhlBookingDetailPresenter
         // gelöscht; ohne diesen Eintrag wäre die Buchung für den Nutzer spurlos verschwunden. Ein Fehler
         // hier darf das bereits erfolgte Storno NICHT zurückdrehen → nur loggen.
         $this->saveCancelSnapshot($db, $ref, $user->UserId, $snapshot, $now);
-
-        // Offene/angebotene Abhol- und Rückgabe-Anfragen zurückziehen, bestätigte absagen (CANCEL-ICS),
-        // sonst stünden sie beim Team weiter als "schon gebucht" in der Liste (Befund 24.10.2026).
-        ZhlTerminCancel::CancelForReservation($db, $ref);
 
         // (3) Terminplaner-Slots stornieren (best effort). Eine fehlgeschlagene Zeile wird NICHT lokal
         //     gelöscht — so bleibt ihre terminplaner_booking_id für die manuelle Nacharbeit erhalten.

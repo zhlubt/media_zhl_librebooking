@@ -23,7 +23,6 @@ declare(strict_types=1);
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminRequest.php');
-require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminCancel.php');
 require_once(ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php');
 require_once(__DIR__ . '/zhl-audit-lib.php');
 
@@ -111,18 +110,6 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
             }
         }
 
-        // Anfragen zu stornierten oder gelöschten Buchungen absagen, bevor die Liste gebaut wird
-        // (Nutzer-Storno macht das selbst; das hier fängt native Admin-Löschungen und Altfälle ab).
-        $orphaned = ZhlTerminCancel::CloseOrphaned($db);
-        if ($orphaned) {
-            zhl_audit_log(array_merge(zhl_audit_actor($session), [
-                'action' => 'termin.request.auto_cancel', 'entity_type' => 'request',
-                'detail' => ['grund' => 'Buchung storniert', 'refs' => $orphaned],
-            ]));
-            $flash = $flash ?? (count($orphaned) === 1
-                ? 'Eine Anfrage zu einer stornierten Buchung wurde automatisch geschlossen.'
-                : count($orphaned) . ' Anfragen zu stornierten Buchungen wurden automatisch geschlossen.');
-        }
         $open = ZhlTerminRequest::ListActionable($db);
         $admins = ZhlTerminRequest::ListAdmins($db);
         $csrf = (string)$session->CSRFToken;
@@ -383,7 +370,7 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
         if (($req['purpose'] ?? '') === 'pickup') {
             $win = ZhlTerminRequest::ReservationWindow($db, (string)($req['reference_number'] ?? ''));
             if ($win === null) {
-                return [null, 'Die zugehörige Buchung wurde storniert oder gelöscht. Die Anfrage wird automatisch geschlossen.'];
+                return [null, 'Die zugehörige Buchung wurde nicht gefunden (storniert?). Bitte die Anfrage ablehnen.'];
             }
             if (!ZhlTerminRequest::PickupOfferFits($db, $req, $startUtc, $endUtc)) {
                 $fmt = fn (string $u): string => Date::Parse($u, 'UTC')->ToTimezone($tz)->Format('d.m.Y H:i');

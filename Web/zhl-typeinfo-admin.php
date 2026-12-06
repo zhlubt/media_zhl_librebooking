@@ -86,14 +86,6 @@ class ZhlTypeInfoAdminPage extends SecurePage
                    ON DUPLICATE KEY UPDATE info_url = VALUES(info_url), info_text = VALUES(info_text),
                        active = VALUES(active), updated_at = NOW()'
             );
-            // Typ ohne Link, Text und Mail-Hinweis: keine Zeile (vorher entstanden leere Platzhalter
-            // für jeden Typ ohne Info; eine geleerte Zeile wird entfernt). Wer die Hinweis-Spalte nicht
-            // sieht (kein Application-Admin), darf eine Zeile mit Hinweis (Tresor-Code) nie löschen;
-            // dann wird nur der Aktiv-Schalter übernommen.
-            $del = $pdo->prepare($canHint
-                ? 'DELETE FROM zhl_type_info WHERE type_label = ?'
-                : "DELETE FROM zhl_type_info WHERE type_label = ? AND (mail_hint IS NULL OR mail_hint = '')");
-            $keepActive = $pdo->prepare('UPDATE zhl_type_info SET info_url = ?, info_text = NULL, active = ?, updated_at = NOW() WHERE type_label = ?');
             $n = 0;
             $pdo->beginTransaction();
             try {
@@ -113,13 +105,6 @@ class ZhlTypeInfoAdminPage extends SecurePage
                     $hint = trim((string)($hints[$i] ?? ''));
                     $hint = $hint === '' ? null : mb_substr($hint, 0, 1000);
                     $active = !empty($actives[$i]) ? 1 : 0;
-                    if ($url === '' && $text === null && $hint === null) {
-                        $del->execute([$label]);
-                        if ($del->rowCount() === 0) {
-                            $keepActive->execute(['', $active, $label]); // Zeile mit Hinweis bleibt (oder es gab keine)
-                        }
-                        continue;
-                    }
                     $up->execute($canHint ? [$label, $url, $text, $hint, $active] : [$label, $url, $text, $active]);
                     $n++;
                 }

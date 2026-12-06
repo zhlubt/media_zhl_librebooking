@@ -70,13 +70,7 @@ class ZhlTerminRequest
             return null;
         }
         try {
-            // Stornieren löscht nicht, sondern setzt die Serie auf "gelöscht" (status_id 2): solche
-            // Buchungen zählen nicht, sonst ließe sich ein Abholtermin für eine stornierte Ausleihe anbieten.
-            $cmd = new AdHocCommand(
-                'SELECT ri.start_date, ri.end_date FROM reservation_instances ri ' .
-                'JOIN reservation_series rs ON rs.series_id = ri.series_id ' .
-                'WHERE ri.reference_number = @resref AND rs.status_id <> 2 LIMIT 1'
-            );
+            $cmd = new AdHocCommand('SELECT start_date, end_date FROM reservation_instances WHERE reference_number = @resref LIMIT 1');
             $cmd->AddParameter(new Parameter('@resref', $ref));
             $reader = $db->Query($cmd);
             $row = $reader->GetRow();
