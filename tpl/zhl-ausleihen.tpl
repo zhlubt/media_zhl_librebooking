@@ -1,5 +1,5 @@
 {include file='globalheader.tpl'}
-{cssfile src="css/zhl-landing.css"}
+<link rel="stylesheet" type="text/css" href="{$Path}css/zhl-landing.css?v=7.1.0-20261207"/>{* eigener Stempel: .seg-Links-Korrektur, sonst alte Datei aus dem Browser-Cache *}
 
 <main class="app-main">
   <div class="wrap-app">
@@ -17,18 +17,21 @@
       </div>
     </div>
 
-    <div class="seg" role="tablist">
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=7"{if $Filter == 'upcoming' && $Days == 7} class="active"{/if}>Kommend: 7d</a>
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=14"{if $Filter == 'upcoming' && $Days == 14} class="active"{/if}>Kommend: 14d</a>
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=30"{if $Filter == 'upcoming' && $Days == 30} class="active"{/if}>Kommend: 30d</a>
+    <div class="seg seg-full" role="tablist">
+      <span class="seg-label">Kommend</span>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=7"{if $Filter == 'upcoming' && $Days == 7} class="active"{/if}>7 Tage</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=14"{if $Filter == 'upcoming' && $Days == 14} class="active"{/if}>14 Tage</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=upcoming&days=30"{if $Filter == 'upcoming' && $Days == 30} class="active"{/if}>30 Tage</a>
+      <span class="seg-sep" aria-hidden="true"></span>
       <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=this_week"{if $Filter == 'this_week'} class="active"{/if}>Diese Woche</a>
       <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=active"{if $Filter == 'active'} class="active"{/if}>Derzeit ausgeliehen</a>
     </div>
-    <div class="seg" role="tablist" style="margin-top:-8px">
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=7"{if $Filter == 'past' && $Days == 7} class="active"{/if}>Vergangen: 7d</a>
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=14"{if $Filter == 'past' && $Days == 14} class="active"{/if}>14d</a>
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=21"{if $Filter == 'past' && $Days == 21} class="active"{/if}>21d</a>
-      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=28"{if $Filter == 'past' && $Days == 28} class="active"{/if}>28d</a>
+    <div class="seg seg-full" role="tablist" style="margin-top:-8px">
+      <span class="seg-label">Vergangen</span>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=7"{if $Filter == 'past' && $Days == 7} class="active"{/if}>7 Tage</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=14"{if $Filter == 'past' && $Days == 14} class="active"{/if}>14 Tage</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=21"{if $Filter == 'past' && $Days == 21} class="active"{/if}>21 Tage</a>
+      <a href="{$Path}zhl-medienmanager-ausleihen.php?filter=past&days=28"{if $Filter == 'past' && $Days == 28} class="active"{/if}>28 Tage</a>
       <span class="cnt" style="margin-left:auto;padding:6px 14px">{$RangeLabel|escape} · {$Total} Ausleihe{if $Total != 1}n{/if}</span>
     </div>
 
