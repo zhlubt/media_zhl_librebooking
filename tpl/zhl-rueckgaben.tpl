@@ -1,5 +1,5 @@
 {include file='globalheader.tpl'}
-{cssfile src="css/zhl-landing.css"}
+<link rel="stylesheet" type="text/css" href="{$Path}css/zhl-landing.css?v=7.1.0-20261207"/>{* eigener Stempel: .seg-Links-Korrektur, sonst alte Datei aus dem Browser-Cache *}
 
 <main class="app-main">
   <div class="wrap-app">
@@ -12,6 +12,7 @@
       </div>
       <div class="ph-actions">
         <a class="btn btn-light" href="{$Path}zhl-medienmanager-ausleihen.php">Ausleihen</a>
+        <a class="btn btn-light" href="{$Path}zhl-return-locations-admin.php">Ablageorte und iPad</a>
         <a class="btn btn-light" href="{$Path}zhl-handover-admin.php">Persönliche Übergaben</a>
         <a class="btn btn-light" href="{$Path}zhl-dashboard.php">Dashboard</a>
       </div>
@@ -93,7 +94,7 @@
       </div>
     {/if}
 
-    <div class="seg" role="tablist">
+    <div class="seg seg-full" role="tablist">
       <a href="{$Path}zhl-medienmanager.php?days=7"{if $Days == 7} class="active"{/if}>7 Tage</a>
       <a href="{$Path}zhl-medienmanager.php?days=14"{if $Days == 14} class="active"{/if}>14 Tage</a>
       <a href="{$Path}zhl-medienmanager.php?days=30"{if $Days == 30} class="active"{/if}>30 Tage</a>
