@@ -24,6 +24,7 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminRequest.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEinfuehrungReservation.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlIcs.php');
 require_once(ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminCancel.php');
 
 ExceptionHandler::SetExceptionHandler(new WebExceptionHandler(function () {
     http_response_code(500);
@@ -44,67 +45,6 @@ function zhl_ts_fmt(string $utc, string $tz, string $fmt): string
     }
 }
 
-/** CANCEL-ICS an Nutzer + Einweiser. Best effort. */
-function zhl_ts_send_cancel($db, array $req, array $offer, string $tz): void
-{
-    try {
-        $label = (string)($req['label'] ?? 'Gerät');
-        $instructorName = (string)($offer['instructor_name'] ?? '');
-        $instructorEmail = trim((string)($offer['instructor_email'] ?? ''));
-        $userName = trim(((string)($req['fname'] ?? '')) . ' ' . ((string)($req['lname'] ?? '')));
-        $userEmail = trim((string)($req['email'] ?? ''));
-        $words = ZhlTerminRequest::Words($req['purpose'] ?? 'einf');
-        $isReturn = $words['coordOnly'];
-        $terminWort = $words['termin'];
-        $wannWort = $words['wann'];
-        $icsFile = $words['icsFile'];
-        $when = zhl_ts_fmt((string)$offer['start_utc'], $tz, 'd.m.Y H:i') . '–' . zhl_ts_fmt((string)$offer['end_utc'], $tz, 'H:i') . ' Uhr';
-
-        $ics = ZhlIcs::Build([
-            'uid' => (string)$offer['ics_uid'],
-            'sequence' => 1,
-            'method' => 'CANCEL',
-            'start_utc' => (string)$offer['start_utc'],
-            'end_utc' => (string)$offer['end_utc'],
-            'summary' => 'ZHL ' . $wannWort . ': ' . $label,
-            'description' => 'Dieser ' . $terminWort . ' wurde abgesagt.',
-            'location' => ($offer['note'] ?? '') !== '' ? (string)$offer['note'] : 'ZHL Medien, Universität Bayreuth',
-            'organizer_name' => $instructorName,
-            'organizer_email' => $instructorEmail,
-            'attendees' => array_values(array_filter([
-                $userEmail !== '' ? [$userName !== '' ? $userName : $userEmail, $userEmail] : null,
-                $instructorEmail !== '' ? [$instructorName !== '' ? $instructorName : $instructorEmail, $instructorEmail] : null,
-            ])),
-        ]);
-
-        $lines = [
-            'Der ' . $terminWort . ' für „' . $label . '" wurde abgesagt.',
-            'Termin (abgesagt): ' . $when,
-            $wannWort . ': ' . $instructorName,
-            '',
-            'Die Absage für Ihren Kalender ist als Datei (' . $icsFile . ') angehängt.',
-            'Bei Bedarf stellen Sie bitte eine neue Terminanfrage in der Medienausleihe.',
-            '', 'Viele Grüße', 'ZHL Medienausleihe',
-        ];
-        $to = [];
-        if ($userEmail !== '') {
-            $to[] = new EmailAddress($userEmail, $userName !== '' ? $userName : $userEmail);
-        }
-        if ($instructorEmail !== '') {
-            $to[] = new EmailAddress($instructorEmail, $instructorName !== '' ? $instructorName : $instructorEmail);
-        }
-        if (empty($to)) {
-            return;
-        }
-        $lang = !empty($req['language']) ? (string)$req['language'] : null;
-        $mail = new ZhlTerminRequestEmail($to, [], 'ZHL Medienausleihe — ' . $terminWort . ' abgesagt: ' . $label, implode("\n", $lines), $lang);
-        $mail->AddStringAttachment($ics, $icsFile);
-        ServiceLocator::GetEmailService()->Send($mail);
-    } catch (Throwable $e) {
-        Log::Error('ZHL-TerminStorno: CANCEL-Mail fehlgeschlagen: %s', $e);
-    }
-}
-
 $db = ServiceLocator::GetDatabase();
 $token = (string)($_REQUEST['token'] ?? '');
 $req = preg_match('/^[a-f0-9]{20,64}$/', $token) ? ZhlTerminRequest::GetByToken($db, $token) : null;
@@ -120,16 +60,17 @@ if ($req !== null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && (string
     if ($statusBefore === 'confirmed') {
         $offerId = (int)($req['chosen_offer_id'] ?? 0);
         $offer = $offerId > 0 ? ZhlTerminRequest::GetOffer($db, $offerId) : null;
-        // 1) Status umlegen (idempotent über WHERE status='confirmed').
-        ZhlTerminRequest::CancelConfirmed($db, $rid);
+        // 1) Status umlegen (idempotent über WHERE status='confirmed'). Nur der Aufruf, der wirklich
+        //    umgelegt hat, schickt die Absage (Doppelklick oder paralleles Buchungs-Storno).
+        $won = ZhlTerminRequest::CancelConfirmed($db, $rid);
         // 2) Native Einführungs-Reservierung absagen (falls vorhanden).
         $resRef = trim((string)($req['einf_reservation_ref'] ?? ''));
         if ($resRef !== '' && $offer !== null) {
             ZhlEinfuehrungReservation::Cancel($db, $resRef, (int)$offer['instructor_uid']);
         }
         // 3) CANCEL-ICS an alle.
-        if ($offer !== null) {
-            zhl_ts_send_cancel($db, $req, $offer, $tz);
+        if ($won && $offer !== null) {
+            ZhlTerminCancel::SendCancelMail($db, $req, $offer, $tz);
         }
     } elseif (in_array($statusBefore, ['offered', 'open'], true)) {
         ZhlTerminRequest::WithdrawRequest($db, $rid);

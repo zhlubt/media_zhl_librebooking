@@ -70,7 +70,13 @@ class ZhlTerminRequest
             return null;
         }
         try {
-            $cmd = new AdHocCommand('SELECT start_date, end_date FROM reservation_instances WHERE reference_number = @resref LIMIT 1');
+            // Stornieren löscht nicht, sondern setzt die Serie auf "gelöscht" (status_id 2): solche
+            // Buchungen zählen nicht, sonst ließe sich ein Abholtermin für eine stornierte Ausleihe anbieten.
+            $cmd = new AdHocCommand(
+                'SELECT ri.start_date, ri.end_date FROM reservation_instances ri ' .
+                'JOIN reservation_series rs ON rs.series_id = ri.series_id ' .
+                'WHERE ri.reference_number = @resref AND rs.status_id <> 2 LIMIT 1'
+            );
             $cmd->AddParameter(new Parameter('@resref', $ref));
             $reader = $db->Query($cmd);
             $row = $reader->GetRow();
@@ -557,7 +563,7 @@ class ZhlTerminRequest
      * Nutzer zieht eine NOCH NICHT bestätigte Anfrage zurück (aus 'offered' oder 'open'):
      * Request → 'cancelled', alle offenen Angebote → 'withdrawn'. Kein ICS (nichts bestätigt).
      */
-    public static function WithdrawRequest($db, int $requestId, int $onlyForUser = 0): void
+    public static function WithdrawRequest($db, int $requestId, int $onlyForUser = 0): bool
     {
         try {
             $sql = "UPDATE zhl_termin_request SET status = 'cancelled', handled_at = @hts WHERE id = @reqid AND status IN ('open','offered')";
@@ -570,13 +576,15 @@ class ZhlTerminRequest
             if ($onlyForUser > 0) {
                 $c1->AddParameter(new Parameter('@ownerid', $onlyForUser));
             }
-            $db->Execute($c1);
+            $won = $db->ExecuteAffectedRows($c1) > 0;
             $c2 = new AdHocCommand("UPDATE zhl_termin_offer SET status = 'withdrawn', withdrawn_at = @wts WHERE request_id = @reqid AND status = 'open'");
             $c2->AddParameter(new Parameter('@wts', gmdate('Y-m-d H:i:s')));
             $c2->AddParameter(new Parameter('@reqid', $requestId));
             $db->Execute($c2);
+            return $won;
         } catch (Throwable $e) {
             Log::Error('ZHL-TerminRequest: WithdrawRequest(%d) fehlgeschlagen: %s', $requestId, $e);
+            return false;
         }
     }
 
@@ -611,24 +619,32 @@ class ZhlTerminRequest
 
     /**
      * Bestätigten Termin stornieren (nur aus 'confirmed'): Request → 'cancelled', gewähltes Angebot
-     * → 'withdrawn' + ics_sequence=1 (für CANCEL-ICS mit gleicher UID). Best effort, ohne
-     * affected-rows; ein extrem seltener simultaner Doppel-Storno führt höchstens zu einer doppelten
-     * (idempotenten) CANCEL-Mail.
+     * → 'withdrawn' + ics_sequence=1 (für CANCEL-ICS mit gleicher UID).
+     * @return bool true NUR für den Aufruf, der den Status tatsächlich umgelegt hat. Nur dieser
+     *              verschickt die Absage, so geht sie auch bei parallelen Aufrufen genau einmal raus.
      */
-    public static function CancelConfirmed($db, int $requestId): void
+    public static function CancelConfirmed($db, int $requestId): bool
     {
         try {
             $c1 = new AdHocCommand("UPDATE zhl_termin_request SET status = 'cancelled', handled_at = @hts WHERE id = @reqid AND status = 'confirmed'");
             $c1->AddParameter(new Parameter('@hts', gmdate('Y-m-d H:i:s')));
             $c1->AddParameter(new Parameter('@reqid', $requestId));
-            $db->Execute($c1);
+            if ($db->ExecuteAffectedRows($c1) < 1) {
+                return false;
+            }
+        } catch (Throwable $e) {
+            Log::Error('ZHL-TerminRequest: CancelConfirmed(%d) fehlgeschlagen: %s', $requestId, $e);
+            return false;
+        }
+        try {
             $c2 = new AdHocCommand("UPDATE zhl_termin_offer SET status = 'withdrawn', withdrawn_at = @wts, ics_sequence = 1 WHERE request_id = @reqid AND status = 'chosen'");
             $c2->AddParameter(new Parameter('@wts', gmdate('Y-m-d H:i:s')));
             $c2->AddParameter(new Parameter('@reqid', $requestId));
             $db->Execute($c2);
         } catch (Throwable $e) {
-            Log::Error('ZHL-TerminRequest: CancelConfirmed(%d) fehlgeschlagen: %s', $requestId, $e);
+            Log::Error('ZHL-TerminRequest: CancelConfirmed(%d) Angebot nicht zurückgezogen: %s', $requestId, $e);
         }
+        return true; // Status ist umgelegt, die Absage muss raus
     }
 
     /**
