@@ -202,7 +202,8 @@ class ZhlReturnLocationsAdminPage extends SecurePage
             <input class="form-control form-control-sm url-box mb-2" readonly value="<?= $h($tafelUrl) ?>" onfocus="this.select()" aria-label="Link zur iPad-Übersicht">
             <div class="d-flex flex-wrap gap-2">
               <a class="btn btn-zhl btn-sm" href="<?= $h($tafelUrl) ?>" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right"></i> Übersicht öffnen</a>
-              <form method="post" onsubmit="return confirm('Neuen Link erzeugen? Der bisherige Link (z. B. auf dem iPad) funktioniert dann nicht mehr.');">
+              <a class="btn btn-outline-secondary btn-sm" href="zhl-tafel-schild.php" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Schild drucken</a>
+              <form method="post" onsubmit="return confirm('Neuen Link erzeugen? Der bisherige Link funktioniert dann nicht mehr: iPad neu einrichten und das Schild neu drucken.');">
                 <input type="hidden" name="<?= FormKeys::CSRF_TOKEN ?>" value="<?= $h($csrf) ?>">
                 <input type="hidden" name="action" value="tafel_new">
                 <button class="btn btn-outline-secondary btn-sm" type="submit"><i class="bi bi-arrow-repeat"></i> Neuer Link</button>
