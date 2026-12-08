@@ -32,7 +32,7 @@ class ZhlEmailLayout
 
         $head = '<tr><td style="background:' . self::GREEN . ';padding:26px 28px;">';
         if ($eyebrow !== '') {
-            $head .= '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#d8f0e6;margin-bottom:6px;">' . $h($eyebrow) . '</div>';
+            $head .= '<div style="font-size:13px;color:#d8f0e6;margin-bottom:6px;">' . $h($eyebrow) . '</div>';
         }
         if ($title !== '') {
             $head .= '<div style="font-size:21px;font-weight:700;color:#ffffff;">' . $h($title) . '</div>';

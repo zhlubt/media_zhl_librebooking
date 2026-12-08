@@ -11,6 +11,7 @@
         <div class="ph-sub">Was geht demnächst raus (oder ging zuletzt raus), an wen, und wer ist zuständig.</div>
       </div>
       <div class="ph-actions">
+        <a class="btn btn-light" href="{$Path}zhl-bestaetigung.php">Tagesbestätigung</a>
         <a class="btn btn-light" href="{$Path}zhl-medienmanager.php">Rückgaben</a>
         <a class="btn btn-light" href="{$Path}zhl-handover-admin.php">Persönliche Übergaben</a>
         <a class="btn btn-light" href="{$Path}zhl-dashboard.php">Dashboard</a>

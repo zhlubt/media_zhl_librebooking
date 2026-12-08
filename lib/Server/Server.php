@@ -45,6 +45,11 @@ class Server
             $path = isset($parts['path']) ? $parts['path'] : '';
             $seconds = Configuration::Instance()->GetKey(ConfigKeys::INACTIVITY_TIMEOUT) * 60;
             ini_set('session.gc_maxlifetime', $seconds);
+            // ZHL 08.12.2026: Lax statt Strict (Container-php.ini). Mit Strict schickt der Browser das
+            // Sitzungs-Cookie bei Klicks aus Mails nicht mit (Safe-Links-Umleitung, Outlook im Web):
+            // jeder Mail-Link landete auf dem Login und warf die laufende Sitzung weg. Lax blockt
+            // weiterhin fremde POSTs; Formulare haben zusätzlich CSRF-Schutz.
+            ini_set('session.cookie_samesite', 'Lax');
             session_set_cookie_params(0, $path);
             @session_unset();
             @session_destroy();
@@ -61,6 +66,11 @@ class Server
             $path = isset($parts['path']) ? $parts['path'] : '';
             $seconds = Configuration::Instance()->GetKey(ConfigKeys::INACTIVITY_TIMEOUT, new IntConverter()) * 60;
             ini_set('session.gc_maxlifetime', $seconds);
+            // ZHL 08.12.2026: Lax statt Strict (Container-php.ini). Mit Strict schickt der Browser das
+            // Sitzungs-Cookie bei Klicks aus Mails nicht mit (Safe-Links-Umleitung, Outlook im Web):
+            // jeder Mail-Link landete auf dem Login und warf die laufende Sitzung weg. Lax blockt
+            // weiterhin fremde POSTs; Formulare haben zusätzlich CSRF-Schutz.
+            ini_set('session.cookie_samesite', 'Lax');
             session_set_cookie_params(0, $path);
             @session_unset();
             @session_destroy();

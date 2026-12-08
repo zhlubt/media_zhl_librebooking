@@ -249,7 +249,7 @@ class ZhlEinfuehrungReport
 
         $td = 'padding:9px 11px;border-bottom:1px solid #eef1f0;font-size:13px;';
         $tdNum = $td . 'text-align:center;font-weight:700;';
-        $th = 'padding:9px 11px;background:#f8faf9;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;text-align:left;';
+        $th = 'padding:9px 11px;background:#f8faf9;font-size:12px;font-weight:600;color:#6b7280;text-align:left;';
 
         // --- Kopf / Banner ---
         $bannerBad = !empty($r['weeksUnder']);
@@ -342,7 +342,7 @@ class ZhlEinfuehrungReport
         }
         $hmGrid .= '</tr></table>';
 
-        $secTitle = fn($t) => '<p style="font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#6b7280;margin:28px 0 12px;font-weight:700;">' . $t . '</p>';
+        $secTitle = fn($t) => '<p style="font-size:14px;color:#6b7280;margin:28px 0 12px;font-weight:700;">' . $t . '</p>';
 
         // --- Dokument ---
         return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>'
@@ -351,7 +351,7 @@ class ZhlEinfuehrungReport
             . '<table role="presentation" cellpadding="0" cellspacing="0" width="680" style="max-width:680px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1f2937;">'
             // Kopf
             . '<tr><td style="background:#009260;padding:26px 28px;">'
-            . '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#d8f0e6;margin-bottom:6px;">ZHL Medienausleihe · Wochenreport</div>'
+            . '<div style="font-size:13px;color:#d8f0e6;margin-bottom:6px;">ZHL Medienausleihe · Wochenreport</div>'
             . '<div style="font-size:21px;font-weight:700;color:#ffffff;">Einführungs- &amp; Übergabetermine — nächste 4 Wochen</div>'
             . '<div style="font-size:13px;color:#d8f0e6;margin-top:6px;">Stand: ' . $h($r['generatedAt']) . ' · Zeitraum ' . $h($r['windowLabel']) . ' · Quelle: meet.zhl-ubt.de</div>'
             . '</td></tr>'
