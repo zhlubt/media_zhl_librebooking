@@ -92,6 +92,13 @@ if (!$emailEnabled && !$dry) {
     return;
 }
 
+// Tagesmarker VOR dem Versand atomar setzen: überlappen sich zwei Cron-Läufe, versendet nur einer
+// (Codex 08.12.2026). Scheitert ein Versand, stehen die Punkte morgen wieder in der Mail.
+if (!$force && !$dry && !zhl_tb_claim_day($pdo, $today)) {
+    echo "skip: heute bereits erledigt (paralleler Lauf)\n";
+    return;
+}
+
 $sent = 0;
 foreach ($groups as $email => $g) {
     $staffIds = array_values(array_unique(array_map(static fn(array $it): int => (int)$it['staffId'], $g['items'])));
@@ -120,10 +127,18 @@ foreach ($groups as $email => $g) {
     }
 }
 
-if (!$force && !$dry) {
-    zhl_return_setting_set(ZhlTagesbestaetigung::SETTING_MAIL_LAST, $today);
-}
 echo empty($groups) ? "ok: nichts offen\n" : 'sent: ' . $sent . ' Mail(s), ' . count($items) . " Punkt(e)\n";
+
+/** Tagesmarker setzen, wenn er noch nicht auf heute steht. true = dieser Lauf hat den Tag. */
+function zhl_tb_claim_day(PDO $pdo, string $today): bool
+{
+    $now = gmdate('Y-m-d H:i:s');
+    $pdo->prepare('INSERT IGNORE INTO zhl_settings (k, v, updated_at) VALUES (?, ?, ?)')
+        ->execute([ZhlTagesbestaetigung::SETTING_MAIL_LAST, '', $now]);
+    $st = $pdo->prepare('UPDATE zhl_settings SET v = ?, updated_at = ? WHERE k = ? AND v <> ?');
+    $st->execute([$today, $now, ZhlTagesbestaetigung::SETTING_MAIL_LAST, $today]);
+    return $st->rowCount() === 1;
+}
 
 /**
  * Mailtext: offene Punkte nach Tag, „fehlt" zuerst.

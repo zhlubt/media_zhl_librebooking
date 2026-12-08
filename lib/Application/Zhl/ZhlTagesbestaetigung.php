@@ -273,7 +273,7 @@ class ZhlTagesbestaetigung
     {
         // Vorfilter großzügig (Abholtermin kann vor dem Reservierungsbeginn liegen), genau in PHP.
         $st = $pdo->prepare(self::loanSelect() . '
-                   AND ri.end_date >= ? AND ri.start_date <= DATE_ADD(?, INTERVAL 1 DAY)
+                   AND ri.end_date >= ? AND ri.start_date <= DATE_ADD(?, INTERVAL 14 DAY)
                    AND NOT EXISTS (SELECT 1 FROM zhl_bestaetigung b
                                     WHERE b.reference_number = ri.reference_number AND b.kind = \'pickup\')
                    -- Schon zurück (auf irgendeinem Weg) heißt: wurde auch abgeholt.
@@ -325,8 +325,8 @@ class ZhlTagesbestaetigung
                    AND NOT EXISTS (SELECT 1 FROM zhl_self_return sr
                                     WHERE sr.reference_number = x.ref AND sr.status = \'reported\')');
         // Rückgabetermine können nach dem Reservierungsende liegen (Puffer): Vorfilter über das Ende
-        // ab sieben Tage vor dem Stichtag, genau in PHP.
-        $st->execute([gmdate('Y-m-d H:i:s', strtotime($cutoff . ' UTC') - 7 * 86400), $now]);
+        // großzügig ab 60 Tage vor dem Stichtag, genau in PHP.
+        $st->execute([gmdate('Y-m-d H:i:s', strtotime($cutoff . ' UTC') - 60 * 86400), $now]);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $due = self::DueAt([$r['return_at'], $r['end_date']]);
@@ -433,10 +433,17 @@ class ZhlTagesbestaetigung
         if ($owner === null) {
             return ['ok' => false, 'error' => 'Buchung nicht gefunden oder storniert.'];
         }
+        if ($kind === self::KIND_EINF && !self::introExists($pdo, $ref, $resourceId)) {
+            // Sonst ließe sich mit einem gebastelten Formular jedes Zertifikat vergeben (Codex 08.12.2026).
+            return ['ok' => false, 'error' => 'Zu dieser Buchung gibt es keinen Einführungstermin für dieses Gerät.'];
+        }
         $note = mb_substr(trim($note), 0, self::NOTE_MAX);
         $now = $nowUtc ?? gmdate('Y-m-d H:i:s');
         $effect = '';
+        $certs = 0;
 
+        // Bestätigung, Folgen und Zertifikat in EINER Transaktion: scheitert die Vergabe, bleibt der
+        // Punkt offen, statt still ohne Zertifikat zu verschwinden.
         $pdo->beginTransaction();
         try {
             $up = $pdo->prepare(
@@ -463,6 +470,13 @@ class ZhlTagesbestaetigung
                       WHERE reference_number = ? AND type = 'einf' AND COALESCE(resource_id, 0) = ?
                         AND status IN ('requested','confirmed')"
                 )->execute([$now, $ref, $resourceId]);
+                $certs = self::grantIntroTx($pdo, $ref, $owner, $resourceId, $userId, $now);
+            }
+            if ($kind === self::KIND_RETURN && $outcome === self::OUT_ZURUECK) {
+                $cutoff = self::Cutoff($pdo);
+                if ($cutoff !== null) {
+                    $certs = self::grantRowsTx($pdo, self::loanCandidates($pdo, $cutoff, $now, $ref), $now);
+                }
             }
             $pdo->commit();
         } catch (Throwable $e) {
@@ -470,18 +484,22 @@ class ZhlTagesbestaetigung
             error_log('ZhlTagesbestaetigung::Confirm(' . $kind . ',' . $ref . '): ' . $e->getMessage());
             return ['ok' => false, 'error' => 'Speichern fehlgeschlagen.'];
         }
-
-        $certs = 0;
-        try {
-            if ($kind === self::KIND_EINF && in_array($outcome, self::EINF_GRANTS, true) && $resourceId > 0) {
-                $certs = self::GrantForIntro($pdo, $ref, $owner, $resourceId, $userId, $now);
-            } elseif ($kind === self::KIND_RETURN && $outcome === self::OUT_ZURUECK) {
-                $certs = self::GrantForLoans($pdo, false, $ref, $now)['granted'];
-            }
-        } catch (Throwable $e) {
-            error_log('ZhlTagesbestaetigung: Zertifikat zu ' . $ref . ' fehlgeschlagen: ' . $e->getMessage());
+        if ($certs > 0) {
+            self::ensureBookable($pdo);
         }
         return ['ok' => true, 'certs' => $certs, 'effect' => $effect];
+    }
+
+    /** Gibt es zu dieser Buchung einen (nicht abgesagten) Einführungstermin für dieses Gerät? */
+    private static function introExists(PDO $pdo, string $ref, int $resourceId): bool
+    {
+        if ($resourceId <= 0) {
+            return false;
+        }
+        $st = $pdo->prepare("SELECT COUNT(*) FROM zhl_booking_handover
+                              WHERE reference_number = ? AND type = 'einf' AND resource_id = ? AND status <> 'cancelled'");
+        $st->execute([$ref, $resourceId]);
+        return (int)$st->fetchColumn() > 0;
     }
 
     /** Ausleihende Person einer nicht stornierten Buchung oder null. */
@@ -540,6 +558,30 @@ class ZhlTagesbestaetigung
             return ['candidates' => 0, 'granted' => 0, 'users' => 0];
         }
         $now = $nowUtc ?? gmdate('Y-m-d H:i:s');
+        $rows = self::loanCandidates($pdo, $cutoff, $now, $ref);
+        $users = count(array_unique(array_column($rows, 'user_id')));
+        if ($dryRun || empty($rows)) {
+            return ['candidates' => count($rows), 'granted' => 0, 'users' => $users];
+        }
+        $pdo->beginTransaction();
+        try {
+            $granted = self::grantRowsTx($pdo, $rows, $now);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        self::ensureBookable($pdo);
+        return ['candidates' => count($rows), 'granted' => $granted, 'users' => $users];
+    }
+
+    /**
+     * Erfolgreiche Ausleihen, deren Zertifikat noch nicht vergeben ist: je (Buchung, Person, Typ).
+     *
+     * @return array<int,array{ref:string,user_id:int|string,cert_type_id:int|string}>
+     */
+    private static function loanCandidates(PDO $pdo, string $cutoff, string $now, ?string $ref): array
+    {
         $sql = 'SELECT DISTINCT ri.reference_number AS ref, rs.owner_id AS user_id, ctr.cert_type_id
                   FROM reservation_instances ri
                   JOIN reservation_series rs ON rs.series_id = ri.series_id
@@ -570,25 +612,21 @@ class ZhlTagesbestaetigung
         }
         $st = $pdo->prepare($sql);
         $st->execute($params);
-        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-        $users = count(array_unique(array_column($rows, 'user_id')));
-        if ($dryRun || empty($rows)) {
-            return ['candidates' => count($rows), 'granted' => 0, 'users' => $users];
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Vergabe aus Ausleihen. Läuft in der Transaktion des Aufrufers. @return int vergeben */
+    private static function grantRowsTx(PDO $pdo, array $rows, string $now): int
+    {
+        if (empty($rows)) {
+            return 0;
         }
         $granted = 0;
-        $pdo->beginTransaction();
-        try {
-            foreach ($rows as $r) {
-                $granted += self::grant($pdo, (string)$r['ref'], (int)$r['user_id'], (int)$r['cert_type_id'], 'ausleihe', null, $now);
-            }
-            self::rebuildProjection($pdo);
-            $pdo->commit();
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
+        foreach ($rows as $r) {
+            $granted += self::grant($pdo, (string)$r['ref'], (int)$r['user_id'], (int)$r['cert_type_id'], 'ausleihe', null, $now);
         }
-        self::ensureBookable($pdo);
-        return ['candidates' => count($rows), 'granted' => $granted, 'users' => $users];
+        self::rebuildProjection($pdo);
+        return $granted;
     }
 
     /**
@@ -599,6 +637,23 @@ class ZhlTagesbestaetigung
     public static function GrantForIntro(PDO $pdo, string $ref, int $userId, int $resourceId, int $grantedBy, ?string $nowUtc = null): int
     {
         $now = $nowUtc ?? gmdate('Y-m-d H:i:s');
+        $pdo->beginTransaction();
+        try {
+            $n = self::grantIntroTx($pdo, $ref, $userId, $resourceId, $grantedBy, $now);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        if ($n > 0) {
+            self::ensureBookable($pdo);
+        }
+        return $n;
+    }
+
+    /** Vergabe nach Einführung. Läuft in der Transaktion des Aufrufers. */
+    private static function grantIntroTx(PDO $pdo, string $ref, int $userId, int $resourceId, int $grantedBy, string $now): int
+    {
         $st = $pdo->prepare('SELECT ctr.cert_type_id FROM zhl_cert_type_resource ctr
                                JOIN zhl_cert_type t ON t.id = ctr.cert_type_id AND t.active = 1
                               WHERE ctr.resource_id = ?');
@@ -608,18 +663,10 @@ class ZhlTagesbestaetigung
             return 0;
         }
         $n = 0;
-        $pdo->beginTransaction();
-        try {
-            foreach ($types as $tid) {
-                $n += self::grant($pdo, $ref, $userId, $tid, 'einfuehrung', $grantedBy > 0 ? $grantedBy : null, $now);
-            }
-            self::rebuildProjection($pdo);
-            $pdo->commit();
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
+        foreach ($types as $tid) {
+            $n += self::grant($pdo, $ref, $userId, $tid, 'einfuehrung', $grantedBy > 0 ? $grantedBy : null, $now);
         }
-        self::ensureBookable($pdo);
+        self::rebuildProjection($pdo);
         return $n;
     }
 
