@@ -11,6 +11,7 @@
         <div class="ph-sub">Was kommt zurück, von wem, und was ist überfällig.</div>
       </div>
       <div class="ph-actions">
+        <a class="btn btn-light" href="{$Path}zhl-bestaetigung.php">Tagesbestätigung</a>
         <a class="btn btn-light" href="{$Path}zhl-medienmanager-ausleihen.php">Ausleihen</a>
         <a class="btn btn-light" href="{$Path}zhl-return-locations-admin.php">Ablageorte und iPad</a>
         <a class="btn btn-light" href="{$Path}zhl-handover-admin.php">Persönliche Übergaben</a>

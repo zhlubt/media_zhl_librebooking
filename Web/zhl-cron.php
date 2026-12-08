@@ -46,6 +46,7 @@ $jobs = [
     'zhl_overdue.php',   // ZHL Phase C: Overdue-/Rückgabe-Eskalation (F34)
     'zhl_einfuehrung_report.php',  // ZHL: Wochenreport Einführungs-/Übergabetermine (Guard: Mo 08:00, 1×/Woche)
     'zhl_ablage_erinnerung.php',   // ZHL: ungeprüfte Abgaben am Ablageort (Guard: Mo-Fr ab 07:30, 1×/Tag)
+    'zhl_tagesbestaetigung.php',   // ZHL: Übergaben bestätigen + Zertifikate (Guard: Mo-Fr ab 16:00, 1×/Tag)
     // 'sessioncleanup.php', 'deleteolddata.php'  -> seltener, separat planen
 ];
 

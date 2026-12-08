@@ -61,7 +61,9 @@ class ZhlEinfuehrungErfahrungTest extends TestBase
         $this->assertSame([47 => true], $out);
         $queries = array_map(static fn ($cmd) => $cmd->GetQuery(), $this->db->_Commands);
         $this->assertStringContainsString('zhl_certificate', $queries[0]);
-        $this->assertStringContainsString('s.status_id = 1', $queries[1]);
+        // Angelegt oder wartend (Tagesbestätigung 08.12.2026), „nicht abgeholt" zählt nicht.
+        $this->assertStringContainsString('s.status_id IN (1, 3)', $queries[1]);
+        $this->assertStringContainsString("b.outcome = 'nicht_abgeholt'", $queries[1]);
         $this->assertStringContainsString('i.end_date < UTC_TIMESTAMP()', $queries[1]);
         $this->assertStringContainsString('i.reference_number <> @ref', $queries[1]);
     }

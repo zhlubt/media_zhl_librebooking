@@ -10,8 +10,14 @@
  *
  * Regel (Paul, 08.12.2026): Keine Einführung nötig, wenn der Nutzer
  *   (a) ein gültiges Zertifikat für das Gerät hat, oder
- *   (b) dasselbe Medium schon einmal ausgeliehen hat: eine eigene, nicht stornierte und nicht mehr
- *       offene Reservierung (Status „angelegt"), die bereits zu Ende ist.
+ *   (b) dasselbe Medium schon einmal ausgeliehen hat: eine eigene, nicht stornierte Reservierung
+ *       (Status „angelegt" oder „wartet auf Genehmigung"), die bereits zu Ende ist und in der
+ *       Tagesbestätigung nicht als „nicht abgeholt" markiert wurde.
+ *
+ * „Wartet auf Genehmigung" zählt mit (Tagesbestätigung, Paul 08.12.2026): Ausgegeben wird auch ohne
+ * formale Genehmigung, 32 von 39 Abholterminen hingen an solchen Buchungen. Ob ein Gerät wirklich
+ * abgeholt wurde, sagt seit dem 08.12.2026 die Tagesbestätigung (zhl_bestaetigung); alles davor gilt
+ * als erfolgreich ausgeliehen.
  *
  * Bewusst „zu Ende" und nicht „begonnen": Eine gerade gespeicherte Buchung, deren Reservierung schon
  * heute früh beginnt, würde sich sonst selbst als frühere Ausleihe zählen (Codex-Review 08.12.2026:
@@ -30,6 +36,9 @@ class ZhlEinfuehrungErfahrung
 {
     /** Entspricht ReservationStatus::Created (als Zahl, weil der PDO-Pfad das Framework nicht lädt). */
     private const RESERVATION_CREATED = 1;
+
+    /** Entspricht ReservationStatus::Pending. */
+    private const RESERVATION_PENDING = 3;
 
     /** Attributkategorie „Ressource" (CustomAttributeCategory::RESOURCE). */
     private const ATTR_CATEGORY_RESOURCE = 4;
@@ -177,8 +186,11 @@ class ZhlEinfuehrungErfahrung
                 'SELECT DISTINCT rr.resource_id FROM reservation_series s '
                 . 'JOIN reservation_instances i ON i.series_id = s.series_id '
                 . 'JOIN reservation_resources rr ON rr.series_id = s.series_id '
-                . 'WHERE s.owner_id = @u AND s.status_id = ' . self::RESERVATION_CREATED . ' '
-                . 'AND i.end_date < UTC_TIMESTAMP() AND i.reference_number <> @ref',
+                . 'WHERE s.owner_id = @u '
+                . 'AND s.status_id IN (' . self::RESERVATION_CREATED . ', ' . self::RESERVATION_PENDING . ') '
+                . 'AND i.end_date < UTC_TIMESTAMP() AND i.reference_number <> @ref '
+                . "AND NOT EXISTS (SELECT 1 FROM zhl_bestaetigung b WHERE b.reference_number = i.reference_number "
+                . "AND b.kind = 'pickup' AND b.outcome = 'nicht_abgeholt')",
                 ['u' => $userId, 'ref' => $excludeRef]
             ), 'resource_id'));
         }
