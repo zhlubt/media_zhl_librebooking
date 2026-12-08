@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(ROOT_DIR . 'lib/Email/namespace.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEinfuehrungReport.php');
@@ -21,6 +22,8 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlEinfuehrungReportAdminPage extends SecurePage
 {
+    use ZhlChrome;
+
     public function __construct()
     {
         parent::__construct('');
@@ -175,4 +178,4 @@ class ZhlEinfuehrungReportAdminPage extends SecurePage
 }
 
 $page = new ZhlEinfuehrungReportAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

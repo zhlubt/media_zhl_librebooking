@@ -20,11 +20,14 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(__DIR__ . '/zhl-handover-lib.php');
 require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlUebergabeAdminPage extends SecurePage
 {
+    use ZhlChrome;
+
 
     public function __construct()
     {
@@ -331,4 +334,4 @@ class ZhlUebergabeAdminPage extends SecurePage
 }
 
 $page = new ZhlUebergabeAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

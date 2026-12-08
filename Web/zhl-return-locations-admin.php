@@ -14,12 +14,15 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(__DIR__ . '/zhl-return-lib.php');
 require_once(__DIR__ . '/zhl-audit-lib.php');
 require_once(__DIR__ . '/zhl-tafel-lib.php');
 
 class ZhlReturnLocationsAdminPage extends SecurePage
 {
+    use ZhlChrome;
+
     public function __construct()
     {
         parent::__construct('');
@@ -321,4 +324,4 @@ class ZhlReturnLocationsAdminPage extends SecurePage
 }
 
 $page = new ZhlReturnLocationsAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

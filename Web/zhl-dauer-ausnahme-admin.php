@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlDauerAusnahme.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSettings.php');
 require_once(ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php');
@@ -21,6 +22,8 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlDauerAusnahmeAdminPage extends SecurePage
 {
+    use ZhlChrome;
+
     public function __construct()
     {
         parent::__construct('');
@@ -267,4 +270,4 @@ class ZhlDauerAusnahmeAdminPage extends SecurePage
 }
 
 $page = new ZhlDauerAusnahmeAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

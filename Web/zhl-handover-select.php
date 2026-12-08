@@ -22,10 +22,13 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(__DIR__ . '/zhl-handover-lib.php');
 
 class ZhlHandoverSelectPage extends SecurePage
 {
+    use ZhlChrome;
+
     public function __construct()
     {
         // pageDepth 0 wie die nativen Web/-Seiten (z.B. DashboardPage) → Login-Redirect
@@ -183,4 +186,4 @@ class ZhlHandoverSelectPage extends SecurePage
 }
 
 $page = new ZhlHandoverSelectPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();
