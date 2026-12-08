@@ -13,7 +13,12 @@ set -euo pipefail
 cd "${0:A:h}"
 BASE=a2b4912dd          # zhl-main = live seit 08.12.2026
 TAG=bak_20261208_bestaetigung
-GEAEND=(Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl)
+GEAEND=(Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl
+        lib/Server/Server.php lib/Application/Zhl/ZhlEmailLayout.php lib/Application/Zhl/ZhlEinfuehrungReport.php)
+# Sitzung: 120 Minuten ohne Aktivität statt 30 (Paul 08.12.2026: mindestens eine Stunde angemeldet bleiben).
+# Steht nur in der Server-config.php (nicht im Repo); steuert PHP-Sitzungsdauer UND Auto-Abmeldung im Browser.
+TIMEOUT_ALT=30
+TIMEOUT_NEU=120
 NEU=(lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php Presenters/ZhlTagesbestaetigungEmail.php)
 export SSHPASS="$(cat ~/.ssh/zhl-media.pass)"
 H=zhl-media@media.zhl-ubt.de
@@ -45,6 +50,10 @@ for f in $NEU; do
   if sshpass -e ssh $H "test -e /var/www/html/$f"; then echo "ABBRUCH: $f existiert live schon"; exit 1; fi
 done
 echo ok
+cur=$(sshpass -e ssh $H "grep -c \"'inactivity.timeout' => $TIMEOUT_ALT,\" /var/www/html/config/config.php" || true)
+neu=$(sshpass -e ssh $H "grep -c \"'inactivity.timeout' => $TIMEOUT_NEU,\" /var/www/html/config/config.php" || true)
+[[ $cur == 1 || $neu == 1 ]] || { echo "ABBRUCH: inactivity.timeout in config.php weder $TIMEOUT_ALT noch $TIMEOUT_NEU"; exit 1; }
+echo "    Sitzungsdauer live: $([[ $neu == 1 ]] && echo $TIMEOUT_NEU || echo $TIMEOUT_ALT) Minuten, wird $TIMEOUT_NEU"
 echo "    Migrations-Vorschau (schreibt nichts):"
 sshpass -e ssh $H 'cd /var/www/html && php -d display_errors=1' < $MIG | sed 's/^/    /'
 [[ "${1:-}" == "--go" ]] || { echo "Trockenlauf fertig. Für den Deploy: ./deploy-bestaetigung.sh --go"; exit 0; }
@@ -55,6 +64,9 @@ grep -q "Table: zhl_booking_handover" $LOC_BACKUP && echo "ok ($(du -h $LOC_BACK
 
 echo "2/6 Datei-Sicherung auf dem Server (*.$TAG)"
 sshpass -e ssh $H "cd /var/www/html && for f in ${GEAEND[*]}; do cp -p \$f \$f.$TAG; done && echo ok"
+
+echo "    Sitzungsdauer in config.php auf $TIMEOUT_NEU Minuten (Sicherung config.php.$TAG)"
+sshpass -e ssh $H "cd /var/www/html && cp -p config/config.php config/config.php.$TAG && sed -i \"s/'inactivity.timeout' => $TIMEOUT_ALT,/'inactivity.timeout' => $TIMEOUT_NEU,/\" config/config.php && php -l config/config.php >/dev/null && grep -n \"inactivity.timeout' =>\" config/config.php"
 
 echo "3/6 Migration 041"
 sshpass -e ssh $H 'cd /var/www/html && GO=1 php -d display_errors=1' < $MIG
@@ -83,7 +95,8 @@ echo "  1. Verwaltung > Rückgaben > Tagesbestätigung: unten deine Adresse eint
 echo "  2. Cron einschalten: ./deploy-bestaetigung.sh --cron"
 echo "Neue Fehler im Log? tail /var/www/private/logs/php-errors.log"
 
-# Rückbau Dateien: sshpass -e ssh zhl-media@media.zhl-ubt.de 'cd /var/www/html && for f in Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl; do mv $f.bak_20261208_bestaetigung $f; done; rm -f lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php Presenters/ZhlTagesbestaetigungEmail.php tpl_c/*.php'
+# Rückbau Sitzungsdauer: sshpass -e ssh zhl-media@media.zhl-ubt.de 'cd /var/www/html && mv config/config.php.bak_20261208_bestaetigung config/config.php'
+# Rückbau Dateien: sshpass -e ssh zhl-media@media.zhl-ubt.de 'cd /var/www/html && for f in Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl lib/Server/Server.php lib/Application/Zhl/ZhlEmailLayout.php lib/Application/Zhl/ZhlEinfuehrungReport.php; do mv $f.bak_20261208_bestaetigung $f; done; rm -f lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php Presenters/ZhlTagesbestaetigungEmail.php tpl_c/*.php'
 # Rückbau Altbestand: IDs und alter Status stehen in /var/www/private/backups/bestaetigung_041_altbestand_*.json
 #   (UPDATE zhl_booking_handover SET status = <alter Status> WHERE id = <id>). Neue Tabellen stören den alten Code nicht.
 # Rückbau Zertifikate: DELETE g FROM zhl_cert_grant g JOIN zhl_cert_auto a ON a.user_id = g.user_id AND a.cert_type_id = g.cert_type_id
