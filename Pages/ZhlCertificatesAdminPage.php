@@ -13,7 +13,7 @@ class ZhlCertificatesAdminPage extends SecurePage implements IZhlCertificatesAdm
 
     public function __construct()
     {
-        parent::__construct('Zertifikate verwalten');
+        parent::__construct('ZhlNavCertificates');
         $this->presenter = new ZhlCertificatesAdminPresenter($this);
     }
 

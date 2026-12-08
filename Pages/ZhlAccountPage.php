@@ -16,7 +16,7 @@ class ZhlAccountPage extends SecurePage implements IZhlAccountPage
 
     public function __construct()
     {
-        parent::__construct('Konto');
+        parent::__construct('ZhlAccountTitle');
         $this->presenter = new ZhlAccountPresenter($this);
     }
 

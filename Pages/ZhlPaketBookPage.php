@@ -13,7 +13,7 @@ class ZhlPaketBookPage extends ZhlBundleBookPage
 {
     public function __construct()
     {
-        parent::__construct();
+        parent::__construct('ZhlTitlePaketBook');
         $this->presenter = new ZhlPaketBookPresenter($this);
     }
 

@@ -14,7 +14,7 @@ class ZhlDashboardPage extends SecurePage implements IZhlDashboardPage
 
     public function __construct()
     {
-        parent::__construct('Medienausleihe');
+        parent::__construct('ZhlDevices');
         $this->presenter = new ZhlDashboardPresenter($this);
     }
 

@@ -196,27 +196,33 @@
                                         <li id="navManageAttributes"><a class="dropdown-item"
                                                 href="{$Path}admin/manage_attributes.php">{translate key="CustomAttributes"}</a>
                                         </li>
-                                        <li>
-                                            <hr class="dropdown-divider">
-                                        </li>
-                                        <li id="navZhlCertificates"><a class="dropdown-item"
-                                                href="{$Path}zhl-certificates-admin.php">{translate key="ZhlNavCertificates"}</a>
-                                        </li>
-                                        <li id="navZhlBundles"><a class="dropdown-item"
-                                                href="{$Path}zhl-bundles-admin.php">{translate key="ZhlNavBundles"}</a>
-                                        </li>
-                                        <li id="navZhlHandover"><a class="dropdown-item"
-                                                href="{$Path}zhl-handover-admin.php">{translate key="ZhlNavHandovers"}</a>
-                                        </li>
-                                        <li id="navZhlTermine"><a class="dropdown-item"
-                                                href="{$Path}zhl-termine-admin.php">{translate key="ZhlNavTermine"}</a>
-                                        </li>
-                                        <li id="navZhlAusleihen"><a class="dropdown-item"
-                                                href="{$Path}zhl-medienmanager-ausleihen.php">{translate key="ZhlNavAusleihen"}</a>
-                                        </li>
-                                        <li id="navZhlBelegung"><a class="dropdown-item"
-                                                href="{$Path}schedule.php?sid=8">{translate key="ZhlNavBelegung"}</a>
-                                        </li>
+                                    </ul>
+                                </li>
+                                {* ZHL 08.12.2026: alle Seiten des Ausleihbetriebs in einem eigenen Menü (vorher teils in
+                                   „Anwendungsverwaltung“, teils gar nicht verlinkt). Markierung „wo bin ich“: Skript unten. *}
+                                <li class="nav-item dropdown" id="navZhlBetriebDropdown">
+                                    <a href="#" class="nav-link link-primary dropdown-toggle" role="button"
+                                        data-bs-toggle="dropdown">{translate key="ZhlNavBetrieb"}</a>
+                                    <ul class="dropdown-menu">
+                                        <li><h6 class="dropdown-header">{translate key="ZhlNavSecDaily"}</h6></li>
+                                        <li id="navZhlAusleihen"><a class="dropdown-item" href="{$Path}zhl-medienmanager-ausleihen.php">{translate key="ZhlNavAusleihen"}</a></li>
+                                        <li id="navZhlRueckgaben"><a class="dropdown-item" href="{$Path}zhl-medienmanager.php">{translate key="ZhlNavRueckgaben"}</a></li>
+                                        <li id="navZhlBestaetigung"><a class="dropdown-item" href="{$Path}zhl-bestaetigung.php">{translate key="ZhlNavBestaetigung"}</a></li>
+                                        <li id="navZhlHandover"><a class="dropdown-item" href="{$Path}zhl-handover-admin.php">{translate key="ZhlNavHandovers"}</a></li>
+                                        <li id="navZhlTermine"><a class="dropdown-item" href="{$Path}zhl-termine-admin.php">{translate key="ZhlNavTermine"}</a></li>
+                                        <li id="navZhlTerminwuensche"><a class="dropdown-item" href="{$Path}zhl-termin-anfrage-admin.php">{translate key="ZhlNavTerminwuensche"}</a></li>
+                                        <li id="navZhlBelegung"><a class="dropdown-item" href="{$Path}schedule.php?sid=8">{translate key="ZhlNavBelegung"}</a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><h6 class="dropdown-header">{translate key="ZhlNavSecSetup"}</h6></li>
+                                        <li id="navZhlMatrix"><a class="dropdown-item" href="{$Path}zhl-uebergabe-admin.php">{translate key="ZhlNavMatrix"}</a></li>
+                                        <li id="navZhlAblageorte"><a class="dropdown-item" href="{$Path}zhl-return-locations-admin.php">{translate key="ZhlNavAblageorte"}</a></li>
+                                        <li id="navZhlCertificates"><a class="dropdown-item" href="{$Path}zhl-certificates-admin.php">{translate key="ZhlNavCertificates"}</a></li>
+                                        <li id="navZhlBundles"><a class="dropdown-item" href="{$Path}zhl-bundles-admin.php">{translate key="ZhlNavBundles"}</a></li>
+                                        <li id="navZhlTypeInfo"><a class="dropdown-item" href="{$Path}zhl-typeinfo-admin.php">{translate key="ZhlNavTypeInfo"}</a></li>
+                                        <li id="navZhlSonderfreigaben"><a class="dropdown-item" href="{$Path}zhl-dauer-ausnahme-admin.php">{translate key="ZhlNavSonderfreigaben"}</a></li>
+                                        <li id="navZhlMahnungen"><a class="dropdown-item" href="{$Path}zhl-mahnungen-admin.php">{translate key="ZhlNavMahnungen"}</a></li>
+                                        <li id="navZhlReport"><a class="dropdown-item" href="{$Path}zhl-einfuehrung-report-admin.php">{translate key="ZhlNavReport"}</a></li>
+                                        <li id="navZhlAudit"><a class="dropdown-item" href="{$Path}zhl-audit.php">{translate key="ZhlNavAudit"}</a></li>
                                     </ul>
                                 </li>
                             {/if}
@@ -375,6 +381,68 @@
                 </div>
             </div>
         </nav>
+        {* ZHL 08.12.2026 „wo bin ich“: passenden Menüpunkt markieren; liegt er in einem Klappmenü oder ist die
+           Seite eine Unterseite, zeigt eine Pfadzeile unter dem Balken, wo man ist. *}
+        <style>
+            .zhl-crumb { padding: 8px 16px 0; font-size: .9rem; color: #5b6b64; }
+            .zhl-crumb a { color: #00744c; text-decoration: none; }
+            .zhl-crumb a:hover { text-decoration: underline; }
+            .zhl-crumb strong { color: #1f2937; font-weight: 600; }
+            .zhl-crumb-sep { color: #9aa8a1; margin: 0 4px; }
+        </style>
+        <div class="zhl-crumb container-fluid d-none" id="zhlCrumb" aria-label="Pfad"></div>
+        {literal}
+        <script>
+        (function () {
+            var nav = document.getElementById('librebooking-navigation');
+            if (!nav) { return; }
+            var file = (location.pathname.split('/').pop() || '').toLowerCase();
+            // Unterseiten ohne eigenen Menüpunkt: welcher Menüpunkt ist ihr Zuhause?
+            var parent = {
+                'zhl-book.php': 'zhl-dashboard.php', 'zhl-bundle-book.php': 'zhl-dashboard.php',
+                'zhl-mehrfach-book.php': 'zhl-dashboard.php', 'zhl-paket-book.php': 'zhl-dashboard.php',
+                'zhl-assistant.php': 'zhl-dashboard.php', 'zhl-termin-anfrage.php': 'zhl-dashboard.php',
+                'zhl-dauer-ausnahme.php': 'zhl-dashboard.php',
+                'zhl-booking-detail.php': 'zhl-bookings.php', 'zhl-resource-return.php': 'zhl-bookings.php',
+                'profile.php': 'zhl-account.php', 'password.php': 'zhl-account.php',
+                'zhl-ablage-pruefen.php': 'zhl-medienmanager.php',
+                'zhl-buchung-admin.php': 'zhl-medienmanager-ausleihen.php',
+                'zhl-geraet-admin.php': 'zhl-medienmanager-ausleihen.php',
+                'zhl-handover-check.php': 'zhl-handover-admin.php', 'zhl-handover-select.php': 'zhl-handover-admin.php'
+            };
+            var target = parent[file] || file;
+            var link = null;
+            nav.querySelectorAll('a.nav-link, a.dropdown-item').forEach(function (a) {
+                if (link) { return; }
+                var href = (a.getAttribute('href') || '').split('?')[0].split('/').pop().toLowerCase();
+                if (href && href === target) { link = a; }
+            });
+            if (!link) { return; }
+            link.classList.add('active');
+            link.setAttribute('aria-current', 'page');
+            var parts = [];
+            var dd = link.closest('.dropdown');
+            if (dd) {
+                var toggle = dd.querySelector('.dropdown-toggle');
+                if (toggle) { toggle.classList.add('active'); parts.push(toggle.textContent.trim()); }
+            }
+            var isSub = target !== file;
+            if (!dd && !isSub) { return; }
+            var crumb = document.getElementById('zhlCrumb');
+            var esc = function (t) { var d = document.createElement('span'); d.textContent = t; return d.innerHTML; };
+            var html = parts.map(esc);
+            var label = link.textContent.trim();
+            html.push(isSub ? '<a href="' + link.getAttribute('href') + '">' + esc(label) + '</a>' : '<strong>' + esc(label) + '</strong>');
+            if (isSub) {
+                var dt = document.title, cut = dt.indexOf(' - ');
+                var t = (cut >= 0 ? dt.slice(cut + 3) : dt).trim();
+                if (t && t !== label) { html.push('<strong>' + esc(t) + '</strong>'); }
+            }
+            crumb.innerHTML = html.join(' <span class="zhl-crumb-sep">›</span> ');
+            crumb.classList.remove('d-none');
+        })();
+        </script>
+        {/literal}
     {/if}
 
 <div id="main" class="container-fluid my-3" role="main">

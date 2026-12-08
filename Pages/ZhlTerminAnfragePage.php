@@ -15,7 +15,7 @@ class ZhlTerminAnfragePage extends SecurePage implements IZhlTerminAnfragePage
 
     public function __construct()
     {
-        parent::__construct('Wunschtermin anfragen');
+        parent::__construct('ZhlTitleTerminAnfrage');
         $this->presenter = new ZhlTerminAnfragePresenter($this);
     }
 

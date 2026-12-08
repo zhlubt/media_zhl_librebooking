@@ -12,7 +12,7 @@ class ZhlAssistantPage extends SecurePage implements IZhlAssistantPage
 
     public function __construct()
     {
-        parent::__construct('Assistent');
+        parent::__construct('ZhlTitleAssistant');
         $this->presenter = new ZhlAssistantPresenter($this);
     }
 

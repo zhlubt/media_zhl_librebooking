@@ -12,9 +12,10 @@ class ZhlBundleBookPage extends SecurePage implements IZhlBundleBookPage
 {
     protected $presenter;
 
-    public function __construct()
+    /** @param string $titleKey Seitentitel (Sprachschlüssel); Mehrfach- und Paketbuchung geben ihren eigenen mit. */
+    public function __construct(string $titleKey = 'ZhlTitleBundleBook')
     {
-        parent::__construct('Bundle buchen');
+        parent::__construct($titleKey);
         $this->presenter = new ZhlBundleBookPresenter($this);
     }
 

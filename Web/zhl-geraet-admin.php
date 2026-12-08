@@ -4,4 +4,4 @@ define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/ZhlGeraetAdminPage.php');
 
 $page = new ZhlGeraetAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

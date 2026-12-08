@@ -19,7 +19,7 @@ class ZhlMehrfachBookPage extends ZhlBundleBookPage implements IZhlMehrfachBookP
 {
     public function __construct()
     {
-        parent::__construct();
+        parent::__construct('ZhlTitleMehrfachBook');
         $this->presenter = new ZhlMehrfachBookPresenter($this);
     }
 

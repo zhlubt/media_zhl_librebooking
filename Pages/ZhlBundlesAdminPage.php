@@ -13,7 +13,7 @@ class ZhlBundlesAdminPage extends SecurePage implements IZhlBundlesAdminPage
 
     public function __construct()
     {
-        parent::__construct('Bundles verwalten');
+        parent::__construct('ZhlNavBundles');
         $this->presenter = new ZhlBundlesAdminPresenter($this);
     }
 

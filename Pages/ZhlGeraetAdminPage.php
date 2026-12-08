@@ -1,6 +1,7 @@
 <?php
 
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(ROOT_DIR . 'Presenters/ZhlGeraetAdminPresenter.php');
 
 /**
@@ -10,6 +11,8 @@ require_once(ROOT_DIR . 'Presenters/ZhlGeraetAdminPresenter.php');
  */
 class ZhlGeraetAdminPage extends SecurePage implements IZhlGeraetAdminPage
 {
+    use ZhlChrome;
+
     /** @var ZhlGeraetAdminPresenter */
     private $presenter;
 
