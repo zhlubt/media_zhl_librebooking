@@ -6,6 +6,12 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEinfuehrungErfahrung.php');
 
 class ZhlEinfuehrungErfahrungTest extends TestBase
 {
+    public function setUp(): void
+    {
+        parent::setUp();
+        ZhlEinfuehrungErfahrung::ResetCache();
+    }
+
     /** Fall 01.12.2026: DJI mic 2 und 4 ausgeliehen, jetzt DJI mic 1 und 3 → keine Einführung. */
     public function testFruehereAusleiheDesselbenModellsZaehlt(): void
     {
@@ -56,7 +62,7 @@ class ZhlEinfuehrungErfahrungTest extends TestBase
         $queries = array_map(static fn ($cmd) => $cmd->GetQuery(), $this->db->_Commands);
         $this->assertStringContainsString('zhl_certificate', $queries[0]);
         $this->assertStringContainsString('s.status_id = 1', $queries[1]);
-        $this->assertStringContainsString('i.start_date < UTC_TIMESTAMP()', $queries[1]);
+        $this->assertStringContainsString('i.end_date < UTC_TIMESTAMP()', $queries[1]);
         $this->assertStringContainsString('i.reference_number <> @ref', $queries[1]);
     }
 
@@ -68,5 +74,24 @@ class ZhlEinfuehrungErfahrungTest extends TestBase
 
         $this->assertFalse(ZhlEinfuehrungErfahrung::IstErfahren($this->db, 193, 47));
         $this->assertCount(2, $this->db->_Commands);
+    }
+
+    /** Pool-/Paketlogik prüft je Kandidat: Verlauf und Modelle nur einmal laden, Zertifikat je Prüfung. */
+    public function testVerlaufUndModelleWerdenProRequestNurEinmalGeladen(): void
+    {
+        $this->db->SetRow(0, []);
+        $this->db->SetRow(1, [['resource_id' => 57]]);
+        $this->db->SetRow(2, [
+            ['entity_id' => 45, 'display_label' => 'Modell', 'attribute_value' => 'DJI Mic'],
+            ['entity_id' => 57, 'display_label' => 'Modell', 'attribute_value' => 'DJI Mic'],
+        ]);
+        $this->db->SetRow(3, []);
+
+        $this->assertTrue(ZhlEinfuehrungErfahrung::IstErfahren($this->db, 193, 45));
+        $this->assertTrue(ZhlEinfuehrungErfahrung::IstErfahren($this->db, 193, 57));
+
+        $queries = array_map(static fn ($cmd) => $cmd->GetQuery(), $this->db->_Commands);
+        $this->assertCount(4, $queries);
+        $this->assertStringContainsString('zhl_certificate', $queries[3]);
     }
 }

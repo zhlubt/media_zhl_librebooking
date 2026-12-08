@@ -704,6 +704,11 @@ class ZhlBundleBookPresenter
                 if ($en !== null) {
                     $einfPlan['resourceId'] = (int)$en['resourceId'];
                 }
+            } elseif ($this->firstResourceNeedingEinf($db, $user, $mainResourceIds) !== null) {
+                // Das Ausweichen hat ein Gerät zugeteilt, das der Nutzer noch nicht kennt (z. B. anderes
+                // Modell desselben Typs). Ohne gewählten Einführungstermin nicht ohne Einführung buchen.
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für den gewählten Abhol-/Rückgabetermin wird ein Gerät zugeteilt, für das du eine Einführung brauchst. Bitte einen Einführungstermin wählen oder andere Tage nehmen.'], $afterDays, $afterChosen, $attrValues);
+                return;
             }
             if ($pickupPlan !== null) {
                 $pn = $this->firstResourceNeedingPickup($db, $mainResourceIds);
@@ -2031,12 +2036,8 @@ class ZhlBundleBookPresenter
             $stop = Date::Parse($end . ' 00:00:00', $tz)->AddDays(1);
             $phase = $this->buildResolver($user)->ResolvePhase($mainItems, $begin, $stop, $altChoices, $user, 'main');
             if ($phase->satisfiable) {
-                foreach ($phase->AllResourceIds() as $rid) {
-                    if ($this->lookupUebergabe($db, (int)$rid)['einfuehrung'] === 'notwendig') {
-                        return (int)$rid;
-                    }
-                }
-                return 0; // aufgelöst, aber kein einführungspflichtiges Gerät dabei
+                // 0 = aufgelöst, aber kein einführungspflichtiges Gerät dabei.
+                return $this->pickEinfRid($db, $user, $phase->AllResourceIds());
             }
         } catch (Exception $e) {
             Log::Error('ZHL-Bundle Einführung: Auflösung für %s..%s fehlgeschlagen (%s) — typbasierter Rückfall', $start, $end, $e->getMessage());
@@ -2182,6 +2183,7 @@ class ZhlBundleBookPresenter
     private function firstTypeResourceNeeding($db, UserSession $user, array $mainItems, string $kind, array $altChoices = []): int
     {
         [$autoGroups, $groupOptions] = $this->altGroupMeta($mainItems);
+        $einfCandidates = [];
         foreach ($mainItems as $it) {
             if ((int)$it['quantity'] <= 0) {
                 continue;
@@ -2196,14 +2198,41 @@ class ZhlBundleBookPresenter
                     return (int)$rid;
                 }
                 if ($kind === 'einf' && $ueb['einfuehrung'] === 'notwendig') {
-                    return (int)$rid;
+                    $einfCandidates[] = (int)$rid;
                 }
                 if ($kind === 'return' && !$user->IsAdmin && $this->returnApplies($ueb)) {
                     return (int)$rid;
                 }
             }
         }
-        return 0;
+        return $kind === 'einf' ? $this->pickEinfRid($db, $user, $einfCandidates) : 0;
+    }
+
+    /**
+     * Repräsentatives Einführungsgerät für die Anzeige: das erste einführungspflichtige Gerät, das der
+     * Nutzer noch NICHT kennt (wie firstResourceNeedingEinf im Commit), sonst das erste
+     * einführungspflichtige überhaupt (Anzeige „keine Einführung nötig"), sonst 0.
+     * Ohne diese Wahl verschwand der Einführungs-Picker, sobald nur das ERSTE Gerät bekannt war,
+     * und der Commit verlangte dann doch einen Termin für ein weiteres Gerät.
+     *
+     * @param int[] $rids
+     */
+    private function pickEinfRid($db, UserSession $user, array $rids): int
+    {
+        $first = 0;
+        foreach ($rids as $rid) {
+            $rid = (int)$rid;
+            if ($this->lookupUebergabe($db, $rid)['einfuehrung'] !== 'notwendig') {
+                continue;
+            }
+            if ($first === 0) {
+                $first = $rid;
+            }
+            if (!$user->IsAdmin && !$this->userIsCertified($db, $user->UserId, $rid)) {
+                return $rid;
+            }
+        }
+        return $first;
     }
 
     /**

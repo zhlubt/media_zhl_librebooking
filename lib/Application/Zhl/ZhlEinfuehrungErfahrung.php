@@ -11,7 +11,11 @@
  * Regel (Paul, 08.12.2026): Keine Einführung nötig, wenn der Nutzer
  *   (a) ein gültiges Zertifikat für das Gerät hat, oder
  *   (b) dasselbe Medium schon einmal ausgeliehen hat: eine eigene, nicht stornierte und nicht mehr
- *       offene Reservierung (Status „angelegt"), die bereits begonnen hat.
+ *       offene Reservierung (Status „angelegt"), die bereits zu Ende ist.
+ *
+ * Bewusst „zu Ende" und nicht „begonnen": Eine gerade gespeicherte Buchung, deren Reservierung schon
+ * heute früh beginnt, würde sich sonst selbst als frühere Ausleihe zählen (Codex-Review 08.12.2026:
+ * die Paketbuchung prüft nach dem Speichern erneut und hätte die Einführungs-Nachbereitung verschluckt).
  *
  * „Dasselbe Medium" = dasselbe Gerät oder ein Gerät desselben Modells (Ressourcen-Attribut „Modell").
  * Ohne gepflegtes Modell gilt der Geräte-Typ. Eine Insta360 X3 macht also nicht erfahren für die X4,
@@ -29,6 +33,25 @@ class ZhlEinfuehrungErfahrung
 
     /** Attributkategorie „Ressource" (CustomAttributeCategory::RESOURCE). */
     private const ATTR_CATEGORY_RESOURCE = 4;
+
+    /**
+     * Pro Request zwischengespeichert, weil Pool- und Paketlogik die Prüfung je Kandidat aufrufen:
+     * frühere Ausleihen je Nutzer und Medium-Schlüssel je Gerät. Zertifikate werden nicht
+     * zwischengespeichert (eine Abfrage je Prüfung, wie vor dieser Regel).
+     *
+     * @var array<string,int[]>
+     */
+    private static array $pastCache = [];
+
+    /** @var array<int,?string> resource_id => Medium-Schlüssel (null = keiner gepflegt) */
+    private static array $keyCache = [];
+
+    /** Nur für Tests: Zwischenspeicher leeren. */
+    public static function ResetCache(): void
+    {
+        self::$pastCache = [];
+        self::$keyCache = [];
+    }
 
     /**
      * Ist für (Nutzer, Gerät) keine Einführung mehr nötig? LibreBooking-Datenbankschicht.
@@ -148,37 +171,41 @@ class ZhlEinfuehrungErfahrung
             return array_fill_keys($rids, true);
         }
 
-        $pastRids = array_column($run(
-            'SELECT DISTINCT rr.resource_id FROM reservation_series s '
-            . 'JOIN reservation_instances i ON i.series_id = s.series_id '
-            . 'JOIN reservation_resources rr ON rr.series_id = s.series_id '
-            . 'WHERE s.owner_id = @u AND s.status_id = ' . self::RESERVATION_CREATED . ' '
-            . 'AND i.start_date < UTC_TIMESTAMP() AND i.reference_number <> @ref',
-            ['u' => $userId, 'ref' => $excludeRef]
-        ), 'resource_id');
+        $cacheKey = $userId . '|' . $excludeRef;
+        if (!isset(self::$pastCache[$cacheKey])) {
+            self::$pastCache[$cacheKey] = array_map('intval', array_column($run(
+                'SELECT DISTINCT rr.resource_id FROM reservation_series s '
+                . 'JOIN reservation_instances i ON i.series_id = s.series_id '
+                . 'JOIN reservation_resources rr ON rr.series_id = s.series_id '
+                . 'WHERE s.owner_id = @u AND s.status_id = ' . self::RESERVATION_CREATED . ' '
+                . 'AND i.end_date < UTC_TIMESTAMP() AND i.reference_number <> @ref',
+                ['u' => $userId, 'ref' => $excludeRef]
+            ), 'resource_id'));
+        }
+        $pastRids = self::$pastCache[$cacheKey];
         if (empty($pastRids)) {
             return self::Entscheide($rids, $certRids, [], []);
         }
 
-        // Medium-Schlüssel nur für die beteiligten Geräte (Ziel + frühere Ausleihen).
-        $all = implode(',', array_values(array_unique(array_merge($rids, array_map('intval', $pastRids)))));
-        $attrs = [];
-        foreach ($run(
-            'SELECT v.entity_id, a.display_label, v.attribute_value FROM custom_attribute_values v '
-            . 'JOIN custom_attributes a ON a.custom_attribute_id = v.custom_attribute_id '
-            . 'WHERE a.attribute_category = ' . self::ATTR_CATEGORY_RESOURCE . ' '
-            . "AND a.display_label IN ('Modell', 'Geräte-Typ') AND v.entity_id IN (" . $all . ')',
-            []
-        ) as $row) {
-            $attrs[(int)$row['entity_id']][(string)$row['display_label']] = (string)$row['attribute_value'];
-        }
-        $keys = [];
-        foreach ($attrs as $rid => $a) {
-            $k = self::MediumKey($a['Modell'] ?? null, $a['Geräte-Typ'] ?? null);
-            if ($k !== null) {
-                $keys[$rid] = $k;
+        // Medium-Schlüssel nur für beteiligte Geräte (Ziel + frühere Ausleihen), die noch fehlen.
+        $missing = array_values(array_diff(array_unique(array_merge($rids, $pastRids)), array_keys(self::$keyCache)));
+        if (!empty($missing)) {
+            $attrs = [];
+            foreach ($run(
+                'SELECT v.entity_id, a.display_label, v.attribute_value FROM custom_attribute_values v '
+                . 'JOIN custom_attributes a ON a.custom_attribute_id = v.custom_attribute_id '
+                . 'WHERE a.attribute_category = ' . self::ATTR_CATEGORY_RESOURCE . ' '
+                . "AND a.display_label IN ('Modell', 'Geräte-Typ') AND v.entity_id IN (" . implode(',', $missing) . ')',
+                []
+            ) as $row) {
+                $attrs[(int)$row['entity_id']][(string)$row['display_label']] = (string)$row['attribute_value'];
+            }
+            foreach ($missing as $mrid) {
+                $a = $attrs[$mrid] ?? [];
+                self::$keyCache[$mrid] = self::MediumKey($a['Modell'] ?? null, $a['Geräte-Typ'] ?? null);
             }
         }
+        $keys = array_filter(self::$keyCache, static fn ($k) => $k !== null);
         return self::Entscheide($rids, $certRids, $pastRids, $keys);
     }
 }
