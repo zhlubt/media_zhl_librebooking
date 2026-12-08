@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Schild neben dem iPad: Medienübersicht des ZHL</title>
+<!--
+  A4-Schild, das neben dem iPad mit der Medienübersicht (Web/zhl-tafel.php) liegt.
+  Bewusst ohne QR-Code und ohne Link: die Übersicht zeigt Namen von Ausleihenden.
+  Gestaltung wie das Rückgabe-Schild (Web/zhl-return-schild.php). PDF daneben, erzeugt mit
+  Chromium (Playwright page.pdf, A4, Hintergrundgrafiken an). Stand 08.12.2026.
+-->
+<style>
+  @page { size: A4 portrait; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Myriad Pro", "Source Sans 3", system-ui, -apple-system, Arial, sans-serif; color: #1a1a1a;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sheet { width: 182mm; min-height: 265mm; margin: 0 auto; display: flex; flex-direction: column; }
+  .bar { background: #009260; color: #fff; border-radius: 6mm; padding: 7mm 9mm; display: flex; align-items: center; gap: 7mm; }
+  .bar svg { flex: none; width: 22mm; height: 22mm; }
+  .bar .ort { font-size: 15pt; opacity: .9; margin: 0 0 1mm; }
+  .bar h1 { font-size: 27pt; line-height: 1.05; margin: 0; }
+  .must { margin: 10mm 0 0; font-size: 20pt; line-height: 1.3; font-weight: 600; }
+  .must span { color: #009260; }
+  .why { margin: 3mm 0 0; font-size: 14pt; color: #444; line-height: 1.35; }
+  h2 { font-size: 15pt; color: #007a50; margin: 11mm 0 4mm; }
+  ol { list-style: none; counter-reset: s; padding: 0; margin: 0; }
+  ol li { counter-increment: s; position: relative; padding-left: 13mm; margin-bottom: 5.5mm; font-size: 15pt; line-height: 1.3; }
+  ol li::before { content: counter(s); position: absolute; left: 0; top: -.5mm; width: 9mm; height: 9mm; border-radius: 50%;
+                  background: #009260; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 12pt; }
+  ul { padding: 0; margin: 0; list-style: none; }
+  ul li { position: relative; padding-left: 8mm; margin-bottom: 4mm; font-size: 13.5pt; line-height: 1.35; color: #333; }
+  ul li::before { content: ""; position: absolute; left: 1.5mm; top: 2.1mm; width: 2.6mm; height: 2.6mm; border-radius: 50%; background: #009260; }
+  ul li b { color: #1a1a1a; }
+  .after { margin-top: auto; border-top: .4mm solid #cfd8d3; padding-top: 4mm; font-size: 11pt; color: #444; line-height: 1.4; }
+  .after .team { font-size: 9.5pt; color: #777; margin-top: 2mm; }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 3mm; font-size: 10pt; color: #555; }
+  .foot img { height: 10mm; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="4" y="2" width="16" height="20" rx="2.5"/><line x1="11" y1="18.5" x2="13" y2="18.5"/>
+      <line x1="7.5" y1="6.5" x2="16.5" y2="6.5"/><line x1="7.5" y1="10" x2="16.5" y2="10"/><line x1="7.5" y1="13.5" x2="13" y2="13.5"/>
+    </svg>
+    <div>
+      <p class="ort">Medienausleihe des ZHL</p>
+      <h1>Medienübersicht für das Team</h1>
+    </div>
+  </div>
+
+  <p class="must">Bitte das iPad <span>hier liegen</span> und am Ladekabel lassen.</p>
+  <p class="why">Das iPad zeigt dem ZHL-Medienteam jederzeit, welche Geräte unterwegs sind und was an den Ablageorten liegt.</p>
+
+  <h2>Was das iPad zeigt</h2>
+  <ol>
+    <li>Was gerade verliehen ist, an wen und bis wann</li>
+    <li>Was im Cateringwagen und im Videostudio abgegeben wurde</li>
+    <li>Wer ein Gerät ausgegeben hat und wer die Rückgabe annimmt</li>
+    <li>Welche Ausgaben in den nächsten Tagen anstehen</li>
+  </ol>
+
+  <h2>Gut zu wissen</h2>
+  <ul>
+    <li><b>Die Anzeige aktualisiert sich jede Minute von selbst.</b> Sie brauchen nichts anzutippen.</li>
+    <li>Steht oben „keine Verbindung“, ist das WLAN kurz weg. Sobald das Netz zurück ist, läuft die Anzeige weiter.</li>
+    <li>Die Übersicht enthält Namen von Ausleihenden. Bitte machen Sie keine Fotos davon.</li>
+    <li>Medien zurückgeben? Dafür hängen am Cateringwagen und im Videostudio Schilder mit QR-Code.</li>
+  </ul>
+
+  <div class="after">
+    Das iPad zeigt nichts an oder fehlt? Bitte kurz Bescheid geben: zhlmedien@uni-bayreuth.de
+    <div class="team">Für das Team: Einen neuen Link für das iPad gibt es unter Rückgaben &gt; Ablageorte und iPad.</div>
+  </div>
+  <div class="foot">
+    <span>Medienausleihe des ZHL · Universität Bayreuth</span>
+    <img src="../../../Web/img/ZHL-Logo-Text_Side-Green-Background.png" alt="ZHL">
+  </div>
+</div>
+</body>
+</html>
