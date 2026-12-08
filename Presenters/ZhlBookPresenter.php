@@ -19,6 +19,7 @@ require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlVorlauf.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlDauerAusnahme.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminRequest.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlSlotTitle.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEinfuehrungErfahrung.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
 
 /**
@@ -2892,13 +2893,8 @@ class ZhlBookPresenter
     /** F40: hat der Nutzer ein gültiges Einführungs-Zertifikat für dieses Gerät? */
     private function userIsCertified($db, $userId, int $rid): bool
     {
-        $cmd = new AdHocCommand('SELECT 1 FROM zhl_certificate WHERE user_id = @u AND resource_id = @r AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP()) LIMIT 1');
-        $cmd->AddParameter(new Parameter('@u', $userId));
-        $cmd->AddParameter(new Parameter('@r', $rid));
-        $reader = $db->Query($cmd);
-        $row = $reader->GetRow();
-        $reader->Free();
-        return (bool)$row;
+        // Zertifikat ODER frühere Ausleihe desselben Modells (Regel 08.12.2026, siehe ZhlEinfuehrungErfahrung).
+        return ZhlEinfuehrungErfahrung::IstErfahren($db, (int)$userId, $rid);
     }
 
     private function lookupType($db, int $rid): ?string

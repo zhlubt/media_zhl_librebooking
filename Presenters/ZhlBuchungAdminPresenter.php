@@ -7,6 +7,7 @@ require_once(ROOT_DIR . 'Domain/namespace.php');
 require_once(ROOT_DIR . 'Domain/Access/namespace.php');
 require_once(ROOT_DIR . 'Web/zhl-handover-lib.php');
 require_once(ROOT_DIR . 'Web/zhl-audit-lib.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEinfuehrungErfahrung.php');
 
 /**
  * Presenter „Buchungsakte" — Admin-READ-ONLY-Sicht auf eine (auch fremde) Buchung:
@@ -161,6 +162,7 @@ class ZhlBuchungAdminPresenter
                 'name' => (string)$row['name'],
                 'einf' => 'keine',
                 'certified' => false,
+                'experienced' => false,
                 'pending' => false,
                 'einfDate' => '',
             ];
@@ -189,6 +191,15 @@ class ZhlBuchungAdminPresenter
             if (isset($devices[$rid])) {
                 $devices[$rid]['certified'] = true;
             }
+        }
+
+        // Frühere Ausleihe desselben Modells ersetzt die Einführung (Regel 08.12.2026). Diese Buchung zählt nicht mit.
+        try {
+            foreach (array_keys(ZhlEinfuehrungErfahrung::ErfahreneGeraetePdo($pdo, $ownerId, array_keys($devices), $ref)) as $rid) {
+                $devices[$rid]['experienced'] = true;
+            }
+        } catch (Throwable $e) {
+            error_log('ZHL-Buchungsakte: Erfahrung nicht ladbar: ' . $e->getMessage());
         }
 
         $st = $pdo->prepare(
@@ -225,6 +236,9 @@ class ZhlBuchungAdminPresenter
             } elseif ($d['pending']) {
                 $d['einfLabel'] = 'Termin gebucht – Bestätigung ausstehend';
                 $d['einfBadge'] = 'badge-info';
+            } elseif ($d['experienced'] && $d['einf'] !== 'keine') {
+                $d['einfLabel'] = 'Keine Einführung nötig, Gerät schon ausgeliehen';
+                $d['einfBadge'] = 'badge-ok';
             } else {
                 [$d['einfLabel'], $d['einfBadge']] = match ($d['einf']) {
                     'notwendig' => ['Einführung erforderlich', 'badge-warn'],
