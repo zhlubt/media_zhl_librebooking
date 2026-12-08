@@ -273,13 +273,17 @@ class ZhlTagesbestaetigung
     {
         // Vorfilter großzügig (Abholtermin kann vor dem Reservierungsbeginn liegen), genau in PHP.
         $st = $pdo->prepare(self::loanSelect() . '
-                   AND ri.end_date >= ? AND ri.start_date <= DATE_ADD(?, INTERVAL 14 DAY)
+                   AND ri.end_date >= ?
+                   AND (ri.start_date <= DATE_ADD(?, INTERVAL 14 DAY)
+                        OR EXISTS (SELECT 1 FROM zhl_booking_handover hw
+                                    WHERE hw.reference_number = ri.reference_number AND hw.type IN (\'pickup\', \'einf\')
+                                      AND hw.status <> \'cancelled\' AND hw.scheduled_start_utc <= ?))
                    AND NOT EXISTS (SELECT 1 FROM zhl_bestaetigung b
                                     WHERE b.reference_number = ri.reference_number AND b.kind = \'pickup\')
                    -- Schon zurück (auf irgendeinem Weg) heißt: wurde auch abgeholt.
                    AND NOT EXISTS (SELECT 1 FROM zhl_booking_handover hd
                                     WHERE hd.reference_number = ri.reference_number AND hd.type = \'return\' AND hd.status = \'done\')');
-        $st->execute([$cutoff, $now]);
+        $st->execute([$cutoff, $now, $now]);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             if ((int)$r['pickup_done'] > 0) {
@@ -314,7 +318,11 @@ class ZhlTagesbestaetigung
                          ORDER BY h.id DESC LIMIT 1) AS return_place,
                        b.outcome AS b_outcome, b.note AS b_note
                   FROM (' . self::loanSelect() . '
-                   AND ri.end_date >= ? AND ri.start_date <= ?) x
+                   AND ri.start_date <= ?
+                   AND (ri.end_date >= ?
+                        OR EXISTS (SELECT 1 FROM zhl_booking_handover hw
+                                    WHERE hw.reference_number = ri.reference_number AND hw.type = \'return\'
+                                      AND hw.status <> \'cancelled\' AND hw.scheduled_start_utc >= ?))) x
                   LEFT JOIN zhl_bestaetigung b ON b.reference_number = x.ref AND b.kind = \'return\' AND b.resource_id = 0
                  WHERE (b.id IS NULL OR b.outcome IN (\'' . implode("','", self::STILL_OPEN) . '\'))
                    AND NOT EXISTS (SELECT 1 FROM zhl_booking_handover hd
@@ -325,8 +333,8 @@ class ZhlTagesbestaetigung
                    AND NOT EXISTS (SELECT 1 FROM zhl_self_return sr
                                     WHERE sr.reference_number = x.ref AND sr.status = \'reported\')');
         // Rückgabetermine können nach dem Reservierungsende liegen (Puffer): Vorfilter über das Ende
-        // großzügig ab 60 Tage vor dem Stichtag, genau in PHP.
-        $st->execute([gmdate('Y-m-d H:i:s', strtotime($cutoff . ' UTC') - 60 * 86400), $now]);
+        // großzügig ab 60 Tage vor dem Stichtag oder mit Rückgabetermin nach dem Stichtag, genau in PHP.
+        $st->execute([$now, gmdate('Y-m-d H:i:s', strtotime($cutoff . ' UTC') - 60 * 86400), $cutoff]);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $due = self::DueAt([$r['return_at'], $r['end_date']]);
@@ -354,7 +362,7 @@ class ZhlTagesbestaetigung
                   FROM zhl_booking_handover h
                   JOIN (' . self::loanSelect() . ') x ON x.ref = h.reference_number
                   LEFT JOIN resources r ON r.resource_id = h.resource_id
-                 WHERE h.type = \'einf\' AND h.status IN (\'requested\', \'confirmed\')
+                 WHERE h.type = \'einf\' AND h.status IN (\'requested\', \'confirmed\') AND h.resource_id IS NOT NULL
                    AND h.scheduled_start_utc >= ? AND h.scheduled_start_utc <= ?
                    AND NOT EXISTS (SELECT 1 FROM zhl_bestaetigung b
                                     WHERE b.reference_number = h.reference_number AND b.kind = \'einf\'
@@ -433,10 +441,6 @@ class ZhlTagesbestaetigung
         if ($owner === null) {
             return ['ok' => false, 'error' => 'Buchung nicht gefunden oder storniert.'];
         }
-        if ($kind === self::KIND_EINF && !self::introExists($pdo, $ref, $resourceId)) {
-            // Sonst ließe sich mit einem gebastelten Formular jedes Zertifikat vergeben (Codex 08.12.2026).
-            return ['ok' => false, 'error' => 'Zu dieser Buchung gibt es keinen Einführungstermin für dieses Gerät.'];
-        }
         $note = mb_substr(trim($note), 0, self::NOTE_MAX);
         $now = $nowUtc ?? gmdate('Y-m-d H:i:s');
         $effect = '';
@@ -446,6 +450,12 @@ class ZhlTagesbestaetigung
         // Punkt offen, statt still ohne Zertifikat zu verschwinden.
         $pdo->beginTransaction();
         try {
+            // Einführung nur mit echtem, nicht abgesagtem Termin zu Buchung und Gerät, gesperrt bis zum
+            // Commit. Sonst ließe sich mit einem gebastelten Formular jedes Zertifikat vergeben (Codex 08.12.2026).
+            if ($kind === self::KIND_EINF && !self::introExists($pdo, $ref, $resourceId)) {
+                $pdo->rollBack();
+                return ['ok' => false, 'error' => 'Zu dieser Buchung gibt es keinen Einführungstermin für dieses Gerät.'];
+            }
             $up = $pdo->prepare(
                 'INSERT INTO zhl_bestaetigung
                     (reference_number, kind, resource_id, outcome, note, confirmed_by, confirmed_by_name, confirmed_at)
@@ -480,12 +490,19 @@ class ZhlTagesbestaetigung
             }
             $pdo->commit();
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log('ZhlTagesbestaetigung::Confirm(' . $kind . ',' . $ref . '): ' . $e->getMessage());
             return ['ok' => false, 'error' => 'Speichern fehlgeschlagen.'];
         }
         if ($certs > 0) {
-            self::ensureBookable($pdo);
+            try {
+                self::ensureBookable($pdo);
+            } catch (Throwable $e) {
+                // Zertifikat ist gespeichert; das Buchungsrecht zieht der 16-Uhr-Job täglich nach.
+                error_log('ZhlTagesbestaetigung: Buchungsrecht zu ' . $ref . ' nicht nachgezogen: ' . $e->getMessage());
+            }
         }
         return ['ok' => true, 'certs' => $certs, 'effect' => $effect];
     }
@@ -497,7 +514,8 @@ class ZhlTagesbestaetigung
             return false;
         }
         $st = $pdo->prepare("SELECT COUNT(*) FROM zhl_booking_handover
-                              WHERE reference_number = ? AND type = 'einf' AND resource_id = ? AND status <> 'cancelled'");
+                              WHERE reference_number = ? AND type = 'einf' AND resource_id = ? AND status <> 'cancelled'
+                              FOR UPDATE");
         $st->execute([$ref, $resourceId]);
         return (int)$st->fetchColumn() > 0;
     }
@@ -568,7 +586,9 @@ class ZhlTagesbestaetigung
             $granted = self::grantRowsTx($pdo, $rows, $now);
             $pdo->commit();
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $e;
         }
         self::ensureBookable($pdo);
@@ -642,7 +662,9 @@ class ZhlTagesbestaetigung
             $n = self::grantIntroTx($pdo, $ref, $userId, $resourceId, $grantedBy, $now);
             $pdo->commit();
         } catch (Throwable $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $e;
         }
         if ($n > 0) {

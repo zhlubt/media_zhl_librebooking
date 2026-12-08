@@ -79,6 +79,15 @@ try {
 } catch (Throwable $e) {
     echo 'certs: FEHLER ' . $e->getMessage() . "\n";
 }
+// Buchungsrecht für alle gültigen Zertifikate nachziehen (Reparaturpfad, falls es nach einer
+// Bestätigung nicht geklappt hat). Idempotent.
+if (!$dry) {
+    try {
+        ZhlCertPermission::EnsureBookablePdo($pdo);
+    } catch (Throwable $e) {
+        echo 'permissions: FEHLER ' . $e->getMessage() . "\n";
+    }
+}
 
 // 2. Mails
 $items = ZhlTagesbestaetigung::OpenItems($pdo, $nowUtc);
