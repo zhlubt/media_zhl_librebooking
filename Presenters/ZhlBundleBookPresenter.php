@@ -707,7 +707,7 @@ class ZhlBundleBookPresenter
             } elseif ($this->firstResourceNeedingEinf($db, $user, $mainResourceIds) !== null) {
                 // Das Ausweichen hat ein Gerät zugeteilt, das der Nutzer noch nicht kennt (z. B. anderes
                 // Modell desselben Typs). Ohne gewählten Einführungstermin nicht ohne Einführung buchen.
-                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für den gewählten Abhol-/Rückgabetermin wird ein Gerät zugeteilt, für das du eine Einführung brauchst. Bitte einen Einführungstermin wählen oder andere Tage nehmen.'], $afterDays, $afterChosen, $attrValues);
+                $this->bindForm($user, $bundle, $dayStartRaw, $projectTitle, $altChoices, ['Für den gewählten Abhol-/Rückgabetermin müsste ein Gerät einspringen, für das du noch eine Einführung brauchst. Bitte einen anderen Abhol- oder Rückgabetermin oder andere Tage wählen, oder unten einen Einführungstermin anfragen.'], $afterDays, $afterChosen, $attrValues);
                 return;
             }
             if ($pickupPlan !== null) {
