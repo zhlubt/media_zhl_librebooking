@@ -16,7 +16,7 @@ class ZhlBookingsPage extends SecurePage implements IZhlBookingsPage
 
     public function __construct()
     {
-        parent::__construct('Meine Buchungen');
+        parent::__construct('ZhlMyBookings');
         $this->presenter = new ZhlBookingsPresenter($this);
     }
 

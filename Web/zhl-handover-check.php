@@ -17,12 +17,15 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(__DIR__ . '/zhl-handover-lib.php');
 require_once(__DIR__ . '/zhl-audit-lib.php');
 require_once(__DIR__ . '/zhl-return-lib.php');
 
 class ZhlHandoverCheckPage extends SecurePage
 {
+    use ZhlChrome;
+
     public function __construct()
     {
         parent::__construct('');
@@ -451,7 +454,7 @@ class ZhlHandoverCheckPage extends SecurePage
             <?php /* Rückfallebene: ohne aufgelöste Geräteliste bleibt es beim einen Gesamtzustand. */ ?>
             <h2 class="h6">Gesamtzustand</h2>
             <div class="mb-3">
-              <div class="btn-group" role="group">
+              <div class="d-flex flex-wrap gap-2" role="group" aria-label="Gesamtzustand">
                 <input type="radio" class="btn-check" name="overall_condition" id="oc-ok" value="ok" checked>
                 <label class="btn btn-outline-success" for="oc-ok">✓ Einwandfrei</label>
                 <input type="radio" class="btn-check" name="overall_condition" id="oc-minor" value="minor">
@@ -511,4 +514,4 @@ class ZhlHandoverCheckPage extends SecurePage
 }
 
 $page = new ZhlHandoverCheckPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

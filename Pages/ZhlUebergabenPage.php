@@ -1,6 +1,7 @@
 <?php
 
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(ROOT_DIR . 'Presenters/ZhlUebergabenPresenter.php');
 
 /**
@@ -10,6 +11,8 @@ require_once(ROOT_DIR . 'Presenters/ZhlUebergabenPresenter.php');
  */
 class ZhlUebergabenPage extends SecurePage implements IZhlUebergabenPage
 {
+    use ZhlChrome;
+
     /** @var ZhlUebergabenPresenter */
     private $presenter;
 

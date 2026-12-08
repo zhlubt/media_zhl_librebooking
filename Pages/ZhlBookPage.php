@@ -13,7 +13,7 @@ class ZhlBookPage extends SecurePage implements IZhlBookPage
 
     public function __construct()
     {
-        parent::__construct('Buchen');
+        parent::__construct('ZhlBook');
         $this->presenter = new ZhlBookPresenter($this);
     }
 

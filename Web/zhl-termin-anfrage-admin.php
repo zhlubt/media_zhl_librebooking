@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminRequest.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminCancel.php');
 require_once(ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php');
@@ -29,6 +30,8 @@ require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlTerminAnfrageAdminPage extends SecurePage
 {
+    use ZhlChrome;
+
     public function __construct()
     {
         parent::__construct('');
@@ -532,4 +535,4 @@ class ZhlTerminAnfrageAdminPage extends SecurePage
 }
 
 $page = new ZhlTerminAnfrageAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();

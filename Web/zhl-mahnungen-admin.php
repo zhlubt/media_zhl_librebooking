@@ -17,11 +17,14 @@ declare(strict_types=1);
 
 define('ROOT_DIR', '../');
 require_once(ROOT_DIR . 'Pages/SecurePage.php');
+require_once(ROOT_DIR . 'Pages/ZhlChrome.php');
 require_once(ROOT_DIR . 'Presenters/ZhlReturnMail.php');
 require_once(__DIR__ . '/zhl-audit-lib.php');
 
 class ZhlMahnungenAdminPage extends SecurePage
 {
+    use ZhlChrome;
+
     private const CONTACT = 'zhlmedien@uni-bayreuth.de';
 
     public function __construct()
@@ -273,4 +276,4 @@ class ZhlMahnungenAdminPage extends SecurePage
 }
 
 $page = new ZhlMahnungenAdminPage();
-$page->PageLoad();
+$page->PageLoadWithChrome();
