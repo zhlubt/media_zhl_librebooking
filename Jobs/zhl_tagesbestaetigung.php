@@ -13,6 +13,7 @@
  * Läuft über den ZHL-Cron-Runner (Web/zhl-cron.php). CLI-only (JobCop). Manuell testbar:
  *   php -f Jobs/zhl_tagesbestaetigung.php -- --dry               (zeigt, was ginge, schreibt und sendet nichts)
  *   php -f Jobs/zhl_tagesbestaetigung.php -- --dry --now=2026-12-11T16:00   (Vorschau für einen Zeitpunkt, Ortszeit)
+ *   php -f Jobs/zhl_tagesbestaetigung.php -- --dry --html=/tmp/vorschau        (zusätzlich je Mail eine HTML-Datei)
  *   php -f Jobs/zhl_tagesbestaetigung.php -- --force             (sofort, an die echten Empfänger)
  *   php -f Jobs/zhl_tagesbestaetigung.php -- --force --to=me@x   (sofort, alle Mails nur an eine Test-Adresse)
  * --force und --dry umgehen Wochentag/Uhrzeit/Tagesmarker und setzen den Tagesmarker NICHT.
@@ -23,7 +24,7 @@ require_once(ROOT_DIR . 'Domain/Access/namespace.php');
 require_once(ROOT_DIR . 'Jobs/JobCop.php');
 require_once(ROOT_DIR . 'lib/Email/namespace.php');
 require_once(ROOT_DIR . 'Web/zhl-return-lib.php');
-require_once(ROOT_DIR . 'Presenters/ZhlTerminRequestEmail.php');
+require_once(ROOT_DIR . 'Presenters/ZhlTagesbestaetigungEmail.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlCertPermission.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTagesbestaetigung.php');
 
@@ -37,10 +38,14 @@ $argv = $_SERVER['argv'] ?? [];
 $force = in_array('--force', $argv, true);
 $dry = in_array('--dry', $argv, true);
 $toOverride = null;
+$htmlDir = null;
 $nowArg = 'now';
 foreach ($argv as $a) {
     if (strpos($a, '--to=') === 0 && filter_var(substr($a, 5), FILTER_VALIDATE_EMAIL)) {
         $toOverride = substr($a, 5);
+    }
+    if (strpos($a, '--html=') === 0 && is_dir(substr($a, 7))) {
+        $htmlDir = rtrim(substr($a, 7), '/');
     }
     // Nur zusammen mit --dry: Vorschau für einen anderen Zeitpunkt.
     if (strpos($a, '--now=') === 0 && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', substr($a, 6))) {
@@ -111,11 +116,21 @@ if (!$force && !$dry && !zhl_tb_claim_day($pdo, $today)) {
 $sent = 0;
 foreach ($groups as $email => $g) {
     $staffIds = array_values(array_unique(array_map(static fn(array $it): int => (int)$it['staffId'], $g['items'])));
-    $link = $base . 'zhl-bestaetigung.php' . ($email !== '' && count($staffIds) === 1 ? '?fuer=' . $staffIds[0] : '');
+    $personal = $email !== '' && strcasecmp($email, $team) !== 0;
+    $fuer = $personal && count($staffIds) === 1 ? $staffIds[0] : null;
+    $link = $base . 'zhl-bestaetigung.php' . ($fuer !== null ? '?fuer=' . $fuer : '');
     $subject = 'Bitte bestätigen: ' . count($g['items']) . ' Übergabe' . (count($g['items']) === 1 ? '' : 'n') . ' in der Medienausleihe';
-    $text = zhl_tb_mail_text($g['items'], $g['name'], $link, $members);
+    $subtitle = 'Stand ' . $now->format('d.m.Y, H:i') . ' Uhr';
+    $html = ZhlTagesbestaetigungEmail::Render($subject, $subtitle,
+        ZhlTagesbestaetigung::MailHtml($g['items'], $g['name'], $base, $fuer, $members, $now->getTimezone()->getName()), $personal);
     if ($dry) {
-        echo '--- an ' . ($email !== '' ? $email . ', CC ' . $team : $team) . ': ' . $subject . "\n" . $text . "\n";
+        echo '--- an ' . ($personal ? $email . ', CC ' . $team : $team) . ': ' . $subject . "\n"
+            . zhl_tb_mail_text($g['items'], $g['name'], $link, $members) . "\n";
+        if ($htmlDir !== null) {
+            $file = $htmlDir . '/tagesbestaetigung_' . ($email !== '' ? preg_replace('/[^a-z0-9]+/', '_', $email) : 'team') . '.html';
+            file_put_contents($file, $html);
+            echo "    HTML: $file\n";
+        }
         continue;
     }
     if ($toOverride !== null) {
@@ -129,7 +144,9 @@ foreach ($groups as $email => $g) {
         $cc = [new EmailAddress($team, 'ZHL Medien')];
     }
     try {
-        ServiceLocator::GetEmailService()->Send(new ZhlTerminRequestEmail($to, $cc, $subject, $text));
+        ServiceLocator::GetEmailService()->Send(new ZhlTagesbestaetigungEmail($to, $cc, $subject, $subtitle,
+            ZhlTagesbestaetigung::MailHtml($g['items'], $g['name'], $base, $fuer, $members, $now->getTimezone()->getName()),
+            $personal));
         $sent++;
     } catch (Throwable $e) {
         echo 'mail: FEHLER ' . $e->getMessage() . "\n";

@@ -92,4 +92,35 @@ class ZhlTagesbestaetigungTest extends TestBase
         $this->assertSame(['gemacht', 'nicht_noetig'], ZhlTagesbestaetigung::EINF_GRANTS);
         $this->assertNotContains('nicht_abgeholt', ZhlTagesbestaetigung::PICKUP_SUCCESS);
     }
+    /** Mail-Knopf wählt nur vor (GET), Schlüssel und Antwort stehen im Link. */
+    public function testKnopfLinkEnthaeltPunktUndAntwort(): void
+    {
+        $url = ZhlTagesbestaetigung::ActionUrl('https://media.zhl-ubt.de/Web/', 12, 'pickup|6b0c|0', 'vor_tuer');
+        $this->assertSame('https://media.zhl-ubt.de/Web/zhl-bestaetigung.php?fuer=12&k=pickup%7C6b0c%7C0&o=vor_tuer', $url);
+        $this->assertStringNotContainsString('fuer=', ZhlTagesbestaetigung::ActionUrl('/Web/', null, 'return|x|0', 'zurueck'));
+    }
+
+    /** Je Punkt genau die Knöpfe seiner Art; „fehlt" nicht erneut bei schon fehlender Rückgabe; alles escaped. */
+    public function testMailHtmlKnoepfeUndEscaping(): void
+    {
+        $base = ['ref' => 'r1', 'resourceId' => 0, 'dueUtc' => '2026-12-09 10:15:00', 'staffId' => 12, 'title' => '<b>Projekt</b>',
+            'ownerId' => 1, 'ownerName' => 'Tabea', 'devices' => 'DJI mic 4', 'startUtc' => '2026-12-09 07:00:00',
+            'endUtc' => '2026-12-14 20:00:00', 'missing' => false, 'note' => '', 'returnMode' => '', 'returnPlace' => '', 'timed' => true];
+        $items = [
+            $base + ['key' => 'pickup|r1|0', 'kind' => 'pickup'],
+            array_merge($base, ['key' => 'return|r2|0', 'kind' => 'return', 'missing' => true, 'note' => 'Kabel fehlt']),
+        ];
+        $html = ZhlTagesbestaetigung::MailHtml($items, 'Ashqi Ahmed', 'https://m/Web/', 12, [12 => ['name' => 'Ashqi Ahmed', 'email' => 'a@x']]);
+
+        $this->assertStringContainsString('Hallo Ashqi,', $html);
+        $this->assertStringContainsString('11:15 Uhr', $html, 'Ortszeit');
+        foreach (['persoenlich', 'vor_tuer', 'teilweise', 'nicht_abgeholt'] as $o) {
+            $this->assertStringContainsString('k=pickup%7Cr1%7C0&amp;o=' . $o . '"', $html);
+        }
+        $this->assertStringContainsString('k=return%7Cr2%7C0&amp;o=zurueck"', $html);
+        $this->assertStringNotContainsString('o=fehlt', $html);
+        $this->assertStringContainsString('Fehlt noch', $html);
+        $this->assertStringContainsString('&lt;b&gt;Projekt&lt;/b&gt;', $html);
+        $this->assertStringNotContainsString('<b>Projekt</b>', $html);
+    }
 }

@@ -14,7 +14,7 @@ cd "${0:A:h}"
 BASE=a2b4912dd          # zhl-main = live seit 08.12.2026
 TAG=bak_20261208_bestaetigung
 GEAEND=(Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl)
-NEU=(lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php)
+NEU=(lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php Presenters/ZhlTagesbestaetigungEmail.php)
 export SSHPASS="$(cat ~/.ssh/zhl-media.pass)"
 H=zhl-media@media.zhl-ubt.de
 BACKUP_DIR=/Users/paul/Documents/vsc/UBT/zhl_librebooking/docs/zhl/backups
@@ -83,7 +83,7 @@ echo "  1. Verwaltung > Rückgaben > Tagesbestätigung: unten deine Adresse eint
 echo "  2. Cron einschalten: ./deploy-bestaetigung.sh --cron"
 echo "Neue Fehler im Log? tail /var/www/private/logs/php-errors.log"
 
-# Rückbau Dateien: sshpass -e ssh zhl-media@media.zhl-ubt.de 'cd /var/www/html && for f in Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl; do mv $f.bak_20261208_bestaetigung $f; done; rm -f lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php tpl_c/*.php'
+# Rückbau Dateien: sshpass -e ssh zhl-media@media.zhl-ubt.de 'cd /var/www/html && for f in Web/zhl-cron.php lib/Application/Zhl/ZhlEinfuehrungErfahrung.php tpl/zhl-ausleihen.tpl tpl/zhl-rueckgaben.tpl; do mv $f.bak_20261208_bestaetigung $f; done; rm -f lib/Application/Zhl/ZhlTagesbestaetigung.php Web/zhl-bestaetigung.php Jobs/zhl_tagesbestaetigung.php Presenters/ZhlTagesbestaetigungEmail.php tpl_c/*.php'
 # Rückbau Altbestand: IDs und alter Status stehen in /var/www/private/backups/bestaetigung_041_altbestand_*.json
 #   (UPDATE zhl_booking_handover SET status = <alter Status> WHERE id = <id>). Neue Tabellen stören den alten Code nicht.
 # Rückbau Zertifikate: DELETE g FROM zhl_cert_grant g JOIN zhl_cert_auto a ON a.user_id = g.user_id AND a.cert_type_id = g.cert_type_id

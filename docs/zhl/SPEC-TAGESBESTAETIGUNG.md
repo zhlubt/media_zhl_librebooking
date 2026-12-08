@@ -23,6 +23,8 @@ Das System wusste fast nie, ob ein Gerät wirklich ausgegeben oder zurückgegebe
 | Einführung | gemacht, nicht nötig | Zertifikat des Geräts sofort |
 | Einführung | ausgefallen | Nur vermerkt |
 
+- Die Mail ist HTML: je Übergabe eine Karte mit den Antwortknöpfen. Ein Knopf öffnet die Seite mit dieser Antwort vorausgewählt (`?k=<Punkt>&o=<Antwort>`), gespeichert wird erst dort mit „Speichern“. Grund: Microsoft Safe Links ruft Mail-Links beim Empfang vorab auf, ein GET darf deshalb nichts ändern.
+
 ## Was als offen gilt
 
 - **Zeitraum:** fällig nach dem Stichtag `zhl_settings.bestaetigung_ab` und bis jetzt.

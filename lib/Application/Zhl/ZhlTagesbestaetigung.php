@@ -762,4 +762,130 @@ class ZhlTagesbestaetigung
         $st->execute([$days]);
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    /** Knopffarben der Mail je Antwort: [Hintergrund, Schrift, Rand]. */
+    private const MAIL_BUTTON = [
+        self::OUT_PERSOENLICH => ['#009260', '#ffffff', '#009260'],
+        self::OUT_VOR_TUER => ['#009260', '#ffffff', '#009260'],
+        self::OUT_TEILWEISE => ['#ffffff', '#8a5a00', '#d9a400'],
+        self::OUT_NICHT_ABGEHOLT => ['#ffffff', '#b42318', '#e3a39d'],
+        self::OUT_ZURUECK => ['#009260', '#ffffff', '#009260'],
+        self::OUT_FEHLT => ['#ffffff', '#b42318', '#e3a39d'],
+        self::OUT_GEMACHT => ['#009260', '#ffffff', '#009260'],
+        self::OUT_AUSGEFALLEN => ['#ffffff', '#b42318', '#e3a39d'],
+        self::OUT_NICHT_NOETIG => ['#ffffff', '#374151', '#cbd5d1'],
+    ];
+
+    private const MAIL_KIND_COLOR = [
+        self::KIND_PICKUP => '#1d4ed8',
+        self::KIND_RETURN => '#007a50',
+        self::KIND_EINF => '#0e7490',
+    ];
+
+    /**
+     * Link eines Antwort-Knopfs: öffnet die Seite mit dieser Antwort vorausgewählt. Gespeichert wird
+     * erst dort per Klick (POST). Ein GET darf nichts ändern: Microsoft Safe Links ruft Links in
+     * Uni-Postfächern beim Empfang vorab auf.
+     */
+    public static function ActionUrl(string $baseUrl, ?int $fuer, string $key, string $outcome): string
+    {
+        $q = ['k' => $key, 'o' => $outcome];
+        if ($fuer !== null) {
+            $q = ['fuer' => $fuer] + $q;
+        }
+        return $baseUrl . 'zhl-bestaetigung.php?' . http_build_query($q);
+    }
+
+    /**
+     * HTML-Inhalt der 16-Uhr-Mail (ohne Rahmen; der kommt aus ZhlEmailLayout::Wrap).
+     * E-Mail-sicher: Tabellen und Inline-Stile, Knöpfe als Links.
+     *
+     * @param array<int,array<string,mixed>> $items offene Punkte einer Person
+     * @param array<int,array{name:?string,email:?string}> $members
+     */
+    public static function MailHtml(array $items, string $name, string $baseUrl, ?int $fuer, array $members,
+        string $tz = 'Europe/Berlin'): string
+    {
+        $h = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        $loc = static function (string $utc, string $fmt) use ($tz): string {
+            try {
+                return (new DateTime($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone($tz))->format($fmt);
+            } catch (Throwable $e) {
+                return '';
+            }
+        };
+        $days = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+        $first = trim(explode(' ', trim($name))[0] ?? '');
+
+        $out = '<p style="margin:0 0 14px;">' . ($first !== '' ? 'Hallo ' . $h($first) . ',' : 'Hallo,') . '</p>'
+            . '<p style="margin:0 0 18px;">bitte kurz bestätigen, was bei diesen Übergaben passiert ist. '
+            . 'Ein Klick auf die passende Antwort öffnet die Medienausleihe mit dieser Antwort; dort noch einmal auf „Speichern“.</p>';
+
+        $card = function (array $it) use ($h, $loc, $baseUrl, $fuer, $members): string {
+            $kind = (string)$it['kind'];
+            $time = !empty($it['timed']) ? $loc((string)$it['dueUtc'], 'H:i') . ' Uhr' : 'ohne Termin';
+            $sid = (int)($it['staffId'] ?? 0);
+            $meta = [];
+            if ((string)($it['title'] ?? '') !== '') {
+                $meta[] = $h($it['title']);
+            }
+            $meta[] = 'Ausleihe ' . $h($loc((string)$it['startUtc'], 'd.m.')) . ' bis ' . $h($loc((string)$it['endUtc'], 'd.m.Y'));
+            if (($it['returnMode'] ?? '') === 'ablage') {
+                $meta[] = 'Rückgabe per Ablage' . (($it['returnPlace'] ?? '') !== '' ? ': ' . $h($it['returnPlace']) : '');
+            }
+            if ($sid > 0 && !empty($members[$sid]['name'])) {
+                $meta[] = 'Termin bei ' . $h($members[$sid]['name']);
+            }
+            $buttons = '';
+            foreach (self::OUTCOMES[$kind] as $val => $label) {
+                if (!empty($it['missing']) && $val === self::OUT_FEHLT) {
+                    continue;
+                }
+                [$bg, $fg, $bd] = self::MAIL_BUTTON[$val] ?? ['#ffffff', '#374151', '#cbd5d1'];
+                $buttons .= '<a href="' . $h(self::ActionUrl($baseUrl, $fuer, (string)$it['key'], $val)) . '" '
+                    . 'style="display:inline-block;margin:0 6px 6px 0;padding:8px 14px;border-radius:8px;'
+                    . 'background:' . $bg . ';color:' . $fg . ';border:1px solid ' . $bd . ';'
+                    . 'font-size:14px;font-weight:600;text-decoration:none;line-height:1.2;">' . $h($label) . '</a>';
+            }
+            $note = (string)($it['note'] ?? '') !== '' ? '<div style="font-size:13px;color:#b42318;margin:2px 0 8px;">Notiz: ' . $h($it['note']) . '</div>' : '';
+            return '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
+                . 'style="border:1px solid #e3eae6;border-radius:10px;margin:0 0 12px;border-collapse:separate;">'
+                . '<tr><td style="padding:14px 16px;">'
+                . '<div style="font-size:13px;margin-bottom:4px;">'
+                . '<span style="display:inline-block;padding:2px 8px;border-radius:6px;background:' . (self::MAIL_KIND_COLOR[$kind] ?? '#374151')
+                . ';color:#ffffff;font-weight:600;">' . $h(self::KIND_LABELS[$kind] ?? $kind) . '</span> '
+                . '<strong style="color:#1f2937;">' . $h($time) . '</strong></div>'
+                . '<div style="font-size:16px;font-weight:700;color:#1f2937;">' . $h($it['ownerName'] !== '' ? $it['ownerName'] : 'unbekannt') . '</div>'
+                . '<div style="font-size:14px;color:#1f2937;margin:2px 0;">' . $h($it['devices']) . '</div>'
+                . '<div style="font-size:12px;color:#6b7280;margin:0 0 10px;">' . implode(' · ', $meta) . '</div>'
+                . $note
+                . '<div>' . $buttons . '</div>'
+                . '</td></tr></table>';
+        };
+
+        $missing = array_values(array_filter($items, static fn(array $it): bool => !empty($it['missing'])));
+        $open = array_values(array_filter($items, static fn(array $it): bool => empty($it['missing'])));
+        if (!empty($missing)) {
+            $out .= '<div style="font-size:13px;font-weight:700;color:#b42318;margin:6px 0 8px;">Fehlt noch</div>';
+            foreach ($missing as $it) {
+                $out .= $card($it);
+            }
+        }
+        $day = '';
+        foreach ($open as $it) {
+            $d = $loc((string)$it['dueUtc'], 'Y-m-d');
+            if ($d !== $day) {
+                $ts = strtotime($d . ' 12:00:00');
+                $out .= '<div style="font-size:13px;font-weight:700;color:#6b7280;margin:14px 0 8px;">'
+                    . $h(($ts ? $days[(int)date('w', $ts)] . ' ' : '') . $loc((string)$it['dueUtc'], 'd.m.Y')) . '</div>';
+                $day = $d;
+            }
+            $out .= $card($it);
+        }
+        $all = $baseUrl . 'zhl-bestaetigung.php' . ($fuer !== null ? '?fuer=' . $fuer : '');
+        $out .= '<p style="margin:18px 0 0;font-size:14px;">Alle offenen Punkte auf einen Blick: '
+            . '<a href="' . $h($all) . '" style="color:#009260;font-weight:600;">Tagesbestätigung öffnen</a></p>'
+            . '<p style="margin:8px 0 0;font-size:13px;color:#6b7280;">Was heute offen bleibt, steht morgen wieder in dieser Mail.</p>';
+        return $out;
+    }
 }

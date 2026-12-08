@@ -50,7 +50,16 @@ class ZhlBestaetigungPage extends SecurePage
             }
         }
 
-        $this->render($pdo, $session, $fuer, $flash, $error, $links);
+        // Aus der Mail: ?k=<Punkt>&o=<Antwort> wählt nur vor; gespeichert wird erst per Klick (POST),
+        // weil Safe Links die Mail-Links beim Empfang vorab aufruft.
+        $pre = null;
+        if (!$this->IsPost()) {
+            $pre = ['key' => (string)$this->GetQuerystring('k'), 'outcome' => (string)$this->GetQuerystring('o')];
+            if ($pre['key'] === '') {
+                $pre = null;
+            }
+        }
+        $this->render($pdo, $session, $fuer, $flash, $error, $links, $pre);
     }
 
     /** @return array{0:?string,1:?string,2:array<int,array{0:string,1:string}>} */
@@ -73,7 +82,7 @@ class ZhlBestaetigungPage extends SecurePage
             'detail' => ['outcome' => $outcome, 'resource_id' => $rid, 'certs' => $res['certs'] ?? 0],
         ]));
         $msg = ZhlTagesbestaetigung::KIND_LABELS[$kind] . ' „' . ZhlTagesbestaetigung::OutcomeLabel($kind, $outcome)
-            . '" gespeichert.';
+            . '“ gespeichert.';
         $links = [];
         if (($res['effect'] ?? '') === 'shortened') {
             $msg .= ' Die Buchung endet jetzt, die Geräte sind wieder buchbar.';
@@ -112,7 +121,7 @@ class ZhlBestaetigungPage extends SecurePage
         return empty($bad) ? ['Adressen gespeichert.', null] : [null, 'Ungültige Adresse: ' . implode(', ', $bad)];
     }
 
-    private function render(PDO $pdo, $session, ?int $fuer, ?string $flash, ?string $error, array $links): void
+    private function render(PDO $pdo, $session, ?int $fuer, ?string $flash, ?string $error, array $links, ?array $pre = null): void
     {
         $h = fn(?string $s): string => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $cutoff = ZhlTagesbestaetigung::Cutoff($pdo);
@@ -121,6 +130,22 @@ class ZhlBestaetigungPage extends SecurePage
         $counts = [];
         foreach ($all as $it) {
             $counts[(int)$it['staffId']] = ($counts[(int)$it['staffId']] ?? 0) + 1;
+        }
+        $preItem = null;
+        $preMsg = null;
+        if ($pre !== null) {
+            $parsed = ZhlTagesbestaetigung::ParseItemKey($pre['key']);
+            foreach ($all as $it) {
+                if ($it['key'] === $pre['key']) {
+                    $preItem = $it;
+                }
+            }
+            if ($parsed === null || !ZhlTagesbestaetigung::IsValidOutcome($parsed[0], $pre['outcome'])) {
+                $preItem = null;
+                $preMsg = 'Der Link aus der Mail ist unvollständig. Bitte die Antwort unten wählen.';
+            } elseif ($preItem === null) {
+                $preMsg = 'Dieser Punkt ist schon bestätigt oder nicht mehr offen.';
+            }
         }
         $items = $fuer === null ? $all : array_values(array_filter($all, static fn(array $it): bool => (int)$it['staffId'] === $fuer));
         $open = array_values(array_filter($items, static fn(array $it): bool => !$it['missing']));
@@ -211,6 +236,7 @@ class ZhlBestaetigungPage extends SecurePage
         .item-card { border:1px solid #e3eae6; border-radius:10px; padding:12px 14px; margin-bottom:10px; background:#fff; }
         .chip { display:inline-block; padding:4px 10px; border-radius:999px; border:1px solid #cfd8d3; color:#234; text-decoration:none; margin:0 4px 4px 0; font-size:.9rem; }
         .chip.active { background:#009260; border-color:#009260; color:#fff; }
+        .pre-box { border:2px solid #009260; border-radius:12px; padding:14px 16px; background:#f0faf5; }
     </style>
 </head>
 <body>
@@ -234,6 +260,30 @@ class ZhlBestaetigungPage extends SecurePage
         </div>
       <?php endif; ?>
       <?php if ($error !== null): ?><div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> <?= $h($error) ?></div><?php endif; ?>
+      <?php if ($preMsg !== null): ?><div class="alert alert-secondary"><?= $h($preMsg) ?></div><?php endif; ?>
+      <?php if ($preItem !== null):
+          $pk = (string)$preItem['kind'];
+          $po = (string)$pre['outcome']; ?>
+        <div class="pre-box mb-3">
+          <div class="small text-muted mb-1">Aus der Mail gewählt</div>
+          <div class="fs-5"><strong><?= $h(ZhlTagesbestaetigung::KIND_LABELS[$pk]) ?>: „<?= $h(ZhlTagesbestaetigung::OutcomeLabel($pk, $po)) ?>“</strong></div>
+          <div><?= $h($preItem['ownerName'] !== '' ? $preItem['ownerName'] : 'unbekannt') ?> · <?= $h((string)$preItem['devices']) ?></div>
+          <div class="small text-muted">
+            <?= !empty($preItem['timed']) ? $h(zhl_return_fmt_local((string)$preItem['dueUtc'], 'd.m.Y, H:i')) . ' Uhr' : 'ohne Termin, ' . $h(zhl_return_fmt_local((string)$preItem['dueUtc'], 'd.m.Y')) ?>
+            <?php if ($preItem['title'] !== ''): ?> · <?= $h($preItem['title']) ?><?php endif; ?>
+          </div>
+          <form method="post" action="<?= $h($self) ?>" class="mt-2">
+            <input type="hidden" name="<?= FormKeys::CSRF_TOKEN ?>" value="<?= $h($csrf) ?>">
+            <input type="hidden" name="action" value="confirm">
+            <input type="hidden" name="key" value="<?= $h((string)$preItem['key']) ?>">
+            <input type="hidden" name="outcome" value="<?= $h($po) ?>">
+            <input class="form-control form-control-sm mb-2" name="note" maxlength="500"
+                   placeholder="<?= $po === ZhlTagesbestaetigung::OUT_TEILWEISE ? 'Was wurde mitgenommen? (optional)' : ($po === ZhlTagesbestaetigung::OUT_FEHLT ? 'Was fehlt? (optional)' : 'Notiz (optional)') ?>">
+            <button class="btn btn-success" type="submit"><i class="bi bi-check2"></i> Speichern</button>
+            <a class="btn btn-link" href="<?= $h($self) ?>">Andere Antwort wählen</a>
+          </form>
+        </div>
+      <?php endif; ?>
 
       <div class="mb-3">
         <a class="chip <?= $fuer === null ? 'active' : '' ?>" href="zhl-bestaetigung.php">Alle (<?= count($all) ?>)</a>
