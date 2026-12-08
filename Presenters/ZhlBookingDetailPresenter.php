@@ -9,6 +9,7 @@ require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 require_once(ROOT_DIR . 'Presenters/ZhlTerminplaner.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlCertTypeInfo.php');
 require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlTerminCancel.php');
+require_once(ROOT_DIR . 'lib/Application/Zhl/ZhlEinfuehrungErfahrung.php');
 
 /**
  * Presenter Ausleih-Detail. Lädt eine einzelne Buchung des angemeldeten Nutzers
@@ -446,6 +447,7 @@ class ZhlBookingDetailPresenter
                     'name' => (string)$row['name'],
                     'einf' => 'keine',
                     'certified' => false,
+                    'experienced' => false,
                     'pending' => false,
                     'einfDate' => '',
                 ];
@@ -478,6 +480,11 @@ class ZhlBookingDetailPresenter
                 }
             }
             $reader->Free();
+
+            // Frühere Ausleihe desselben Modells ersetzt die Einführung (Regel 08.12.2026). Diese Buchung zählt nicht mit.
+            foreach (array_keys(ZhlEinfuehrungErfahrung::ErfahreneGeraete($db, $userId, array_keys($devices), $ref)) as $rid) {
+                $devices[$rid]['experienced'] = true;
+            }
 
             // Offene Einführungs-Bestätigung (Termin gebucht, Einweiser-Bestätigung ausstehend).
             $cmd = new AdHocCommand("SELECT resource_id FROM zhl_cert_confirmation WHERE user_id = @u AND status = 'pending' AND resource_id IN (" . $in . ')');
@@ -519,6 +526,9 @@ class ZhlBookingDetailPresenter
             } elseif ($d['pending']) {
                 $d['einfLabel'] = 'Einführungstermin gebucht – Bestätigung ausstehend';
                 $d['einfState'] = 'warn';
+            } elseif ($d['experienced'] && $d['einf'] !== 'keine') {
+                $d['einfLabel'] = 'Keine Einführung nötig, du hast das Gerät schon ausgeliehen';
+                $d['einfState'] = 'ok';
             } elseif ($d['einf'] === 'notwendig') {
                 $d['einfLabel'] = 'Einführung erforderlich';
                 $d['einfState'] = 'warn';
