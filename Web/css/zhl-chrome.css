@@ -30,6 +30,21 @@
   filter: brightness(0) invert(1);
 }
 
+/* UBT-Logo (weiße Fassung) rechts neben dem ZHL-Logo, mit Trennstrich. */
+.zhl-chrome-ubt {
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+.zhl-chrome-ubt img {
+  height: 32px;
+  width: auto;
+  display: block;
+}
+@media (max-width: 575.98px) {
+  .zhl-chrome-ubt img { height: 24px; }
+  .zhl-chrome-ubt { padding-left: 10px; }
+}
+
 /* Nav-Links + Brand weiß */
 .zhl-navbar .navbar-brand,
 .zhl-navbar .nav-link {

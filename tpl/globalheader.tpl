@@ -134,6 +134,9 @@
                 <a class="navbar-brand zhl-navbar-brand d-flex align-items-center" href="{$Path}zhl-dashboard.php">
                     <img src="{$Path}img/ZHL-Logo-Text_Side-Green-Background.png" alt="Medienausleihe ZHL" class="zhl-chrome-logo">
                 </a>
+                <a class="zhl-chrome-ubt d-flex align-items-center me-auto me-lg-3" href="https://www.uni-bayreuth.de/" target="_blank" rel="noopener">
+                    <img src="{$Path}img/ubt-logo-white.svg" alt="Universität Bayreuth" height="32">
+                </a>
                 <button type="button" class="navbar-toggler" data-bs-toggle="collapse"
                     data-bs-target="#librebooking-navigation" aria-controls="librebooking-navigation" aria-expanded="false"
                     aria-label="{translate key=ShowHideNavigation}">

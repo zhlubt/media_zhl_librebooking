@@ -234,6 +234,9 @@ $bookDate = date('Y-m-d', strtotime('+7 days'));
   .nav { display:flex; align-items:center; gap:24px; height:68px; }
   .logo { display:flex; align-items:center; gap:12px; }
   .logo img { height:34px; width:auto; filter:brightness(0) invert(1); }
+  .logo-ubt { display:flex; align-items:center; padding-left:16px; border-left:1px solid rgba(255,255,255,.35); }
+  .logo-ubt img { height:34px; width:auto; display:block; }
+  @media (max-width:560px) { .nav { gap:10px; } .logo img { height:24px; } .logo-ubt { padding-left:10px; } .logo-ubt img { height:20px; } .nav-cta { padding:8px 12px; font-size:14px; } .back { padding:8px; } .back span { display:none; } }
   .nav-links { display:flex; gap:4px; margin-left:auto; }
   .nav-links a { padding:8px 14px; border-radius:var(--r-sm); font-size:15px; font-weight:500; color:rgba(255,255,255,.9); transition:background .15s var(--ease),color .15s var(--ease); }
   .nav-links a:hover { background:rgba(255,255,255,.14); color:#fff; }
@@ -339,7 +342,7 @@ $bookDate = date('Y-m-d', strtotime('+7 days'));
   .foot-brand img.zhl { height:30px; filter:brightness(0) invert(1); opacity:.92; margin-bottom:14px; }
   .foot-brand p { font-size:14px; color:#8fa099; max-width:280px; margin:0 0 18px; }
   .foot-uni { display:inline-flex; align-items:center; gap:10px; background:#fff; border-radius:10px; padding:8px 12px; }
-  .foot-uni img { height:30px; width:auto; display:block; }
+  .foot-uni img { height:36px; width:auto; display:block; }
   footer h4 { color:#fff; font-size:13px; font-weight:600; letter-spacing:.04em; margin:0 0 16px; }
   footer h4::after { content:""; display:block; width:26px; height:2px; background:var(--green); margin-top:8px; border-radius:2px; }
   .foot-links { display:flex; flex-direction:column; gap:11px; }
@@ -421,6 +424,7 @@ $bookDate = date('Y-m-d', strtotime('+7 days'));
 <header>
   <div class="wrap nav">
     <a class="logo" href="#top" aria-label="ZHL"><img src="img/ZHL-Logo-Text_Side-Green-Background.png" alt="Zentrum für Hochschullehre"></a>
+    <a class="logo-ubt" href="https://www.uni-bayreuth.de/" target="_blank" rel="noopener"><img src="img/ubt-logo-white.svg" alt="Universität Bayreuth" height="34"></a>
     <nav class="nav-links">
       <a href="#top" class="active" data-en="Home">Start</a>
       <a href="#buchen" data-en="Book">Buchen</a>
@@ -724,7 +728,7 @@ $bookDate = date('Y-m-d', strtotime('+7 days'));
     <div class="foot-brand">
       <img class="zhl" src="img/ZHL-Logo-Text_Side-Green-Background.png" alt="Zentrum für Hochschullehre">
       <p data-en="Media lending by the Centre for University Teaching at the University of Bayreuth.">Medienausleihe des Zentrums für Hochschullehre an der Universität Bayreuth.</p>
-      <span class="foot-uni"><img src="img/Uni_Bayreuth_Logo_XL.JPG" alt="Universität Bayreuth"></span>
+      <a class="foot-uni" href="https://www.uni-bayreuth.de/" target="_blank" rel="noopener"><img src="img/ubt-logo.svg" alt="Universität Bayreuth"></a>
     </div>
     <div>
       <h4 data-en="Quick links">Schnellzugriff</h4>

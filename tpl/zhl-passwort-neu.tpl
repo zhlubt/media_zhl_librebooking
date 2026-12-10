@@ -29,6 +29,9 @@
   header { background:var(--grad); color:#fff; box-shadow:0 2px 14px rgba(0,80,52,.18); }
   .nav { display:flex; align-items:center; gap:16px; height:68px; }
   .logo img { height:34px; filter:brightness(0) invert(1); }
+  .logo-ubt { display:flex; align-items:center; padding-left:16px; border-left:1px solid rgba(255,255,255,.35); }
+  .logo-ubt img { height:34px; width:auto; display:block; }
+  @media (max-width:560px) { .nav { gap:10px; } .logo img { height:24px; } .logo-ubt { padding-left:10px; } .logo-ubt img { height:20px; } .nav-cta { padding:8px 12px; font-size:14px; } .back { padding:8px; } .back span { display:none; } }
   .nav .right { margin-left:auto; display:flex; align-items:center; gap:12px; }
   .back { font-size:15px; color:rgba(255,255,255,.9); display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:var(--r-sm); transition:background .15s var(--ease); }
   .back:hover { background:rgba(255,255,255,.14); color:#fff; }
@@ -98,6 +101,7 @@
 <header>
   <div class="wrap nav">
     <a class="logo" href="zhl-start.php" aria-label="ZHL"><img src="img/ZHL-Logo-Text_Side-Green-Background.png" alt="Zentrum für Hochschullehre"></a>
+    <a class="logo-ubt" href="https://www.uni-bayreuth.de/" target="_blank" rel="noopener"><img src="img/ubt-logo-white.svg" alt="Universität Bayreuth" height="34"></a>
     <div class="right">
       <button class="lang-btn" data-lang-btn onclick="toggleLang()">EN</button>
     </div>
