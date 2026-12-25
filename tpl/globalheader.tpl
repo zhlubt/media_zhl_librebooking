@@ -19,13 +19,13 @@
     {/if}
     <!-- JavaScript -->
     {if isset($UseLocalJquery) && $UseLocalJquery}
-        {vendor_js src="jquery/3.3.1/jquery-3.3.1.min.js"}
+        {vendor_js src="jquery/3.7.1/jquery-3.7.1.min.js"}
         {vendor_js src="jquery-migrate/3.6.0/jquery-migrate-3.6.0.min.js"}
         {vendor_js src="jquery-ui/1.14.2/js/jquery-ui.1.14.2.min.js"}
         {vendor_js src="bootstrap/5.3.3/js/bootstrap.bundle.min.js"}
     {else}
-        <script src="https://code.jquery.com/jquery-3.3.1.min.js"
-            integrity="sha256-FgpCb/KJQlLNfOu91ta32o/NMZxltwRo8QtmkMRdAu8=" crossorigin="anonymous"></script>
+        <script src="https://code.jquery.com/jquery-3.7.1.min.js"
+            integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
         <script src="https://code.jquery.com/jquery-migrate-3.6.0.min.js"
             integrity="sha256-LWwll4H5AAC/20gH21NFgk4rYMvZhvc1KD0c5iG7QvM=" crossorigin="anonymous"></script>
         <script src="https://code.jquery.com/ui/1.14.2/jquery-ui.min.js"

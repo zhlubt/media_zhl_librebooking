@@ -1,5 +1,5 @@
 {if isset($UseLocalJquery) && $UseLocalJquery}
-    {vendor_js src="lodash/4.6.13/js/lodash.4.6.13.min.js"}
+    {vendor_js src="lodash/4.18.1/js/lodash.4.18.1.min.js"}
     {vendor_js src="jquery-form/3.09/jquery.form-3.09.min.js"}
     {vendor_js src="flatpickr/4.6.13/js/flatpickr.min.js"}
     {if isset($Validator) && $Validator}
@@ -7,7 +7,7 @@
     {/if}
     {if isset($Trumbowyg) && $Trumbowyg}
         {vendor_js src="jquery-resizable/0.35/js/jquery-resizable.min.js"}
-        {vendor_js src="dompurify/2.4.0/js/purify.min.js"}
+        {vendor_js src="dompurify/3.5.2/js/purify.min.js"}
         {vendor_js src="trumbowyg/2.27.3/js/trumbowyg.min.js"}
         {vendor_js src="trumbowyg/2.27.3/js/plugins/resizimg/trumbowyg.resizimg.min.js"}
     {/if}
@@ -22,7 +22,8 @@
         {vendor_js src="pdfmake/0.2.7/js/vfs_fonts.js"}
     {/if}
 {else}
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/lodash/4.16.3/lodash.min.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/lodash@4.18.1/lodash.min.js"
+        integrity="sha384-jC7q3III065vSuJ5pJ5KABQTNoQYM3PkN9JDtaoCro/okpUkD6IKqkYr3D8hXxBp" crossorigin="anonymous"></script>
     <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery.form/3.09/jquery.form.min.js">
     </script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"
@@ -34,7 +35,8 @@
     {/if}
     {if isset($Trumbowyg) && $Trumbowyg}
         <script src="//rawcdn.githack.com/RickStrahl/jquery-resizable/0.35/dist/jquery-resizable.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/2.4.0/purify.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"
+            integrity="sha384-Zde7GXYEqivtf6MDEdlJYlSvFw8HvMuFNe97MxA/ZaALvsMNSB/+vUheqcIZyTlL" crossorigin="anonymous"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Trumbowyg/2.27.3/trumbowyg.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Trumbowyg/2.27.3/plugins/resizimg/trumbowyg.resizimg.min.js">
         </script>
@@ -51,7 +53,7 @@
     {/if}
 {/if}
 {if isset($InlineEdit) && $InlineEdit}
-    {vendor_js src="moment/2.13.0/js/moment.min.js"}
+    {vendor_js src="moment/2.31.0/js/moment.min.js"}
     {*The version of X-editable that supports Bootstrap 5 does not have a CDN link*}
     {vendor_js src="x-editable/1.5.1/js/bootstrap-editable.js"}
 {/if}
