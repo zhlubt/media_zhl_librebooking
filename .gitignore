@@ -16,6 +16,7 @@
 !/lib/external/phpqrcode/cache/index.html
 
 /plugins/*
+!/plugins/.htaccess
 !/plugins/Authentication
 !/plugins/**/index.html
 !/plugins/**/*Example/*
@@ -63,9 +64,6 @@ lang/*/*-custom.tpl
 
 .DS_Store
 
-# php8 phpcompatibility report
-php8-report.log
-
 # phpunit cache
 .phpunit.cache/
 .env
@@ -101,3 +99,12 @@ docs/zhl/backups/
 /.env.bak*
 /*.sql
 docs/zhl/exports/
+
+# Playwright E2E
+/tests/e2e/node_modules/
+/tests/e2e/.auth/
+/tests/e2e/test-results/
+/tests/e2e/playwright-report/
+
+# twig-cs-fixer
+.twig-cs-fixer.cache

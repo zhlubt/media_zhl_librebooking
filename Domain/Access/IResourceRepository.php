@@ -60,13 +60,16 @@ interface IResourceRepository
     public function GetUserResourceList();
 
     /**
+     * @param UserSession|null $userSession the user to look the resources up
+     *        for. A caller that already knows who is asking passes that user;
+     *        null means the user of the current request.
      * @return int[] array of user accessible resources IDs
      */
-    public function GetUserResourceIdList();
+    public function GetUserResourceIdList(?UserSession $userSession = null);
 
     /**
-     * @param int $pageNumber
-     * @param int $pageSize
+     * @param int|null $pageNumber null for no paging
+     * @param int|null $pageSize null for no paging
      * @param string|null $sortField
      * @param string|null $sortDirection
      * @param ISqlFilter $filter
@@ -76,8 +79,8 @@ interface IResourceRepository
 
     /**
      * @param array $resourceIds
-     * @param int $pageNumber
-     * @param int $pageSize
+     * @param int|null $pageNumber null for no paging
+     * @param int|null $pageSize null for no paging
      * @param string|null $sortField
      * @param string|null $sortDirection
      * @param ISqlFilter $filter
@@ -114,14 +117,20 @@ interface IResourceRepository
     /**
      * @param int $userId
      * @param array $resourceIds
+     * @param UserSession|null $userSession the session of that user, which
+     *        says whether they are a resource admin; null means the user of
+     *        the current request
      */
-    public function GetResourceAdminResourceIds($userId, $resourceIds = []);
+    public function GetResourceAdminResourceIds($userId, $resourceIds = [], ?UserSession $userSession = null);
 
     /**
      * @param int $userId
      * @param array $resourceIds
+     * @param UserSession|null $userSession the session of that user, which
+     *        says whether they are a schedule admin; null means the user of
+     *        the current request
      */
-    public function GetScheduleAdminResourceIds($userId, $resourceIds = []);
+    public function GetScheduleAdminResourceIds($userId, $resourceIds = [], ?UserSession $userSession = null);
 
 
     /**

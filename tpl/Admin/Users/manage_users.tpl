@@ -116,11 +116,11 @@
                             <tr data-userId="{$id}">
                                 <td>{fullname first=$user->First|default:''|unescape:'html' last=$user->Last|default:''|unescape:'html' ignorePrivacy="true"}
                                 </td>
-                                <td>{$user->Username}</td>
-                                <td><a href="mailto:{$user->Email}" class="link-primary">{$user->Email}</a></td>
-                                <td>{$user->Phone}</td>
-                                <td>{$user->Organization}</td>
-                                <td>{$user->Position}</td>
+                                <td>{$user->Username|escape:'html':'UTF-8':false}</td>
+                                <td><a href="mailto:{$user->Email|escape:'html':'UTF-8':false}" class="link-primary">{$user->Email|escape:'html':'UTF-8':false}</a></td>
+                                <td>{$user->Phone|escape:'html':'UTF-8':false}</td>
+                                <td>{$user->Organization|escape:'html':'UTF-8':false}</td>
+                                <td>{$user->Position|escape:'html':'UTF-8':false}</td>
                                 <td
                                     data-order="{format_date date=$user->DateCreated format='Y-m-d H:i' timezone=$Timezone}">
                                     {format_date date=$user->DateCreated key=short_datetime timezone=$Timezone}</td>
@@ -238,7 +238,7 @@
                                             {elseif $attribute->AppliesToEntity($id)}
                                                 <div class="mb-0 d-inline-block">
                                                     <label class="inline fw-bold">{$attribute->Label()}</label>
-                                                    {$user->GetAttributeValue($attribute->Id())|escape}
+                                                    {$user->GetAttributeValue($attribute->Id())|escape:'html':'UTF-8':false}
                                                 </div>
                                             {/if}
                                         {/foreach}
@@ -248,6 +248,7 @@
                         </tr>
                     </tbody>
                 </table>
+                {pagination pageInfo=$PageInfo}
             </div>
         </div>
     </div>
@@ -715,7 +716,6 @@
     {jsfile src="ajax-helpers.js"}
     {jsfile src="autocomplete.js"}
     {jsfile src="admin/user.js"}
-    {vendor_js src="jquery-form/3.09/jquery.form-3.09.min.js"}
 
     <script type="text/javascript">
         function setUpEditables() {
@@ -762,15 +762,15 @@
             {foreach from=$users item=user}
                 var user = {
                     id: {$user->Id},
-                    first: '{$user->First|escape:"javascript"}',
-                    last: '{$user->Last|escape:"javascript"}',
+                    first: '{$user->First|default:''|unescape:'html'|escape:'javascript'}',
+                    last: '{$user->Last|default:''|unescape:'html'|escape:'javascript'}',
                     isActive: '{$user->IsActive()}',
-                    username: '{$user->Username|escape:"javascript"}',
-                    email: '{$user->Email|escape:"javascript"}',
+                    username: '{$user->Username|default:''|unescape:'html'|escape:'javascript'}',
+                    email: '{$user->Email|unescape:'html'|escape:'javascript'}',
                     timezone: '{$user->Timezone}',
-                    phone: '{$user->Phone|escape:"javascript"}',
-                    organization: '{$user->Organization|escape:"javascript"}',
-                    position: '{$user->Position|escape:"javascript"}',
+                    phone: '{$user->Phone|default:''|unescape:'html'|escape:'javascript'}',
+                    organization: '{$user->Organization|default:''|unescape:'html'|escape:'javascript'}',
+                    position: '{$user->Position|default:''|unescape:'html'|escape:'javascript'}',
                     reservationColor: '{$user->ReservationColor|escape:"javascript"}'
                 };
                 userManagement.addUser(user);

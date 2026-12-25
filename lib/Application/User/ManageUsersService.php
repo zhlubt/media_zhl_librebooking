@@ -63,8 +63,8 @@ interface IManageUsersService
     public function DeleteUser($userId);
 
     /**
-     * @param User $user
-     * @param int[] $groupIds
+     * @param User|null $user nothing changes when null
+     * @param int[]|null $groupIds nothing changes when null
      */
     public function ChangeGroups($user, $groupIds);
 
@@ -157,7 +157,7 @@ class ManageUsersService implements IManageUsersService
         return $user;
     }
 
-    public function ChangeAttribute($userId, $attributeValue)
+    public function ChangeAttribute($userId, $attribute)
     {
         $currentUser = ServiceLocator::GetServer()->GetUserSession();
         if (!$currentUser->IsAdmin) {
@@ -167,7 +167,7 @@ class ManageUsersService implements IManageUsersService
         }
 
         $user = $this->userRepository->LoadById($userId);
-        $user->ChangeCustomAttribute($attributeValue);
+        $user->ChangeCustomAttribute(attribute: $attribute);
         $this->userRepository->Update($user);
     }
 

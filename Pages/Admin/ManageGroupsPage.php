@@ -7,10 +7,7 @@ require_once(ROOT_DIR . 'Domain/Access/namespace.php');
 
 interface IManageGroupsPage extends IActionPage
 {
-    /**
-     * @return int
-     */
-    public function GetGroupId();
+    public function GetGroupId(): ?int;
 
     /**
      * @param $groups GroupItemView[]|array
@@ -37,10 +34,7 @@ interface IManageGroupsPage extends IActionPage
      */
     public function SetJsonResponse($response);
 
-    /**
-     * @return int
-     */
-    public function GetUserId();
+    public function GetUserId(): ?int;
 
     /**
      * @param $resources array|BookableResource[]
@@ -58,17 +52,18 @@ interface IManageGroupsPage extends IActionPage
     public function BindRoles($roles);
 
     /**
-     * @return int[]|string[]|array
+     * @return string[]|null "{resourceId}_{permissionType}" entries, null
+     *                       when the field was not submitted
      */
     public function GetAllowedResourceIds();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetGroupName();
 
     /**
-     * @return int[]|array
+     * @return int[]
      */
     public function GetRoleIds();
 
@@ -77,10 +72,7 @@ interface IManageGroupsPage extends IActionPage
      */
     public function BindAdminGroups($adminGroups);
 
-    /**
-     * @return int
-     */
-    public function GetAdminGroupId();
+    public function GetAdminGroupId(): ?int;
 
     /**
      * @return bool
@@ -109,9 +101,9 @@ interface IManageGroupsPage extends IActionPage
 
     /**
      * @param GroupItemView[] $groups
-     * @param UserItemView[] $users
-     * @param GroupResourcePermission[] $permissionsWrite
-     * @param GroupResourcePermission[] $permissionsRead
+     * @param array<int, UserItemView[]> $users members, indexed by group id
+     * @param array<int, GroupResourcePermission[]> $permissionsWrite full permissions, indexed by group id
+     * @param array<int, GroupResourcePermission[]> $permissionsRead read-only permissions, indexed by group id
      */
     public function Export($groups, $users, $permissionsWrite, $permissionsRead);
 
@@ -201,13 +193,13 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         $this->presenter->ProcessAction();
     }
 
-    public function GetGroupId()
+    public function GetGroupId(): ?int
     {
-        $groupId = $this->GetForm(FormKeys::GROUP_ID);
+        $groupId = $this->GetFormInt(key: FormKeys::GROUP_ID);
         if (!empty($groupId)) {
             return $groupId;
         }
-        return $this->GetQuerystring(QueryStringKeys::GROUP_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::GROUP_ID);
     }
 
     public function SetJsonResponse($response)
@@ -215,9 +207,9 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         parent::SetJson($response);
     }
 
-    public function GetUserId()
+    public function GetUserId(): ?int
     {
-        return $this->GetForm(FormKeys::USER_ID);
+        return $this->GetFormInt(key: FormKeys::USER_ID);
     }
 
     public function BindResources($resources)
@@ -225,14 +217,22 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         $this->Set('resources', $resources);
     }
 
-    public function GetAllowedResourceIds()
+    /**
+     * @return string[]|null "{resourceId}_{permissionType}" entries, null
+     *                       when the field was not submitted
+     */
+    public function GetAllowedResourceIds(): ?array
     {
-        return $this->GetForm(FormKeys::RESOURCE_ID);
+        if ($this->GetForm(var: FormKeys::RESOURCE_ID) === null) {
+            return null;
+        }
+
+        return $this->GetFormStringList(key: FormKeys::RESOURCE_ID);
     }
 
-    public function GetGroupName()
+    public function GetGroupName(): ?string
     {
-        return $this->GetForm(FormKeys::GROUP_NAME);
+        return $this->GetFormString(key: FormKeys::GROUP_NAME);
     }
 
     public function BindRoles($roles)
@@ -240,9 +240,12 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         $this->Set('Roles', $roles);
     }
 
-    public function GetRoleIds()
+    /**
+     * @return int[]
+     */
+    public function GetRoleIds(): array
     {
-        return $this->GetForm(FormKeys::ROLE_ID);
+        return $this->GetFormIntList(key: FormKeys::ROLE_ID);
     }
 
     public function BindAdminGroups($adminGroups)
@@ -250,9 +253,9 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         $this->Set('AdminGroups', $adminGroups);
     }
 
-    public function GetAdminGroupId()
+    public function GetAdminGroupId(): ?int
     {
-        return $this->GetForm(FormKeys::GROUP_ADMIN);
+        return $this->GetFormInt(key: FormKeys::GROUP_ADMIN);
     }
 
     public function ProcessDataRequest($dataRequest)
@@ -275,19 +278,28 @@ class ManageGroupsPage extends ActionPage implements IManageGroupsPage
         $this->Set('Schedules', $schedules);
     }
 
-    public function GetGroupAdminIds()
+    /**
+     * @return int[]
+     */
+    public function GetGroupAdminIds(): array
     {
-        return $this->GetForm(FormKeys::GROUP_ID);
+        return $this->GetFormIntList(key: FormKeys::GROUP_ID);
     }
 
-    public function GetResourceAdminIds()
+    /**
+     * @return int[]
+     */
+    public function GetResourceAdminIds(): array
     {
-        return $this->GetForm(FormKeys::RESOURCE_ID);
+        return $this->GetFormIntList(key: FormKeys::RESOURCE_ID);
     }
 
-    public function GetScheduleAdminIds()
+    /**
+     * @return int[]
+     */
+    public function GetScheduleAdminIds(): array
     {
-        return $this->GetForm(FormKeys::SCHEDULE_ID);
+        return $this->GetFormIntList(key: FormKeys::SCHEDULE_ID);
     }
 
     public function Export($groups, $users, $permissionsWrite, $permissionsRead)

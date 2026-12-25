@@ -46,10 +46,7 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
      */
     private $userRepository;
 
-    /**
-     * @var ResourceRepository
-     */
-    private $resourceRepository;
+    private IResourceRepository $resourceRepository;
 
     /**
      * @var PasswordEncryption
@@ -113,16 +110,13 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
         $this->manageUsersService = $manageUsersService;
     }
 
-    /**
-     * @param ResourceRepository $resourceRepository
-     */
-    public function SetResourceRepository($resourceRepository)
+    public function SetResourceRepository(IResourceRepository $resourceRepository): void
     {
         $this->resourceRepository = $resourceRepository;
     }
 
     /**
-     * @param UserRepository $userRepository
+     * @param IUserRepository $userRepository
      */
     public function SetUserRepository($userRepository)
     {
@@ -131,7 +125,7 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     /**
      * @param IManageUsersPage $page
-     * @param UserRepository $userRepository
+     * @param IUserRepository $userRepository
      * @param IResourceRepository $resourceRepository
      * @param PasswordEncryption $passwordEncryption
      * @param IManageUsersService $manageUsersService
@@ -180,22 +174,28 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function PageLoad()
     {
+        $this->LoadUsers(pageNumber: $this->page->GetPageNumber(), pageSize: $this->page->GetPageSize());
+    }
+
+    /**
+     * Binds the user list and the data the page needs alongside it.
+     * Null page number and size load every matching user.
+     */
+    private function LoadUsers(?int $pageNumber, ?int $pageSize): void
+    {
         if ($this->page->GetUserId() != null) {
             $userList = $this->userRepository->GetList(
-                1,
-                1,
-                null,
-                null,
-                new SqlFilterEquals(ColumnNames::USER_ID, $this->page->GetUserId())
+                pageNumber: 1,
+                pageSize: 1,
+                filter: new SqlFilterEquals(ColumnNames::USER_ID, $this->page->GetUserId())
             );
         } else {
             $userList = $this->userRepository->GetList(
-                $this->page->GetPageNumber(),
-                null,
-                $this->page->GetSortField(),
-                $this->page->GetSortDirection(),
-                null,
-                $this->page->GetFilterStatusId()
+                pageNumber: $pageNumber,
+                pageSize: $pageSize,
+                sortField: $this->page->GetSortField(),
+                sortDirection: $this->page->GetSortDirection(),
+                accountStatus: $this->page->GetFilterStatusId()
             );
         }
 
@@ -256,7 +256,8 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
         $extraAttributes = [
             UserAttribute::Organization => $this->page->GetOrganization(),
             UserAttribute::Phone => $this->page->GetPhone(),
-            UserAttribute::Position => $this->page->GetPosition()];
+            UserAttribute::Position => $this->page->GetPosition()
+        ];
 
         $user = $this->manageUsersService->AddUser(
             $this->page->GetUserName(),
@@ -300,7 +301,8 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
         $extraAttributes = [
             UserAttribute::Organization => $this->page->GetOrganization(),
             UserAttribute::Phone => $this->page->GetPhone(),
-            UserAttribute::Position => $this->page->GetPosition()];
+            UserAttribute::Position => $this->page->GetPosition()
+        ];
 
         $this->manageUsersService->UpdateUser(
             $this->page->GetUserId(),
@@ -366,7 +368,16 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
 
     public function ChangeAttribute()
     {
-        $this->manageUsersService->ChangeAttribute($this->page->GetUserId(), $this->GetInlineAttributeValue());
+        $userId = $this->page->GetUserId();
+
+        $attributeValue = $this->GetInlineAttributeValue();
+        if ($attributeValue === null) {
+            Log::Debug('Not changing attributes, the submitted attribute name or value is not usable. UserId=%s', $userId);
+
+            return;
+        }
+
+        $this->manageUsersService->ChangeAttribute($userId, $attributeValue);
     }
 
     public function ExportUsers()
@@ -378,7 +389,7 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
             return;
         }
 
-        $this->PageLoad();
+        $this->LoadUsers(pageNumber: null, pageSize: null);
         $this->page->ShowExportCsv();
     }
 
@@ -421,15 +432,15 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
         return $attributes;
     }
 
-    private function GetInlineAttributeValue()
+    /**
+     * @return AttributeValue|null null when the submitted attribute name or value is not usable
+     */
+    private function GetInlineAttributeValue(): ?AttributeValue
     {
-        $value = $this->page->GetValue();
-        if (is_array($value)) {
-            $value = $value[0];
-        }
-        $id = str_replace(FormKeys::ATTRIBUTE_PREFIX, '', $this->page->GetName());
-
-        return new AttributeValue($id, $value);
+        return AttributeFormParser::GetInlineAttributeValue(
+            name: $this->page->GetName(),
+            value: $this->page->GetValue(),
+        );
     }
 
     protected function LoadValidators($action)
@@ -752,7 +763,17 @@ class ManageUsersPresenter extends ActionPresenter implements IManageUsersPresen
         }
 
         $emailList = $this->page->GetInvitedEmails();
-        $emails = preg_split('/[,;\s\n]+/', $emailList);
+        if (!is_string($emailList)) {
+            Log::Debug('Not inviting users, no email list was submitted');
+
+            return;
+        }
+
+        $emails = preg_split(
+            pattern: '/[,;\s\n]+/',
+            subject: $emailList,
+            flags: PREG_SPLIT_NO_EMPTY,
+        );
         foreach ($emails as $email) {
             ServiceLocator::GetEmailService()->Send(new InviteUserEmail(trim($email), ServiceLocator::GetServer()->GetUserSession()));
         }

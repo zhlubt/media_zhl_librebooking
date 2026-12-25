@@ -11,10 +11,7 @@ class NotificationPreferencesPresenter
      */
     private $page;
 
-    /**
-     * @var UserRepository
-     */
-    private $userRepository;
+    private IUserRepository $userRepository;
 
     public function __construct(INotificationPreferencesPage $page, IUserRepository $userRepository)
     {
@@ -31,6 +28,7 @@ class NotificationPreferencesPresenter
         $user = $this->userRepository->LoadById($userSession->UserId);
 
         if ($this->page->IsPostBack()) {
+            $this->page->EnforceCSRFCheck();
             $this->UpdateProfile($user);
             $this->page->SetPreferencesSaved(true);
         }

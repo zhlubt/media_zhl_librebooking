@@ -27,7 +27,7 @@ function Reservation(opts) {
     inviteeList: $('#inviteeList'),
     inviteeAutocomplete: $('#inviteeAutocomplete'),
     guestDialogPrompt: $('#promptForGuests'),
-    inviteeGuestDialog: $('#inviteeGuestDialog'),
+    inviteeGuestDialog: document.getElementById('inviteeGuestDialog'),
     guestEmail: $('#txtGuestEmail'),
     addGuestButton: $('#btnAddGuest'),
 
@@ -58,7 +58,7 @@ function Reservation(opts) {
 
     reservationForm: $('#form-reservation'),
 
-    emailReservationPrompt: $('#emailReservationPrompt'),
+    emailReservationPrompt: document.getElementById('emailReservationPrompt'),
     sendReservationButton: $('#btnSendReservation'),
     btnSendEmail: $('.btnSendEmail'),
     emailUserAutocomplete: $('#emailUserAutocomplete'),
@@ -90,7 +90,7 @@ function Reservation(opts) {
 
     SetUpAdHocEmail();
 
-    $('#dialogResourceGroups').on('show.bs.modal', function (e) {
+    elements.resourceGroupsDialog[0]?.addEventListener('show.bs.modal', function (e) {
       InitializeAdditionalResources();
       return true;
     });
@@ -105,12 +105,12 @@ function Reservation(opts) {
     elements.accessoriesConfirm.click(function (e) {
       e.preventDefault();
       AddAccessories();
-      elements.accessoriesDialog.modal('hide');
+      setDialogVisible(elements.accessoriesDialog, false);
     });
 
     elements.accessoriesCancel.click(function (e) {
       e.preventDefault();
-      elements.accessoriesDialog.modal('hide');
+      setDialogVisible(elements.accessoriesDialog, false);
     });
 
     elements.printButton.click(function (e) {
@@ -134,7 +134,7 @@ function Reservation(opts) {
     });
 
     $('.btnClearAddResources').click(function () {
-      elements.resourceGroupsDialog.modal('hide');
+      setDialogVisible(elements.resourceGroupsDialog, false);
     });
 
     elements.addResourcesConfirm.click(function () {
@@ -155,18 +155,18 @@ function Reservation(opts) {
 
     $('.triggerDeletePrompt').click(function (e) {
       e.preventDefault();
-      elements.deleteButtonPrompt.modal('show');
+      setDialogVisible(elements.deleteButtonPrompt, true);
     });
 
     $('.cancelDelete, .confirmDelete').click(function (e) {
       e.preventDefault();
-      elements.deleteButtonPrompt.modal('hide');
+      setDialogVisible(elements.deleteButtonPrompt, false);
     });
 
     $('#btnWaitList')
       .unbind()
       .click(function () {
-        $('#wait-box').modal('show');
+        setDialogVisible('#wait-box', true);
         JoinWaitList();
       });
 
@@ -187,7 +187,7 @@ function Reservation(opts) {
 
     LoadCustomAttributes();
 
-    elements.accessoriesDialog.on('shown.bs.modal', function () {
+    elements.accessoriesDialog[0]?.addEventListener('shown.bs.modal', function () {
       $(this).find('input[type="number"]').first().focus();
     });
   };
@@ -201,12 +201,11 @@ function Reservation(opts) {
   }
 
   Reservation.prototype.preSubmit = function (formData, jqForm, options) {
-    $('#wait-box').modal('show');
+    setDialogVisible('#wait-box', true);
 
     $('#creatingNotification').find('h3').addClass('d-none');
     $('#createUpdateMessage').removeClass('d-none');
     $('#result').addClass('d-none');
-    //$('#creatingNotification').show();
 
     return true;
   };
@@ -217,13 +216,15 @@ function Reservation(opts) {
 
   function SetUpAdHocEmail() {
     function AddUserToEmail(display, val) {
-      var existing = elements.emailReservationList.find(':input[value="' + val + '"]');
+      var existing = elements.emailReservationList.find(':input').filter(function () {
+        return $(this).val() === val;
+      });
       if (existing.length != 0) {
         return;
       }
       var div = $('<div class="emailAddress"/>');
-      div.append($('<span class="bi bi-x-lg text-danger icon remove"></span> <span>' + display + '</span>'));
-      div.append($('<input type="hidden" name="email[]" value="' + val + '"/>'));
+      div.append($('<span class="bi bi-x-lg text-danger icon remove"></span>'), ' ', $('<span/>').text(display));
+      div.append($('<input type="hidden" name="email[]"/>').val(val));
       elements.emailReservationList.append(div);
       elements.emailUserAutocomplete.val('');
     }
@@ -232,7 +233,7 @@ function Reservation(opts) {
       e.preventDefault();
       elements.emailUserAutocomplete.val('');
       elements.emailReservationList.empty();
-      elements.emailReservationPrompt.modal('show');
+      setDialogVisible(elements.emailReservationPrompt, true);
     });
 
     elements.emailUserAutocomplete.keyup(function (e) {
@@ -265,7 +266,7 @@ function Reservation(opts) {
         return options.emailUrl;
       },
       function (data) {
-        elements.emailReservationPrompt.modal('hide');
+        setDialogVisible(elements.emailReservationPrompt, false);
       }
     );
   }
@@ -517,7 +518,7 @@ function Reservation(opts) {
     });
 
     WireUpResourceDetailPopups();
-    elements.resourceGroupsDialog.modal('hide');
+    setDialogVisible(elements.resourceGroupsDialog, false);
     onResourcesChanged();
   };
 
@@ -698,7 +699,6 @@ function Reservation(opts) {
         var retryParams = $('#retryParams');
         $('#retrySubmitParams').empty().append(retryParams.find('input'));
         retryParams.empty();
-        //CloseSaveDialog();
         elements.reservationForm.submit();
       });
 
@@ -707,12 +707,11 @@ function Reservation(opts) {
   };
 
   var CloseSaveDialog = function () {
-    $('#wait-box').modal('hide');
+    setDialogVisible('#wait-box', false);
   };
 
   var JoinWaitList = function () {
     $('#result').addClass('d-none');
-    //$('#creatingNotification').show();
     $('#joiningWaitingList').removeClass('d-none');
 
     ajaxPost(elements.reservationForm, opts.waitlistUrl, null, function (data) {
@@ -741,7 +740,7 @@ function Reservation(opts) {
     $('.btnCheckin').click(function () {
       $('#creatingNotification').find('h3').addClass('d-none');
       $('#checkingInMessage').removeClass('d-none');
-      $('#wait-box').modal('show');
+      setDialogVisible('#wait-box', true);
 
       ajaxPost(elements.reservationForm, opts.checkinUrl, null, function (data) {
         $('#result').html(data);
@@ -752,7 +751,7 @@ function Reservation(opts) {
     $('.btnCheckout').click(function () {
       $('#creatingNotification').find('h3').addClass('d-none');
       $('#checkingOutMessage').removeClass('d-none');
-      $('#wait-box').modal('show');
+      setDialogVisible('#wait-box', true);
 
       ajaxPost(elements.reservationForm, opts.checkoutUrl, null, function (data) {
         $('#result').html(data);
@@ -765,11 +764,11 @@ function Reservation(opts) {
     $('#updateButtons')
       .find('button')
       .click(function () {
-        $('#updateButtons').modal('hide');
+        setDialogVisible('#updateButtons', false);
       });
 
     $('.prompt').click(function () {
-      $('#updateButtons').modal('show');
+      setDialogVisible('#updateButtons', true);
     });
   };
 
@@ -1043,7 +1042,7 @@ function Reservation(opts) {
 
     elements.guestDialogPrompt.click(function (e) {
       e.preventDefault();
-      elements.inviteeGuestDialog.modal('show');
+      setDialogVisible(elements.inviteeGuestDialog, true);
     });
 
     elements.addGuestButton.click(function (e) {
@@ -1256,7 +1255,7 @@ function Reservation(opts) {
 
     $('#changeUserDialog').on('click', '.add', function () {
       changeUser.chooseUser($(this).attr('userId'), $(this).text(), $(this).attr('availableCredits'));
-      $('#changeUserDialog').modal('hide');
+      setDialogVisible('#changeUserDialog', false);
     });
   };
 
@@ -1290,22 +1289,21 @@ function Reservation(opts) {
           allUserList = data;
           $.map(allUserList, function (item) {
             items.push(
-              '<div><a href="#" class="add link-primary" title="Add" userId="' +
-                item.Id +
-                '" availableCredits="' +
-                item.CurrentCreditCount +
-                '">' +
-                item.DisplayName +
-                '</a></div>'
+              $('<div/>').append(
+                $('<a href="#" class="add link-primary" title="Add"/>')
+                  .attr('userId', item.Id)
+                  .attr('availableCredits', item.CurrentCreditCount)
+                  .text(item.DisplayName)
+              )
             );
           });
 
-          $('<div/>', { class: 'no-style', html: items.join('') }).appendTo(listElement);
+          $('<div/>', { class: 'no-style' }).append(items).appendTo(listElement);
         },
       });
     }
 
-    dialogElement.modal('show');
+    setDialogVisible(dialogElement, true);
   };
 
   Reservation.prototype.addParticipant = function (name, userId) {
@@ -1332,23 +1330,36 @@ function Reservation(opts) {
     elements.participantBadge.text(elements.participantList.children().length);
   }
 
+  function buildRemoveLink() {
+    return $('<a href="#" class="remove"><span class="bi bi-x-lg text-danger"></span></a>');
+  }
+
+  function buildUserItem(name, userId, inputName) {
+    return $('<div class="user"/>').append(
+      buildRemoveLink(),
+      ' ',
+      $('<a href="#" class="bindableUser link-primary"/>').attr('data-userid', userId).text(name),
+      $('<input type="hidden" class="id"/>').attr('name', inputName).val(userId)
+    );
+  }
+
+  function buildGuestItem(emailAddress, inputName) {
+    // guestLabel is a trusted translation and may contain HTML entities
+    return $('<div class="user"/>').append(
+      buildRemoveLink(),
+      ' ',
+      document.createTextNode(emailAddress + ' '),
+      opts.guestLabel,
+      $('<input type="hidden" class="id"/>').attr('name', inputName).val(emailAddress)
+    );
+  }
+
   participation.addInvitee = function (name, userId) {
     if ($.inArray(userId, participation.addedUsers) >= 0) {
       return;
     }
 
-    var item =
-      '<div class="user">' +
-      '<a href="#" class="remove"><span class="bi bi-x-lg text-danger"></span></a> <a href="#" class="bindableUser link-primary" data-userid="' +
-      userId +
-      '">' +
-      name +
-      '</a><input type="hidden" class="id" name="invitationList[]" value="' +
-      userId +
-      '" />' +
-      '</div>';
-
-    elements.inviteeList.append(item);
+    elements.inviteeList.append(buildUserItem(name, userId, 'invitationList[]'));
     $('.bindableUser').bindUserDetails();
     participation.addedUsers.push(userId);
     updateInviteeCount();
@@ -1359,18 +1370,7 @@ function Reservation(opts) {
       return;
     }
 
-    var item =
-      '<div class="user">' +
-      '<a href="#" class="remove"><span class="bi bi-x-lg text-danger"></span></a> ' +
-      emailAddress +
-      ' ' +
-      opts.guestLabel +
-      '<input type="hidden" class="id" name="guestInvitationList[]" value="' +
-      emailAddress +
-      '" />' +
-      '</div>';
-
-    elements.inviteeList.append(item);
+    elements.inviteeList.append(buildGuestItem(emailAddress, 'guestInvitationList[]'));
 
     participation.addedUsers.push(emailAddress);
     updateInviteeCount();
@@ -1381,18 +1381,7 @@ function Reservation(opts) {
       return;
     }
 
-    var item =
-      '<div class="user">' +
-      '<a href="#" class="remove"><span class="bi bi-x-lg text-danger"></span></a> <a href="#" class="bindableUser link-primary" data-userid="' +
-      userId +
-      '">' +
-      name +
-      '</a><input type="hidden" class="id" name="participantList[]" value="' +
-      userId +
-      '" />' +
-      '</div>';
-
-    elements.participantList.append(item);
+    elements.participantList.append(buildUserItem(name, userId, 'participantList[]'));
     $('.bindableUser').bindUserDetails();
     participation.addedUsers.push(userId);
     updateParticipantCount();
@@ -1403,18 +1392,7 @@ function Reservation(opts) {
       return;
     }
 
-    var item =
-      '<div class="user">' +
-      '<a href="#" class="remove"><span class="bi bi-x-lg text-danger"></span></a> ' +
-      emailAddress +
-      ' ' +
-      opts.guestLabel +
-      '<input type="hidden" class="id" name="guestParticipationList[]" value="' +
-      emailAddress +
-      '" />' +
-      '</div>';
-
-    elements.participantList.append(item);
+    elements.participantList.append(buildGuestItem(emailAddress, 'guestParticipationList[]'));
 
     participation.addedUsers.push(emailAddress);
     updateParticipantCount();
@@ -1436,6 +1414,18 @@ function Reservation(opts) {
     updateInviteeCount();
   };
 
+  function buildAddItem(idAttribute, id, name) {
+    return $('<div/>').append(
+      $('<a href="#" class="add link-dark link-underline-opacity-0" title="Add"/>')
+        .attr(idAttribute, id)
+        .append(
+          $('<span class="bi bi-plus-square-fill text-success icon"></span>'),
+          ' ',
+          $('<span class="name"/>').text(name)
+        )
+    );
+  }
+
   participation.showAllUsersToAdd = function (dialogElement) {
     var allUserList;
     var listElement = dialogElement.find('.modal-body');
@@ -1449,23 +1439,16 @@ function Reservation(opts) {
           allUserList = data;
           $.map(allUserList, function (item) {
             if (item.Id != _ownerId) {
-              items.push(
-                '<div><a href="#" class="add link-dark link-underline-opacity-0" title="Add" user-id="' +
-                  item.Id +
-                  '">' +
-                  '<span class="bi bi-plus-square-fill text-success icon"></span> <span class="name">' +
-                  item.DisplayName +
-                  '</span></a></div>'
-              );
+              items.push(buildAddItem('user-id', item.Id, item.DisplayName));
             }
           });
 
-          $('<div/>', { class: 'no-style', html: items.join('') }).appendTo(listElement);
+          $('<div/>', { class: 'no-style' }).append(items).appendTo(listElement);
         },
       });
     }
 
-    dialogElement.modal('show');
+    setDialogVisible(dialogElement, true);
   };
 
   participation.showAllGroupsToAdd = function (dialogElement) {
@@ -1480,22 +1463,15 @@ function Reservation(opts) {
         success: function (data) {
           allGroupList = data;
           $.map(allGroupList, function (item) {
-            items.push(
-              '<div><a href="#" class="add link-dark link-underline-opacity-0" title="Add" group-id="' +
-                item.Id +
-                '">' +
-                '<span class="bi bi-plus-square-fill text-success icon"></span> <span class="name">' +
-                item.Name +
-                '</span></a></div>'
-            );
+            items.push(buildAddItem('group-id', item.Id, HtmlDecode(item.Name)));
           });
 
-          $('<div/>', { class: 'no-style', html: items.join('') }).appendTo(listElement);
+          $('<div/>', { class: 'no-style' }).append(items).appendTo(listElement);
         },
       });
     }
 
-    dialogElement.modal('show');
+    setDialogVisible(dialogElement, true);
   };
 
   participation.addGroupUsers = function (groupId, addUserCallback) {

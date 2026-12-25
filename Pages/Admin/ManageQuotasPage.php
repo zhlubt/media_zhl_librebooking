@@ -31,39 +31,24 @@ interface IManageQuotasPage extends IActionPage
     public function BindQuotas($quotas);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetDuration();
 
-    /**
-     * @return float
-     */
-    public function GetLimit();
+    public function GetLimit(): ?float;
+
+    public function GetResourceId(): ?int;
+
+    public function GetGroupId(): ?int;
 
     /**
-     * @return int
-     */
-    public function GetResourceId();
-
-    /**
-     * @return int
-     */
-    public function GetGroupId();
-
-    /**
-     * @return string
+     * @return string|null
      */
     public function GetUnit();
 
-    /**
-     * @return int
-     */
-    public function GetQuotaId();
+    public function GetQuotaId(): ?int;
 
-    /**
-     * @return int
-     */
-    public function GetScheduleId();
+    public function GetScheduleId(): ?int;
 
     /**
      * @return bool
@@ -71,12 +56,12 @@ interface IManageQuotasPage extends IActionPage
     public function GetEnforcedAllDay();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetEnforcedStartTime();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetEnforcedEndTime();
 
@@ -91,7 +76,7 @@ interface IManageQuotasPage extends IActionPage
     public function GetEnforcedDays();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetScope();
 }
@@ -180,60 +165,39 @@ class ManageQuotasPage extends ActionPage implements IManageQuotasPage
         $this->Set('Quotas', $quotas);
     }
 
-    /**
-     * @return string
-     */
-    public function GetDuration()
+    public function GetDuration(): ?string
     {
-        return $this->GetForm(FormKeys::DURATION);
+        return $this->GetFormString(key: FormKeys::DURATION);
     }
 
-    /**
-     * @return string
-     */
-    public function GetLimit()
+    public function GetLimit(): ?float
     {
-        return $this->GetForm(FormKeys::LIMIT);
+        return $this->GetFormFloat(key: FormKeys::LIMIT);
     }
 
-    /**
-     * @return int
-     */
-    public function GetResourceId()
+    public function GetResourceId(): ?int
     {
-        return $this->GetForm(FormKeys::RESOURCE_ID);
+        return $this->GetFormInt(key: FormKeys::RESOURCE_ID);
     }
 
-    /**
-     * @return int
-     */
-    public function GetGroupId()
+    public function GetGroupId(): ?int
     {
-        return $this->GetForm(FormKeys::GROUP);
+        return $this->GetFormInt(key: FormKeys::GROUP);
     }
 
-    /**
-     * @return string
-     */
-    public function GetUnit()
+    public function GetUnit(): ?string
     {
-        return $this->GetForm(FormKeys::UNIT);
+        return $this->GetFormString(key: FormKeys::UNIT);
     }
 
-    /**
-     * @return int
-     */
-    public function GetQuotaId()
+    public function GetQuotaId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::QUOTA_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::QUOTA_ID);
     }
 
-    /**
-     * @return int
-     */
-    public function GetScheduleId()
+    public function GetScheduleId(): ?int
     {
-        return $this->GetForm(FormKeys::SCHEDULE_ID);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_ID);
     }
 
     public function ProcessDataRequest($dataRequest)
@@ -251,20 +215,14 @@ class ManageQuotasPage extends ActionPage implements IManageQuotasPage
         return !empty($allDay);
     }
 
-    /**
-     * @return string
-     */
-    public function GetEnforcedStartTime()
+    public function GetEnforcedStartTime(): ?string
     {
-        return $this->GetForm(FormKeys::BEGIN_TIME);
+        return $this->GetFormString(key: FormKeys::BEGIN_TIME);
     }
 
-    /**
-     * @return string
-     */
-    public function GetEnforcedEndTime()
+    public function GetEnforcedEndTime(): ?string
     {
-        return $this->GetForm(FormKeys::END_TIME);
+        return $this->GetFormString(key: FormKeys::END_TIME);
     }
 
     /**
@@ -291,11 +249,8 @@ class ManageQuotasPage extends ActionPage implements IManageQuotasPage
         return $days;
     }
 
-    /**
-     * @return string
-     */
-    public function GetScope()
+    public function GetScope(): ?string
     {
-        return $this->GetForm(FormKeys::QUOTA_SCOPE);
+        return $this->GetFormString(key: FormKeys::QUOTA_SCOPE);
     }
 }

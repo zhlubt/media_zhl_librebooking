@@ -10,7 +10,7 @@ class AdLdapWrapper implements IActiveDirectory
     private $options;
 
     /**
-     * @var adLdap|null
+     * @var adLDAP|null
      */
     private $ldap;
 
@@ -30,25 +30,17 @@ class AdLdapWrapper implements IActiveDirectory
         $options = $this->options->AdLdapOptions();
 
         while (!$connected && $attempts < count($hosts)) {
+            $host = $hosts[$attempts];
             try {
-                $host = $hosts[$attempts];
                 Log::Debug('ActiveDirectory - Trying to connect to host %s', $host);
                 $options['domain_controllers'] = [$host];
                 $attempts++;
-                $this->ldap = new adLdap($options);
+                $this->ldap = new adLDAP($options);
                 $connected = true;
 
-                if ($connected) {
-                    Log::Debug('ActiveDirectory - Connection succeeded to host %s', $host);
-                } else {
-                    Log::Debug(
-                        'ActiveDirectory - Connection failed to host %s. Reason %s',
-                        $host,
-                        $this->ldap->getLastError()
-                    );
-                }
+                Log::Debug('ActiveDirectory - Connection succeeded to host %s', $host);
             } catch (Exception $ex) {
-                Log::Error($ex);
+                Log::Error('ActiveDirectory - Connection to host %s failed: %s', $host, $ex);
                 throw($ex);
             }
         }
@@ -72,13 +64,7 @@ class AdLdapWrapper implements IActiveDirectory
 
             if ($this->options->HasRequiredGroups()) {
                 $groups = $this->ldap->user()->groups($username);
-                $groupList = [];
-                if (!empty($groups) && !is_array($groups)) {
-                    $groupList = explode(',', strtolower($groups));
-                }
-                if (is_array($groups)) {
-                    $groupList = $groups;
-                }
+                $groupList = is_array(value: $groups) ? $groups : [];
 
                 $requiredGroups = $this->options->RequiredGroups();
                 $authenticated = false;

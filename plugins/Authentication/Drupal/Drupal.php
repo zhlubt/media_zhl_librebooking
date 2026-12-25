@@ -1,7 +1,6 @@
 <?php
 
 require_once(ROOT_DIR . 'plugins/Authentication/Drupal/DrupalConfigKeys.php');
-require_once(ROOT_DIR . 'plugins/Authentication/Drupal/Drupal.config.php');
 require_once(ROOT_DIR . 'lib/Application/Authentication/namespace.php');
 require_once(ROOT_DIR . 'lib/Database/MySQL/namespace.php');
 
@@ -46,7 +45,6 @@ class Drupal extends Authentication implements IAuthentication
     public function __construct(IAuthentication $authentication)
     {
         $drupal_config_path = dirname(__FILE__) . '/Drupal.config.php';
-        require_once($drupal_config_path);
 
         $config = Configuration::Instance();
         $config->Register(
@@ -58,6 +56,9 @@ class Drupal extends Authentication implements IAuthentication
         );
 
         $drupalDir = $config->File('DRUPAL')->GetKey(DrupalConfigKeys::DRUPAL_ROOT_DIR);
+        // Drupal's settings.php fills in $databases
+        /** @var array<string, array<string, array<string, mixed>>> $databases */
+        $databases = [];
         require_once($drupalDir . '/sites/default/settings.php');
 
         $this->db = $databases['default']['default'];

@@ -10,23 +10,20 @@ interface IManageResourceTypesPage extends IActionPage
      */
     public function BindResourceTypes($types);
 
-    /**
-     * @return int
-     */
-    public function GetId();
+    public function GetId(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetResourceTypeName();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetName();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetDescription();
 
@@ -38,7 +35,7 @@ interface IManageResourceTypesPage extends IActionPage
     /**
      * @param CustomAttribute[] $attributeList
      */
-    public function BindAttributeList($attributeList);
+    public function BindAttributeList(array $attributeList): void;
 
     /**
      * @param ResourceTypeJson[] $resourceTypes
@@ -46,7 +43,7 @@ interface IManageResourceTypesPage extends IActionPage
     public function SetResourceTypesJson($resourceTypes);
 
     /**
-     * @return string
+     * @return string|array|null
      */
     public function GetValue();
 }
@@ -100,25 +97,19 @@ class ManageResourceTypesPage extends ActionPage implements IManageResourceTypes
         $this->Set('ResourceTypes', $types);
     }
 
-    /**
-     * @return string
-     */
-    public function GetResourceTypeName()
+    public function GetResourceTypeName(): ?string
     {
-        return $this->GetForm(FormKeys::RESOURCE_TYPE_NAME);
+        return $this->GetFormString(key: FormKeys::RESOURCE_TYPE_NAME);
     }
 
-    public function GetName()
+    public function GetName(): ?string
     {
-        return $this->GetForm(FormKeys::NAME);
+        return $this->GetFormString(key: FormKeys::NAME);
     }
 
-    /**
-     * @return string
-     */
-    public function GetDescription()
+    public function GetDescription(): ?string
     {
-        return $this->GetForm(FormKeys::RESOURCE_TYPE_DESCRIPTION);
+        return $this->GetFormString(key: FormKeys::RESOURCE_TYPE_DESCRIPTION);
     }
 
     /**
@@ -130,21 +121,18 @@ class ManageResourceTypesPage extends ActionPage implements IManageResourceTypes
     }
 
     /**
-     * @param IEntityAttributeList $attributeList
+     * @param CustomAttribute[] $attributeList
      */
-    public function BindAttributeList($attributeList)
+    public function BindAttributeList(array $attributeList): void
     {
         $this->Set('AttributeList', $attributeList);
     }
 
-    /**
-     * @return int
-     */
-    public function GetId()
+    public function GetId(): ?int
     {
-        $id = $this->GetQuerystring(QueryStringKeys::RESOURCE_TYPE_ID);
+        $id = $this->GetQuerystringInt(key: QueryStringKeys::RESOURCE_TYPE_ID);
         if (empty($id)) {
-            $id = $this->GetForm(FormKeys::PK);
+            $id = $this->GetFormInt(key: FormKeys::PK);
         }
 
         return $id;

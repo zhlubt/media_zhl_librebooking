@@ -14,24 +14,18 @@ interface IManageBlackoutsPage extends IPageable, IActionPage, IRepeatOptionsCom
     public function BindBlackouts($blackouts);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetStartDate();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetEndDate();
 
-    /**
-     * @return int
-     */
-    public function GetScheduleId();
+    public function GetScheduleId(): ?int;
 
-    /**
-     * @return int
-     */
-    public function GetResourceId();
+    public function GetResourceId(): ?int;
 
     /**
      * @param Date $date |null
@@ -69,13 +63,10 @@ interface IManageBlackoutsPage extends IPageable, IActionPage, IRepeatOptionsCom
      */
     public function BindResources($resources);
 
-    /**
-     * @return int
-     */
-    public function GetDeleteBlackoutId();
+    public function GetDeleteBlackoutId(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetDeleteScope();
 
@@ -91,65 +82,55 @@ interface IManageBlackoutsPage extends IPageable, IActionPage, IRepeatOptionsCom
      */
     public function GetApplyBlackoutToAllResources();
 
-    /**
-     * @return int
-     */
-    public function GetBlackoutScheduleId();
+    public function GetBlackoutScheduleId(): ?int;
 
-    /**
-     * @return int
-     */
-    public function GetBlackoutResourceId();
+    public function GetBlackoutResourceId(): ?int;
 
     /**
      * @return int[]
      */
-    public function GetBlackoutResourceIds();
+    public function GetBlackoutResourceIds(): array;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetBlackoutStartDate();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetBlackoutStartTime();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetBlackoutEndDate();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetBlackoutEndTime();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetBlackoutTitle();
 
     /**
-     * @return string|ReservationConflictResolution
+     * @return string|ReservationConflictResolution|null
      */
     public function GetBlackoutConflictAction();
 
-    /**
-     * @return int
-     */
-    public function GetBlackoutId();
+    public function GetBlackoutId(): ?int;
 
     /**
-     * @return string
+     * @return string|null SeriesUpdateScope::ThisInstance or
+     *     SeriesUpdateScope::FullSeries; the full series when the field is
+     *     omitted or blank; null for anything else
      */
     public function GetSeriesUpdateScope();
 
-    /**
-     * @return int
-     */
-    public function GetUpdateBlackoutId();
+    public function GetUpdateBlackoutId(): ?int;
 
     /**
      * @param bool $wasAddedSuccessfully
@@ -182,6 +163,12 @@ interface IManageBlackoutsPage extends IPageable, IActionPage, IRepeatOptionsCom
         $conflictingBlackouts,
         $timezone
     );
+
+    /**
+     * Reports that a delete was rejected. A successful delete has an empty
+     * response, so without this the caller could not tell the two apart.
+     */
+    public function ShowDeleteRejected(): void;
 
     /**
      * @param int[] $blackoutResourceIds
@@ -245,11 +232,13 @@ interface IManageBlackoutsPage extends IPageable, IActionPage, IRepeatOptionsCom
     /**
      * @return int[]
      */
-    public function GetDeletedBlackoutIds();
+    public function GetDeletedBlackoutIds(): array;
 }
 
 class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
 {
+    private const HTTP_BAD_REQUEST = 400;
+
     /**
      * @var ManageBlackoutsPresenter
      */
@@ -342,25 +331,24 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         $this->Display('Admin/Blackouts/manage_blackouts_response.tpl');
     }
 
+    public function ShowDeleteRejected(): void
+    {
+        http_response_code(self::HTTP_BAD_REQUEST);
+    }
+
     public function BindBlackouts($blackouts)
     {
         $this->Set('blackouts', $blackouts);
     }
 
-    /**
-     * @return string
-     */
-    public function GetStartDate()
+    public function GetStartDate(): ?string
     {
-        return $this->server->GetQuerystring(QueryStringKeys::START_DATE);
+        return $this->GetQuerystringString(key: QueryStringKeys::START_DATE);
     }
 
-    /**
-     * @return string
-     */
-    public function GetEndDate()
+    public function GetEndDate(): ?string
     {
-        return $this->server->GetQuerystring(QueryStringKeys::END_DATE);
+        return $this->GetQuerystringString(key: QueryStringKeys::END_DATE);
     }
 
     /**
@@ -381,20 +369,14 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         $this->Set('EndDate', $date);
     }
 
-    /**
-     * @return int
-     */
-    public function GetScheduleId()
+    public function GetScheduleId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::SCHEDULE_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::SCHEDULE_ID);
     }
 
-    /**
-     * @return int
-     */
-    public function GetResourceId()
+    public function GetResourceId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::RESOURCE_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::RESOURCE_ID);
     }
 
     /**
@@ -447,20 +429,14 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         $this->pageablePage->BindPageInfo($pageInfo);
     }
 
-    /**
-     * @return string
-     */
-    public function GetDeleteBlackoutId()
+    public function GetDeleteBlackoutId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::BLACKOUT_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::BLACKOUT_ID);
     }
 
-    /**
-     * @return string
-     */
-    public function GetDeleteScope()
+    public function GetDeleteScope(): ?string
     {
-        return $this->GetForm(FormKeys::SERIES_UPDATE_SCOPE);
+        return $this->GetFormString(key: FormKeys::SERIES_UPDATE_SCOPE);
     }
 
     /**
@@ -472,77 +448,50 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         return isset($applyToSchedule);
     }
 
-    /**
-     * @return int
-     */
-    public function GetBlackoutScheduleId()
+    public function GetBlackoutScheduleId(): ?int
     {
-        return $this->GetForm(FormKeys::SCHEDULE_ID);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_ID);
     }
 
-    /**
-     * @return int
-     */
-    public function GetBlackoutResourceId()
+    public function GetBlackoutResourceId(): ?int
     {
-        return $this->GetForm(FormKeys::RESOURCE_ID);
+        return $this->GetFormInt(key: FormKeys::RESOURCE_ID);
     }
 
-    /**
-     * @return string
-     */
-    public function GetBlackoutStartDate()
+    public function GetBlackoutStartDate(): ?string
     {
-        return $this->GetForm(FormKeys::BEGIN_DATE);
+        return $this->GetFormString(key: FormKeys::BEGIN_DATE);
     }
 
-    /**
-     * @return string
-     */
-    public function GetBlackoutStartTime()
+    public function GetBlackoutStartTime(): ?string
     {
-        return $this->GetForm(FormKeys::BEGIN_TIME);
+        return $this->GetFormString(key: FormKeys::BEGIN_TIME);
     }
 
-    /**
-     * @return string
-     */
-    public function GetBlackoutEndDate()
+    public function GetBlackoutEndDate(): ?string
     {
-        return $this->GetForm(FormKeys::END_DATE);
+        return $this->GetFormString(key: FormKeys::END_DATE);
     }
 
-    /**
-     * @return string
-     */
-    public function GetBlackoutEndTime()
+    public function GetBlackoutEndTime(): ?string
     {
-        return $this->GetForm(FormKeys::END_TIME);
+        return $this->GetFormString(key: FormKeys::END_TIME);
     }
 
-    /**
-     * @return string
-     */
-    public function GetBlackoutTitle()
+    public function GetBlackoutTitle(): ?string
     {
-        return $this->GetForm(FormKeys::SUMMARY);
+        return $this->GetFormString(key: FormKeys::SUMMARY);
     }
 
-    /**
-     * @return string|ReservationConflictResolution
-     */
-    public function GetBlackoutConflictAction()
+    public function GetBlackoutConflictAction(): ?string
     {
-        return $this->GetForm(FormKeys::CONFLICT_ACTION);
+        return $this->GetFormString(key: FormKeys::CONFLICT_ACTION);
     }
 
 
-    /**
-     * @return int
-     */
-    public function GetBlackoutId()
+    public function GetBlackoutId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::BLACKOUT_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::BLACKOUT_ID);
     }
 
     public function ProcessDataRequest($dataRequest)
@@ -550,14 +499,14 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         // no-op
     }
 
-    public function GetRepeatType()
+    public function GetRepeatType(): ?string
     {
-        return $this->GetForm(FormKeys::REPEAT_OPTIONS);
+        return $this->GetFormString(key: FormKeys::REPEAT_OPTIONS);
     }
 
-    public function GetRepeatInterval()
+    public function GetRepeatInterval(): ?string
     {
-        return $this->GetForm(FormKeys::REPEAT_EVERY);
+        return $this->GetFormString(key: FormKeys::REPEAT_EVERY);
     }
 
     public function GetRepeatWeekdays()
@@ -602,14 +551,14 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         return $days;
     }
 
-    public function GetRepeatMonthlyType()
+    public function GetRepeatMonthlyType(): ?string
     {
-        return $this->GetForm(FormKeys::REPEAT_MONTHLY_TYPE);
+        return $this->GetFormString(key: FormKeys::REPEAT_MONTHLY_TYPE);
     }
 
-    public function GetRepeatTerminationDate()
+    public function GetRepeatTerminationDate(): ?string
     {
-        return $this->GetForm(FormKeys::END_REPEAT_DATE);
+        return $this->GetFormString(key: FormKeys::END_REPEAT_DATE);
     }
 
     public function GetRepeatCustomDates()
@@ -622,15 +571,20 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         return $dates;
     }
 
-    public function GetSeriesUpdateScope()
+    public function GetSeriesUpdateScope(): ?string
     {
-        $scope = $this->GetForm(FormKeys::SERIES_UPDATE_SCOPE);
+        $scope = $this->GetForm(var: FormKeys::SERIES_UPDATE_SCOPE);
 
-        if (empty($scope)) {
-            $scope = SeriesUpdateScope::FullSeries;
+        if ($scope === null || $scope === '') {
+            return SeriesUpdateScope::FullSeries;
         }
 
-        return $scope;
+        // Blackouts are changed one instance at a time or as a whole series.
+        // Any other value, such as a list or the future-instances scope, must
+        // not fall through to either of those.
+        $supportedScopes = [SeriesUpdateScope::ThisInstance, SeriesUpdateScope::FullSeries];
+
+        return in_array(needle: $scope, haystack: $supportedScopes, strict: true) ? $scope : null;
     }
 
     public function SetBlackoutResources($blackoutResourceIds)
@@ -698,34 +652,18 @@ class ManageBlackoutsPage extends ActionPage implements IManageBlackoutsPage
         $this->Set('WasBlackoutFound', $wasFound);
     }
 
-    public function GetBlackoutResourceIds()
+    public function GetBlackoutResourceIds(): array
     {
-        $resources = $this->GetForm(FormKeys::RESOURCE_ID);
-
-        if (is_null($resources)) {
-            return [];
-        }
-
-        if (!is_array($resources)) {
-            return [$resources];
-        }
-
-
-        return $resources;
+        return $this->GetFormIntList(key: FormKeys::RESOURCE_ID);
     }
 
-    public function GetUpdateBlackoutId()
+    public function GetUpdateBlackoutId(): ?int
     {
-        return $this->GetForm(FormKeys::BLACKOUT_INSTANCE_ID);
+        return $this->GetFormInt(key: FormKeys::BLACKOUT_INSTANCE_ID);
     }
 
-    public function GetDeletedBlackoutIds()
+    public function GetDeletedBlackoutIds(): array
     {
-        $ids = $this->GetForm(FormKeys::BLACKOUT_INSTANCE_ID);
-        if (!is_array($ids)) {
-            return [$ids];
-        }
-
-        return $ids;
+        return $this->GetFormIntList(key: FormKeys::BLACKOUT_INSTANCE_ID);
     }
 }

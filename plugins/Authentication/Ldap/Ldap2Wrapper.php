@@ -47,12 +47,10 @@ class Ldap2Wrapper
         }
         if (PEAR::isError($this->ldap)) {
             $message = 'Could not connect to LDAP server. Check your settings in Ldap.config.php : ' . $this->ldap->getMessage();
-            Log::Error($message);
+            Log::Error('%s', $message);
             throw new Exception($message);
         }
 
-        $this->ldap->setOption(LDAP_OPT_REFERRALS, 0);
-        $this->ldap->setOption(LDAP_OPT_PROTOCOL_VERSION, 3);
         return true;
     }
 
@@ -64,7 +62,6 @@ class Ldap2Wrapper
      */
     public function Authenticate($username, $password, $filter)
     {
-        $this->user = null;
         $populated = $this->PopulateUser($username, $filter, $password);
 
         if ($this->user == null) {
@@ -86,8 +83,7 @@ class Ldap2Wrapper
         }
 
         if (PEAR::isError($result)) {
-            $message = 'Could not authenticate user against ldap %s: ' . $result->getMessage();
-            Log::Error($message, $username);
+            Log::Error('Could not authenticate user against ldap %s: %s', $username, $result->getMessage());
         }
         return false;
     }
@@ -110,14 +106,12 @@ class Ldap2Wrapper
         if ($configFilter) {
             $configFilter = Net_LDAP2_Filter::parse($configFilter);
             if (PEAR::isError($configFilter)) {
-                $message = 'Could not parse search filter %s: ' . $configFilter->getMessage();
-                Log::Error($message, $username);
+                Log::Error('Could not parse search filter %s: %s', $username, $configFilter->getMessage());
                 return false;
             }
             $filter = Net_LDAP2_Filter::combine('and', [$filter, $configFilter]);
             if (PEAR::isError($filter)) {
-                $message = 'Could not combine search filters for user %s: ' . $filter->getMessage();
-                Log::Error($message, $username);
+                Log::Error('Could not combine search filters for user %s: %s', $username, $filter->getMessage());
                 return false;
             }
         }
@@ -136,8 +130,7 @@ class Ldap2Wrapper
         $searchResult = $this->ldap->search(null, $filter, $options);
 
         if (PEAR::isError($searchResult)) {
-            $message = 'Could not search ldap for user %s: ' . $searchResult->getMessage();
-            Log::Error($message, $username);
+            Log::Error('Could not search ldap for user %s: %s', $username, $searchResult->getMessage());
             return false;
         }
 
@@ -176,7 +169,6 @@ class Ldap2Wrapper
                     return false;
                 }
             } else {
-                /** @var Net_LDAP2_Entry $entry */
                 $this->user = new LdapUser($currentResult, $this->options->AttributeMapping(), $userGroups);
                 return !empty($this->user->GetEmail());
             }

@@ -36,7 +36,7 @@ class ZhlPasswordUpgradePage extends Page implements ILoginBasePage
         if ($state === null) {
             // Schon angemeldet (z. B. Zurück-Taste nach dem Speichern): kein Hinweis, einfach weiter.
             if ($this->server->GetUserSession()->IsLoggedIn()) {
-                LoginRedirector::Redirect($this);
+                LoginRedirector::Redirect(page: $this, resumeUrl: $this->GetResumeUrl());
                 return;
             }
             $this->Redirect(Pages::LOGIN . '?pwfrist=1');
@@ -116,7 +116,7 @@ class ZhlPasswordUpgradePage extends Page implements ILoginBasePage
 
         $authentication = new WebAuthentication(PluginManager::Instance()->LoadAuthentication(), $this->server);
         $authentication->Login($state['email'], new WebLoginContext(new LoginData(language: Resources::GetInstance()->CurrentLanguage)));
-        LoginRedirector::Redirect($this);
+        LoginRedirector::Redirect(page: $this, resumeUrl: $this->GetResumeUrl());
         return [];
     }
 

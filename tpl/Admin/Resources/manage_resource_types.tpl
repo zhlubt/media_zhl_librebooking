@@ -153,42 +153,8 @@
 	{include file="javascript-includes.tpl" InlineEdit=true DataTable=true}
 	{jsfile src="ajax-helpers.js"}
 	{jsfile src="admin/resource-types.js"}
-	{vendor_js src="jquery-form/3.09/jquery.form-3.09.min.js"}
 	{datatable tableId=$tableId}
 	<script type="text/javascript">
-		function hidePopoversWhenClickAway() {
-			$('body').on('click', function(e) {
-				$('[rel="popover"]').each(function() {
-					if (!$(this).is(e.target) && $(this).has(e.target).length === 0 && $('.popover').has(e
-							.target).length === 0) {
-						$(this).popover('hide');
-					}
-				});
-			});
-		}
-
-		function setUpPopovers() {
-			$('[rel="popover"]').popover({
-				container: 'body',
-				html: true,
-				placement: 'top',
-				content: function() {
-					var popoverId = $(this).data('popover-content');
-					return $(popoverId).html();
-				}
-			}).click(function(e) {
-				e.preventDefault();
-			}).on('show.bs.popover', function() {
-
-			}).on('shown.bs.popover', function() {
-				var trigger = $(this);
-				var popover = trigger.data('bs.popover').tip();
-				popover.find('.editable-cancel').click(function() {
-					trigger.popover('hide');
-				});
-			});
-		}
-
 		function setUpEditables() {
 			$.fn.editable.defaults.mode = 'popup';
 			$.fn.editable.defaults.toggle = 'manual';
@@ -207,8 +173,6 @@
 		}
 
 		$(document).ready(function() {
-			setUpPopovers();
-			hidePopoversWhenClickAway();
 			setUpEditables();
 
 			var opts = {
@@ -227,9 +191,6 @@
 				});
 			{/foreach}
 		});
-
-
-		//$('#add-resource-type-panel').showHidePanel();
 	</script>
 </div>
 

@@ -83,7 +83,7 @@ class ManageUsersPresenterTest extends TestBase
 
         $resourceList = [new FakeBookableResource(1)];
 
-        $attributeList = [new FakeCustomAttribute(1, '1')];
+        $attributeList = [new FakeCustomAttribute(id: 1, isRequiredOk: true)];
 
         $user = new FakeUser();
 
@@ -356,6 +356,34 @@ class ManageUsersPresenterTest extends TestBase
         $this->assertFalse($this->page->_ShowedExportCsv);
     }
 
+    public function testPageLoadRequestsCurrentPage()
+    {
+        $this->page->_PageNumber = 3;
+        $this->page->_PageSize = 20;
+        $this->userRepo->_UserList = new PageableData([]);
+        $this->userRepo->_User = new FakeUser();
+        $this->groupViewRepository->method('GetList')->willReturn(new PageableData([]));
+
+        $this->presenter->PageLoad();
+
+        $this->assertSame([3, 20], $this->userRepo->_GetListPaging);
+    }
+
+    public function testExportUsersLoadsAllUsers()
+    {
+        $this->fakeUser->IsAdmin = true;
+        $this->page->_PageNumber = 3;
+        $this->page->_PageSize = 20;
+        $this->userRepo->_UserList = new PageableData([]);
+        $this->userRepo->_User = new FakeUser();
+        $this->groupViewRepository->method('GetList')->willReturn(new PageableData([]));
+
+        $this->presenter->ExportUsers();
+
+        $this->assertSame([null, null], $this->userRepo->_GetListPaging);
+        $this->assertTrue($this->page->_ShowedExportCsv);
+    }
+
     public function testImportUsersIsDeniedWhenNotApplicationAdmin()
     {
         $this->fakeUser->IsAdmin = false;
@@ -381,6 +409,102 @@ class ManageUsersPresenterTest extends TestBase
         $this->presenter->InviteUsers();
 
         $this->assertEquals(0, count($this->fakeEmailService->_Messages));
+    }
+
+    public function testInvitesEachSubmittedEmail(): void
+    {
+        $this->fakeUser->IsAdmin = true;
+        // The trailing separators must not produce an invitation with no recipient.
+        $this->page->_InvitedEmails = "one@email.com, two@email.com;\n";
+
+        $this->presenter->InviteUsers();
+
+        $this->assertCount(2, $this->fakeEmailService->_Messages);
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function unusableInvitedEmailsProvider(): array
+    {
+        return [
+            'missing' => [null],
+            'empty' => [''],
+            'separators only' => [', ;'],
+            'submitted as name[]' => [['invitee@email.com']],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unusableInvitedEmailsProvider')]
+    public function testInvitesNobodyWithoutEmails(mixed $invitedEmails): void
+    {
+        $this->fakeUser->IsAdmin = true;
+        $this->page->_InvitedEmails = $invitedEmails;
+
+        $this->presenter->InviteUsers();
+
+        $this->assertCount(0, $this->fakeEmailService->_Messages);
+    }
+
+    public function testChangesAttribute(): void
+    {
+        $this->page->_UserId = 9;
+        $this->page->_Name = FormKeys::ATTRIBUTE_PREFIX . '5';
+        $this->page->_Value = 'value';
+
+        $this->manageUsersService->expects($this->once())
+            ->method('ChangeAttribute')
+            ->with($this->equalTo(9), $this->equalTo(new AttributeValue(attributeId: '5', value: 'value')));
+
+        $this->presenter->ChangeAttribute();
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function missingAttributeNameProvider(): array
+    {
+        return [
+            'missing' => [null],
+            'empty' => [''],
+            'prefix only' => [FormKeys::ATTRIBUTE_PREFIX],
+            'no prefix' => ['foo'],
+            'submitted as name[]' => [[FormKeys::ATTRIBUTE_PREFIX . '5']],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingAttributeNameProvider')]
+    public function testDoesNotChangeAttributeWithoutAttributeName(mixed $attributeName): void
+    {
+        $this->page->_UserId = 9;
+        $this->page->_Name = $attributeName;
+        $this->page->_Value = 'value';
+
+        $this->manageUsersService->expects($this->never())
+            ->method('ChangeAttribute');
+
+        $this->presenter->ChangeAttribute();
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingAttributeNameProvider')]
+    public function testAttributeChangeWithoutAttributeNameFailsValidation(mixed $attributeName): void
+    {
+        $this->page->_Action = ManageUsersActions::ChangeAttribute;
+        $this->page->_UserId = 9;
+        $this->page->_Name = $attributeName;
+        $this->page->_Value = 'value';
+        $this->page->_IsValid = false;
+
+        $this->manageUsersService->expects($this->never())
+            ->method('ChangeAttribute');
+
+        $this->presenter->ProcessAction();
+
+        $validator = $this->page->_Validators['attributeValidator'];
+        $this->assertInstanceOf(AttributeValidatorInline::class, $validator);
+        $validator->Validate();
+        $this->assertFalse($validator->IsValid());
+        $this->assertSame(['CustomAttributeInvalidAttribute'], $validator->Messages());
     }
 
     public function testResetPasswordDelegatesToService()
@@ -471,7 +595,8 @@ class ManageUsersPresenterTest extends TestBase
                                  ->willReturnCallback(function ($userId) use ($matcher) {
                                      match ($matcher->numberOfInvocations()) {
                                          1 => $this->assertEquals(809, $userId),
-                                         2 => $this->assertEquals(909, $userId)
+                                         2 => $this->assertEquals(909, $userId),
+                                         default => $this->fail('Unexpected invocation ' . $matcher->numberOfInvocations()),
                                      };
                                  });
 
@@ -666,7 +791,7 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
      */
     public $_ShowedExportCsv = false;
     /**
-     * @var string
+     * @var mixed
      */
     public $_InvitedEmails = '';
     /**
@@ -762,6 +887,14 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
     public $_ReservationColor = '';
     public $_Value = '';
     /**
+     * @var mixed
+     */
+    public $_Name = '';
+    /**
+     * @var string|null
+     */
+    public $_Action;
+    /**
      * @var User
      */
     public $_BoundUpdateUser;
@@ -790,7 +923,7 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
         $this->_BoundUsers = $users;
     }
 
-    public function GetUserId()
+    public function GetUserId(): ?int
     {
         return $this->_UserId;
     }
@@ -878,7 +1011,7 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
         return $this->_FilterStatusId;
     }
 
-    public function GetUserGroup()
+    public function GetUserGroup(): ?int
     {
         return $this->_UserGroup;
     }
@@ -900,7 +1033,12 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
 
     public function GetName()
     {
-        return '';
+        return $this->_Name;
+    }
+
+    public function GetAction()
+    {
+        return $this->_Action;
     }
 
     public function ShowTemplateCSV($attributes)
@@ -939,7 +1077,7 @@ class FakeManageUsersPage extends FakeActionPageBase implements IManageUsersPage
         // TODO: Implement BindStatusDescriptions() method.
     }
 
-    public function GetDeletedUserIds()
+    public function GetDeletedUserIds(): array
     {
         return $this->_DeletedUserIds;
     }

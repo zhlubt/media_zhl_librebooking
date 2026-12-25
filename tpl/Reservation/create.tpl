@@ -65,7 +65,7 @@
                 <div class="form-group {$detailsCol} py-2 border-bottom">
                     <label class="fw-bold" for="userName">{translate key='Owner'}</label>
                     {if $ShowUserDetails && $ShowReservationDetails}
-                    <a href="#" id="userName" data-userid="{$UserId}" class="link-primary">{$ReservationUserName}</a>
+                    <a href="#" id="userName" data-userid="{$UserId}" class="link-primary">{$ReservationUserName|escape:'html':'UTF-8':false}</a>
                     {else}
                     {translate key=Private}
                     {/if}
@@ -311,7 +311,7 @@
                             {/if}
                         </label>
                         <textarea id="description" name="{FormKeys::DESCRIPTION}" class="form-control has-feedback"
-                            {if $DescriptionRequired}required="required" {/if}>{$Description}</textarea>
+                            {if $DescriptionRequired}required="required" {/if}>{$Description|escape:'html':'UTF-8':false}</textarea>
                     </div>
 
                 </div>
@@ -586,19 +586,19 @@
         reminders.init();
 
         {foreach from=$Participants item=user}
-        reservation.addParticipant("{$user->FullName|escape:'javascript'}", "{$user->UserId|escape:'javascript'}");
+        reservation.addParticipant("{$user->FullName|unescape:'html'|escape:'javascript'}", "{$user->UserId|escape:'javascript'}");
         {/foreach}
 
         {foreach from=$Invitees item=user}
-        reservation.addInvitee("{$user->FullName|escape:'javascript'}", '{$user->UserId}');
+        reservation.addInvitee("{$user->FullName|unescape:'html'|escape:'javascript'}", '{$user->UserId}');
         {/foreach}
 
         {foreach from=$ParticipatingGuests item=guest}
-        reservation.addParticipatingGuest('{$guest}');
+        reservation.addParticipatingGuest('{$guest|unescape:'html'|escape:'javascript'}');
         {/foreach}
 
         {foreach from=$InvitedGuests item=guest}
-        reservation.addInvitedGuest('{$guest}');
+        reservation.addInvitedGuest('{$guest|unescape:'html'|escape:'javascript'}');
         {/foreach}
 
         {foreach from=$Accessories item=accessory}

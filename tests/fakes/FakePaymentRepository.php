@@ -9,6 +9,10 @@ class FakePaymentRepository implements IPaymentRepository
      */
     public $_LastCost;
     /**
+     * @var int|null
+     */
+    public $_LastDeletedCreditCount;
+    /**
      * @var CreditCost[]
      */
     public $_CreditCost;
@@ -52,6 +56,7 @@ class FakePaymentRepository implements IPaymentRepository
 
     public function DeleteCreditCost($creditCount)
     {
+        $this->_LastDeletedCreditCount = $creditCount;
     }
 
     public function GetCreditCosts()
@@ -59,9 +64,9 @@ class FakePaymentRepository implements IPaymentRepository
         return $this->_CreditCost;
     }
 
-    public function UpdateCreditCost($cost)
+    public function UpdateCreditCost($credit)
     {
-        $this->_LastCost = $cost;
+        $this->_LastCost = $credit;
     }
 
     public function GetCreditCost()
@@ -91,7 +96,7 @@ class FakePaymentRepository implements IPaymentRepository
 
     public function SavePayPalPaymentResult(PayPalPaymentResult $result)
     {
-        $this->_LastSavedPayPalResult;
+        $this->_LastSavedPayPalResult = $result;
     }
 
     public function GetList($pageNumber, $pageSize, $userId = -1, $sortField = null, $sortDirection = null, $filter = null)
@@ -103,7 +108,7 @@ class FakePaymentRepository implements IPaymentRepository
         return $this->_TransactionLogs ?? new PageableData();
     }
 
-    public function GetTransactionLogView($transactionLogId)
+    public function GetTransactionLogView($transactionLogId): ?TransactionLogView
     {
         $this->_LastTransactionLogId = $transactionLogId;
         return $this->_TransactionLogView;

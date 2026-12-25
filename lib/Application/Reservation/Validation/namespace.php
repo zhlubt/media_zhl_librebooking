@@ -47,6 +47,7 @@ require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/BlackoutValidati
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/BlackoutDateTimeValidationResult.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/CurrentUserIsReservationUserRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/CurrentUserCanReserveForUserRule.php');
+require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/CurrentUserCanEditReservationRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/AccessoryResourceRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/ReservationCanBeCheckedInRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/ReservationCanBeCheckedOutRule.php');
@@ -56,5 +57,6 @@ require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/TermsOfServiceRu
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/ScheduleAvailabilityRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/TitleRequiredRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/DescriptionRequiredRule.php');
+require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/GuestEmailRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/ResourceCountRule.php');
 require_once(ROOT_DIR . 'lib/Application/Reservation/Validation/ScheduleTotalConcurrentReservationsRule.php');

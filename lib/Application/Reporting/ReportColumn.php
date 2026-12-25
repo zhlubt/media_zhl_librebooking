@@ -15,7 +15,7 @@ class ReportCell
     private $chartValue;
 
     /**
-     * @var ChartType|string|null
+     * @var string|null ChartColumnType constant
      */
     private $chartColumnType;
     private $chartGroup;
@@ -24,7 +24,7 @@ class ReportCell
      * @param string $value
      * @param string|null $chartValue
      * @param ChartColumnType|string|null $chartColumnType
-     * @param ChartGroup $chartGroup
+     * @param string|null $chartGroup ChartGroup constant
      */
     public function __construct($value, $chartValue = null, $chartColumnType = null, $chartGroup = null)
     {
@@ -212,7 +212,7 @@ class ReportDateColumn extends ReportColumn
 
     public function GetData($data)
     {
-        if (is_a($data, 'Date')) {
+        if ($data instanceof Date) {
             $date = $data;
         } else {
             $date = Date::FromDatabase($data);
@@ -220,12 +220,12 @@ class ReportDateColumn extends ReportColumn
         return $date->ToTimezone($this->timezone)->Format($this->format);
     }
 
-    public function GetChartData($row, $key)
+    public function GetChartData($row, $columnKey)
     {
-        if (is_a($row[$key], 'Date')) {
-            $date = $row[$key];
+        if ($row[$columnKey] instanceof Date) {
+            $date = $row[$columnKey];
         } else {
-            $date = Date::FromDatabase($row[$key]);
+            $date = Date::FromDatabase(databaseValue: $row[$columnKey]);
         }
         //		$format = Resources::GetInstance()->GetDateFormat(ResourceKeys::DATE_GENERAL);
         return $date->ToTimezone($this->timezone)->GetDate()->ToIso();
@@ -261,8 +261,8 @@ class ReportUtilizationColumn extends ReportColumn
         return "$data%";
     }
 
-    public function GetChartData($row, $key)
+    public function GetChartData($row, $columnKey)
     {
-        return $row[$key];
+        return $row[$columnKey];
     }
 }

@@ -223,7 +223,6 @@
 	{datatable tableId=$tableId}
 	{jsfile src="ajax-helpers.js"}
 	{jsfile src="admin/accessory.js"}
-	{vendor_js src="jquery-form/3.09/jquery.form-3.09.min.js"}
 
 	<script type="text/javascript">
 		$(document).ready(function() {
@@ -248,19 +247,6 @@
 			{/foreach}
 
 			//$('#add-accessory-panel').showHidePanel();
-		});
-	</script>
-	<script>
-		$(document).ready(function() {
-			$('.resourceCheckbox').on('change', function() {
-				var collapseTarget = $('#quantitiesaccessoryResource' + $(this).val());
-
-				if ($(this).is(':checked')) {
-					collapseTarget.collapse('show');
-				} else {
-					collapseTarget.collapse('hide');
-				}
-			});
 		});
 	</script>
 </div>

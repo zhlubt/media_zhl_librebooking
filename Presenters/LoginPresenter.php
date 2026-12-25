@@ -4,6 +4,8 @@ require_once(ROOT_DIR . 'lib/Config/namespace.php');
 require_once(ROOT_DIR . 'lib/Common/namespace.php');
 require_once(ROOT_DIR . 'Presenters/Authentication/LoginRedirector.php');
 
+use LibreBooking\Application\Authentication\OAuthLoginState;
+
 class LoginPresenter
 {
     /**
@@ -26,6 +28,8 @@ class LoginPresenter
      */
     private $announcementRepository;
 
+    private OAuthLoginState $oauthLoginState;
+
     /**
      * @param ILoginPage $page
      * @param IWebAuthentication $authentication
@@ -38,6 +42,7 @@ class LoginPresenter
         $this->SetAuthentication($authentication);
         $this->SetCaptchaService($captchaService);
         $this->SetAnnouncementRepository($announcementRepository);
+        $this->oauthLoginState = new OAuthLoginState(server: ServiceLocator::GetServer());
 
         $this->LoadValidators();
     }
@@ -92,6 +97,11 @@ class LoginPresenter
             return;
         }
 
+        $oauthProvider = $this->_page->GetOAuthProvider();
+        if ($oauthProvider !== null && $this->StartOAuthLogin(name: $oauthProvider)) {
+            return;
+        }
+
         $allowRegistration = Configuration::Instance()->GetKey(ConfigKeys::REGISTRATION_ALLOW_SELF, new BooleanConverter());
         $allowAnonymousSchedule = Configuration::Instance()->GetKey(ConfigKeys::PRIVACY_VIEW_SCHEDULES, new BooleanConverter());
         $allowGuestBookings = Configuration::Instance()->GetKey(ConfigKeys::PRIVACY_ALLOW_GUEST_RESERVATIONS, new BooleanConverter());
@@ -125,11 +135,12 @@ class LoginPresenter
         $keycloakEnabled  = Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_LOGIN_ENABLED, new BooleanConverter());
         $oauth2Enabled    = Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_OAUTH2_LOGIN_ENABLED, new BooleanConverter());
 
-        $this->_page->SetGoogleUrl($googleEnabled ? $this->GetGoogleUrl() : null);
-        $this->_page->SetMicrosoftUrl($microsoftEnabled ? $this->GetMicrosoftUrl($this->_page->GetResumeUrl()) : null);
         $this->_page->SetFacebookUrl($facebookEnabled ? $this->GetFacebookUrl() : null);
-        $this->_page->SetKeycloakUrl($keycloakEnabled ? $this->GetKeycloakUrl() : null);
-        $this->_page->SetOauth2Url($oauth2Enabled ? $this->GetOauth2Url() : null);
+
+        $this->_page->SetGoogleUrl(googleUrl: $googleEnabled ? $this->GetOAuthStartUrl(name: 'google') : null);
+        $this->_page->SetMicrosoftUrl(microsoftUrl: $microsoftEnabled ? $this->GetOAuthStartUrl(name: 'microsoft') : null);
+        $this->_page->SetKeycloakUrl(keycloakUrl: $keycloakEnabled ? $this->GetOAuthStartUrl(name: 'keycloak') : null);
+        $this->_page->SetOauth2Url(oauth2Url: $oauth2Enabled ? $this->GetOAuthStartUrl(name: 'oauth2') : null);
         $this->_page->SetOauth2Name($oauth2Enabled ? Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_OAUTH2_NAME) : null);
     }
 
@@ -223,7 +234,7 @@ class LoginPresenter
 
     private function _Redirect()
     {
-        LoginRedirector::Redirect($this->_page);
+        LoginRedirector::Redirect(page: $this->_page, resumeUrl: $this->_page->GetResumeUrl());
     }
 
     private function SetSelectedLanguage()
@@ -259,6 +270,46 @@ class LoginPresenter
         }
     }
 
+    /**
+     * The login button's URL: the login page with the provider, carrying the resume URL.
+     */
+    private function GetOAuthStartUrl(string $name): string
+    {
+        $parameters = [QueryStringKeys::OAUTH_PROVIDER => $name];
+        $resumeUrl = $this->_page->GetResumeUrl();
+        if ($resumeUrl !== null && $resumeUrl !== '') {
+            $parameters[QueryStringKeys::REDIRECT] = htmlspecialchars_decode(string: $resumeUrl);
+        }
+
+        return Pages::LOGIN . '?' . http_build_query(data: $parameters, encoding_type: PHP_QUERY_RFC3986);
+    }
+
+    /**
+     * Starts the login with the provider whose button was clicked and sends the browser
+     * there. The pending login is created only now, so its expiry counts from the click
+     * and further login page views do not push it out.
+     */
+    private function StartOAuthLogin(string $name): bool
+    {
+        $isEnabled = static fn (array $key): bool => (bool)Configuration::Instance()->GetKey(configDef: $key, converter: new BooleanConverter());
+        $resumeUrl = $this->_page->GetResumeUrl() ?: null;
+
+        $url = match ($name) {
+            'google' => $isEnabled(ConfigKeys::AUTHENTICATION_GOOGLE_LOGIN_ENABLED) ? $this->GetGoogleUrl(resumeUrl: $resumeUrl) : null,
+            'microsoft' => $isEnabled(ConfigKeys::AUTHENTICATION_MICROSOFT_LOGIN_ENABLED) ? $this->GetMicrosoftUrl(resumeUrl: $resumeUrl) : null,
+            'keycloak' => $isEnabled(ConfigKeys::AUTHENTICATION_KEYCLOAK_LOGIN_ENABLED) ? $this->GetKeycloakUrl(resumeUrl: $resumeUrl) : null,
+            'oauth2' => $isEnabled(ConfigKeys::AUTHENTICATION_OAUTH2_LOGIN_ENABLED) ? $this->GetOauth2Url(resumeUrl: $resumeUrl) : null,
+            default => null,
+        };
+        if ($url === null) {
+            Log::Debug('Ignored the start of a %s login: no such provider is enabled', $name);
+            return false;
+        }
+
+        $this->_page->RedirectToIdentityProvider(url: $url);
+        return true;
+    }
+
     private function buildRedirectUri(string $configuredPath): string
     {
         $scriptUrl = rtrim(Configuration::Instance()->GetScriptUrl(), '/');
@@ -274,7 +325,7 @@ class LoginPresenter
      * Checks in the config files if google authentication is active creating a new client if true and setting it's config keys.
      * Returns the created google url for the authentication
      */
-    public function GetGoogleUrl()
+    public function GetGoogleUrl(?string $resumeUrl = null)
     {
         $client = new Google\Client();
         $client->setClientId(Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_GOOGLE_CLIENT_ID));
@@ -283,16 +334,20 @@ class LoginPresenter
         $client->addScope('email');
         $client->addScope('profile');
         $client->setPrompt('select_account');
-        $GoogleUrl = $client->createAuthUrl();
+        $loginParams = $this->oauthLoginState->Begin(provider: 'google', resumeUrl: $resumeUrl);
+        $client->setState(state: $loginParams['state']);
 
-        return $GoogleUrl;
+        return $client->createAuthUrl(queryParams: [
+            'code_challenge' => $loginParams['code_challenge'],
+            'code_challenge_method' => $loginParams['code_challenge_method'],
+        ]);
     }
 
     /**
      * Checks in the config files if microsoft authentication is active creating the url if true with the respective keys
      * Returns the created microsoft url for the authentication
      */
-    public function GetMicrosoftUrl(?string $state = null)
+    public function GetMicrosoftUrl(?string $resumeUrl = null)
     {
 
         $tenantId = Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_TENANT_ID);
@@ -308,9 +363,7 @@ class LoginPresenter
             'prompt' => 'select_account'
         ];
 
-        if (!empty($state)) {
-            $params['state'] = $state;
-        }
+        $params += $this->oauthLoginState->Begin(provider: 'microsoft', resumeUrl: $resumeUrl);
 
         return $baseUrl . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
@@ -349,7 +402,7 @@ class LoginPresenter
         return $FacebookUrl;
     }
 
-    public function GetKeycloakUrl()
+    public function GetKeycloakUrl(?string $resumeUrl = null)
     {
         // Retrieve Keycloak configuration values
         $baseUrl    = rtrim(Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_URL), '/');
@@ -366,10 +419,12 @@ class LoginPresenter
             'response_type' => 'code'
         ];
 
+        $params += $this->oauthLoginState->Begin(provider: 'keycloak', resumeUrl: $resumeUrl);
+
         return $authorizeEndpoint . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     }
 
-    public function GetOauth2Url()
+    public function GetOauth2Url(?string $resumeUrl = null)
     {
         // Retrieve Oauth2 configuration values
         $removeTrailingSlash = Configuration::Instance()->GetKey(ConfigKeys::AUTHENTICATION_OAUTH2_STRIP_TRAILING_SLASH);
@@ -387,8 +442,9 @@ class LoginPresenter
             'response_type' => 'code'
         ];
 
-        $Oauth2Url = $baseUrl . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
-        return $Oauth2Url;
+        $params += $this->oauthLoginState->Begin(provider: 'oauth2', resumeUrl: $resumeUrl);
+
+        return $baseUrl . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     }
 
 }

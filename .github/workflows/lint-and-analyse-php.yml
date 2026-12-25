@@ -11,7 +11,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
-      - develop
+      - main
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7.0.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.13"
       - run: pip install --upgrade tox
@@ -79,7 +79,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -105,17 +105,18 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: markdownlint-cli2-action
-        uses: DavidAnson/markdownlint-cli2-action@v24.2.0
+        uses: DavidAnson/markdownlint-cli2-action@v25.0.0
         with:
           config: 'docs/.markdownlint.yml'
           globs: |
             *.md
+            .github/**/*.md
 
   lint-php-files:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php-version: ["8.2", "8.3", "8.4", "8.5"]
+        php-version: ["8.4", "8.5", "8.6"]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -132,14 +133,14 @@ jobs:
         run: composer validate --strict
 
       - name: Validate optimized Composer autoloading
-        if: matrix.php-version == '8.2'
+        if: matrix.php-version == '8.4'
         run: composer dump-autoload --optimize --strict-psr
 
       - name: Lint PHP files
         run: ./ci/ci-phplint
 
       - name: Check config.dist.php is up-to-date
-        if: matrix.php-version == '8.2'
+        if: matrix.php-version == '8.4'
         run: |
           if ! composer config-dist:check; then
             echo ""
@@ -155,7 +156,7 @@ jobs:
           fi
 
       - name: Check .env.example is up-to-date
-        if: matrix.php-version == '8.2'
+        if: matrix.php-version == '8.4'
         run: |
           if ! composer env-example:check; then
             echo ""
@@ -171,7 +172,7 @@ jobs:
           fi
 
       - name: Cache php-cs-fixer
-        if: matrix.php-version == '8.2'
+        if: matrix.php-version == '8.4'
         uses: actions/cache@v6.1.0
         with:
           path: var/cache/.php-cs-fixer.cache
@@ -180,7 +181,7 @@ jobs:
             php-cs-fixer-${{ runner.os }}-${{ matrix.php-version }}-
 
       - name: Check coding-standard (php-cs-fixer)
-        if: matrix.php-version == '8.2'
+        if: matrix.php-version == '8.4'
         run: |
           if ! composer phpcsfixer:lint; then
             echo ""
@@ -189,6 +190,22 @@ jobs:
             echo "  To fix them locally, run:"
             echo ""
             echo "    composer phpcsfixer:fix"
+            echo ""
+            echo "  Then commit the changes."
+            echo "=========================================="
+            exit 1
+          fi
+
+      - name: Check Twig coding-standard (twig-cs-fixer)
+        if: matrix.php-version == '8.4'
+        run: |
+          if ! composer twigcsfixer:lint; then
+            echo ""
+            echo "=========================================="
+            echo "  twig-cs-fixer found template style issues."
+            echo "  To fix them locally, run:"
+            echo ""
+            echo "    composer twigcsfixer:fix"
             echo ""
             echo "  Then commit the changes."
             echo "=========================================="
@@ -243,10 +260,23 @@ jobs:
           fi
 
 
-#      - name: Analyse files with Psalm
-#        # Allow the previous check to fail but not abort
-#        if: always()
-#        run: composer psalm -- --shepherd
+  psalm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@v4
+
+      - name: Analyse files with Psalm
+        run: composer psalm -- --no-diff --threads=2 --scan-threads=2 --output-format=github
 
   lint-frontend:
     runs-on: ubuntu-latest
@@ -255,7 +285,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7.0.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: '22'
           cache: 'npm'

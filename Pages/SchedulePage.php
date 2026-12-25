@@ -91,9 +91,9 @@ interface ISchedulePage extends IActionPage
     public function GetScheduleStyle(int $scheduleId): ?ScheduleStyle;
 
     /**
-     * @param ScheduleStyle $direction
+     * @param ScheduleStyle $style
      */
-    public function SetScheduleStyle(ScheduleStyle $direction): void;
+    public function SetScheduleStyle(ScheduleStyle $style): void;
 
     /**
      * @return int
@@ -138,12 +138,12 @@ interface ISchedulePage extends IActionPage
     public function SetResourceTypes($resourceTypes);
 
     /**
-     * @param Attribute[] $attributes
+     * @param LBAttribute[] $attributes
      */
     public function SetResourceCustomAttributes($attributes);
 
     /**
-     * @param Attribute[] $attributes
+     * @param LBAttribute[] $attributes
      */
     public function SetResourceTypeCustomAttributes($attributes);
 
@@ -247,11 +247,6 @@ class SchedulePage extends ActionPage implements ISchedulePage
      */
     private $_isFiltered = true;
 
-    /**
-     * @var IUserRepository
-     */
-    private $userRepository;
-
     public function __construct()
     {
         parent::__construct('Schedule');
@@ -262,7 +257,6 @@ class SchedulePage extends ActionPage implements ISchedulePage
         $permissionServiceFactory = new PermissionServiceFactory();
         $scheduleRepository = new ScheduleRepository();
         $userRepository = new UserRepository();
-        $this->userRepository = $userRepository;
         $schedulePermissionService = new SchedulePermissionService($permissionServiceFactory->GetPermissionService());
         $resourceService = new ResourceService(
             new ResourceRepository(),
@@ -298,9 +292,8 @@ class SchedulePage extends ActionPage implements ISchedulePage
             $this->Set('ShowResourceWarning', true);
         }
 
-        $authorizationService = new AuthorizationService($this->userRepository);
-
-        $this->Set('SlotLabelFactory', new SlotLabelFactory($user, $authorizationService));
+        // the factory loads the configured authorization plugin
+        $this->Set(var: 'SlotLabelFactory', value: new SlotLabelFactory(user: $user));
         $this->Set('DisplaySlotFactory', new DisplaySlotFactory());
         $this->Set('PopupMonths', $this->IsMobile ? 1 : 3);
         $this->Set('CreateReservationPage', Pages::RESERVATION);
@@ -379,10 +372,10 @@ class SchedulePage extends ActionPage implements ISchedulePage
         $this->Set('DailyLayout', $dailyLayout);
     }
 
-    public function SetDisplayDates($dateRange)
+    public function SetDisplayDates($dates)
     {
-        $this->Set('DisplayDates', $dateRange);
-        $this->Set('BoundDates', $dateRange->Dates());
+        $this->Set(var: 'DisplayDates', value: $dates);
+        $this->Set(var: 'BoundDates', value: $dates->Dates());
     }
 
     public function SetSpecificDates($specificDates)
@@ -460,7 +453,7 @@ class SchedulePage extends ActionPage implements ISchedulePage
     public function GetScheduleStyle(int $scheduleId): ?ScheduleStyle
     {
         $cookie = $this->server->GetCookie("schedule-style-$scheduleId");
-        if ($cookie == null || $cookie === '') {
+        if ($cookie == null) {
             return null;
         }
 
@@ -489,7 +482,7 @@ class SchedulePage extends ActionPage implements ISchedulePage
      */
     public function GetResourceId()
     {
-        return intval($this->GetQuerystring(QueryStringKeys::RESOURCE_ID));
+        return $this->GetQuerystringInt(QueryStringKeys::RESOURCE_ID) ?? 0;
     }
 
     /**
@@ -503,10 +496,10 @@ class SchedulePage extends ActionPage implements ISchedulePage
         }
 
         if (!is_array($resourceIds)) {
-            return [intval($resourceIds)];
+            return ScheduleResourceFilter::ToResourceIds(values: [$resourceIds]);
         }
 
-        return array_filter($resourceIds, 'intval');
+        return ScheduleResourceFilter::ToResourceIds(values: $resourceIds);
     }
 
     public function SetResourceGroupTree(ResourceGroupTree $resourceGroupTree)
@@ -538,13 +531,12 @@ class SchedulePage extends ActionPage implements ISchedulePage
 
     public function GetResourceTypeId()
     {
-        return intval($this->GetQuerystring(FormKeys::RESOURCE_TYPE_ID));
+        return $this->GetQuerystringInt(FormKeys::RESOURCE_TYPE_ID) ?? 0;
     }
 
     public function GetMaxParticipants()
     {
-        $max = $this->GetQuerystring(FormKeys::MAX_PARTICIPANTS);
-        return intval($max);
+        return $this->GetQuerystringInt(FormKeys::MAX_PARTICIPANTS) ?? 0;
     }
 
     public function GetResourceAttributes()

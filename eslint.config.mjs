@@ -34,6 +34,10 @@ export default [
         validateEmail: 'readonly',
         initializeAccordions: 'readonly',
         cookies: 'readonly',
+        decodeNames: 'readonly',
+        getCollapseInstance: 'readonly',
+        syncCollapse: 'readonly',
+        setDialogVisible: 'readonly',
 
         // AJAX helpers (ajax-helpers.js)
         ajaxPost: 'readonly',

@@ -423,11 +423,11 @@ class FakeReportingRepository implements IReportingRepository
     }
 
     /**
-     * @param SavedReport $savedReport
+     * @param SavedReport $report
      */
-    public function SaveCustomReport(SavedReport $savedReport)
+    public function SaveCustomReport(SavedReport $report)
     {
-        $this->_LastSavedReport = $savedReport;
+        $this->_LastSavedReport = $report;
     }
 
     /**
@@ -444,7 +444,7 @@ class FakeReportingRepository implements IReportingRepository
      * @param int $userId
      * @return SavedReport
      */
-    public function LoadSavedReportForUser($reportId, $userId)
+    public function LoadSavedReportForUser($reportId, $userId): ?SavedReport
     {
         return $this->_SavedReport;
     }

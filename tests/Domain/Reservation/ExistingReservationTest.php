@@ -6,6 +6,11 @@ require_once(ROOT_DIR . 'Domain/namespace.php');
 
 class ExistingReservationTest extends TestBase
 {
+    /**
+     * A user who is not the owner of the series the builder creates.
+     */
+    private const GUEST_ACCOUNT_ID = 55;
+
     public function setUp(): void
     {
         parent::setup();
@@ -723,7 +728,7 @@ class ExistingReservationTest extends TestBase
     public function testAcceptsAsUserInvitesForEachInstance()
     {
         $invitedEmail = 'invited@email.com';
-        $user = new FakeUser(1);
+        $user = new FakeUser(self::GUEST_ACCOUNT_ID);
 
         $r1 = new TestReservation();
         $r1->WithInvitedGuest($invitedEmail);
@@ -755,7 +760,108 @@ class ExistingReservationTest extends TestBase
 
         $this->assertTrue(in_array(new InstanceUpdatedEvent($r1, $series), $events));
         $this->assertTrue(in_array(new InstanceUpdatedEvent($r2, $series), $events));
-        $this->assertFalse(!in_array(new InstanceUpdatedEvent($r3, $series), $events));
+        $this->assertFalse(in_array(new InstanceUpdatedEvent($r3, $series), $events));
+        $this->assertNotContains($user->Id(), $r3->AddedParticipants());
+        $this->assertNotContains($user->Id(), $r3->Participants());
+    }
+
+    public function testDoesNotAcceptAsUserWhenTheAddressWasNotInvited(): void
+    {
+        $user = new FakeUser(self::GUEST_ACCOUNT_ID);
+
+        $reservation = new TestReservation();
+        $reservation->WithInvitedGuest('someone@else.com');
+        $reservation->SetReservationId(100);
+
+        $builder = new ExistingReservationSeriesBuilder();
+        $builder->WithInstance($reservation);
+        $series = $builder->Build();
+        $eventsBefore = $series->GetEvents();
+
+        $wasInvited = $series->AcceptGuestAsUserInvitation('not.invited@email.com', $user);
+
+        $this->assertFalse($wasInvited);
+        $this->assertNotContains($user->Id(), $reservation->Participants());
+        $this->assertNotContains($user->Id(), $reservation->Invitees());
+        $this->assertSame(['someone@else.com'], $reservation->InvitedGuests());
+        $this->assertEquals($eventsBefore, $series->GetEvents());
+    }
+
+    public function testOwnerAcceptingAsUserKeepsTheOwnerRole(): void
+    {
+        $invitedEmail = 'owner@email.com';
+        $owner = new FakeUser(1);
+
+        $reservation = new TestReservation();
+        $reservation->WithInvitedGuest($invitedEmail);
+        $reservation->SetReservationId(100);
+
+        $builder = new ExistingReservationSeriesBuilder();
+        $builder->WithInstance($reservation);
+        $series = $builder->Build();
+        $series->WithOwner($owner->Id());
+
+        $wasInvited = $series->AcceptGuestAsUserInvitation($invitedEmail, $owner);
+
+        $this->assertTrue($wasInvited);
+        $this->assertContains($invitedEmail, $reservation->RemovedInvitedGuests());
+        // The repository deletes the user's row for every removed invitee or
+        // participant, and inserts one for every added participant. None of
+        // these may name the owner, or the owner row would be replaced.
+        $this->assertSame([], $reservation->RemovedInvitees());
+        $this->assertSame([], $reservation->RemovedParticipants());
+        $this->assertSame([], $reservation->AddedParticipants());
+        $this->assertSame([], $reservation->AddedInvitees());
+        $this->assertSame([], $reservation->Participants());
+        $this->assertSame([], $reservation->Invitees());
+    }
+
+    public function testAcceptingAsUserWhoIsAlreadyAnInviteeDoesNotInviteThemTwice(): void
+    {
+        $invitedEmail = 'invited@email.com';
+        $user = new FakeUser(userId: self::GUEST_ACCOUNT_ID);
+
+        $reservation = new TestReservation();
+        $reservation->WithInvitedGuest(guest: $invitedEmail);
+        $reservation->WithInvitee(inviteeId: $user->Id());
+        $reservation->SetReservationId(reservationId: 100);
+
+        $builder = new ExistingReservationSeriesBuilder();
+        $builder->WithInstance(reservation: $reservation);
+        $series = $builder->Build();
+
+        $wasInvited = $series->AcceptGuestAsUserInvitation(email: $invitedEmail, user: $user);
+
+        $this->assertTrue($wasInvited);
+        $this->assertContains($invitedEmail, $reservation->RemovedInvitedGuests());
+        // The existing invitation is accepted: no second one is created.
+        $this->assertSame([$user->Id()], $reservation->Invitees());
+        $this->assertSame([], $reservation->AddedInvitees());
+        $this->assertSame([$user->Id()], $reservation->RemovedInvitees());
+        $this->assertSame([$user->Id()], $reservation->AddedParticipants());
+        $this->assertSame([$user->Id()], $reservation->Participants());
+    }
+
+    public function testAcceptingAsUserDoesNotAddAParticipantTwice(): void
+    {
+        $invitedEmail = 'invited@email.com';
+        $user = new FakeUser(self::GUEST_ACCOUNT_ID);
+
+        $reservation = new TestReservation();
+        $reservation->WithInvitedGuest($invitedEmail);
+        $reservation->WithParticipant($user->Id());
+        $reservation->SetReservationId(100);
+
+        $builder = new ExistingReservationSeriesBuilder();
+        $builder->WithInstance($reservation);
+        $series = $builder->Build();
+
+        $wasInvited = $series->AcceptGuestAsUserInvitation($invitedEmail, $user);
+
+        $this->assertTrue($wasInvited);
+        $this->assertContains($invitedEmail, $reservation->RemovedInvitedGuests());
+        $this->assertSame([], $reservation->AddedParticipants());
+        $this->assertSame([$user->Id()], $reservation->Participants());
     }
 
     public function testDeclinesAsGuestInvitesForEachInstance()
@@ -1064,7 +1170,7 @@ class ExistingReservationTest extends TestBase
         $now = Date::Parse('2017-08-10', $tz);
         for ($i = 0; $i < 5; $i++) {
             $date = new DateRange($now->AddDays($i)->SetTime(Time::Parse('13:00')), $now->AddDays($i)->SetTime(Time::Parse('14:00')));
-            $reservations[] = new TestReservation($i, $date, $i);
+            $reservations[] = new TestReservation(referenceNumber: (string) $i, reservationDate: $date, reservationId: $i);
         }
         $series = new ExistingReservationSeries();
         for ($i = 1; $i < 5; $i++) {
@@ -1095,12 +1201,12 @@ class ExistingReservationTest extends TestBase
         $builder = new ExistingReservationSeriesBuilder();
         $originalRange = DateRange::Create('2018-10-01 12:00', '2018-10-01 13:00', $tz);
         $reservation = $builder
-            ->WithCurrentInstance(new TestReservation(1, $originalRange))
+            ->WithCurrentInstance(new TestReservation(referenceNumber: '1', reservationDate: $originalRange))
             ->WithRepeatOptions(new RepeatWeekly(1, Date::Parse('2018-10-29', $tz), [DayOfWeek::MONDAY]))
-            ->WithInstance(new TestReservation(2, $originalRange->AddDays(7)))
-            ->WithInstance(new TestReservation(3, $originalRange->AddDays(14)))
-            ->WithInstance(new TestReservation(4, $originalRange->AddDays(21)))
-            ->WithInstance(new TestReservation(5, $originalRange->AddDays(28)))
+            ->WithInstance(new TestReservation(referenceNumber: '2', reservationDate: $originalRange->AddDays(7)))
+            ->WithInstance(new TestReservation(referenceNumber: '3', reservationDate: $originalRange->AddDays(14)))
+            ->WithInstance(new TestReservation(referenceNumber: '4', reservationDate: $originalRange->AddDays(21)))
+            ->WithInstance(new TestReservation(referenceNumber: '5', reservationDate: $originalRange->AddDays(28)))
             ->WithPrimaryResource(new FakeBookableResource(1))
             ->Build();
 
@@ -1139,11 +1245,11 @@ class ExistingReservationTest extends TestBase
         $date3 = $originalRange->AddDays(15);
         $repeatOptions = new RepeatCustom([$date1->GetBegin(), $date2->GetBegin(), $date3->GetBegin()]);
         $reservation = $builder
-            ->WithCurrentInstance(new TestReservation(1, $originalRange))
+            ->WithCurrentInstance(new TestReservation(referenceNumber: '1', reservationDate: $originalRange))
             ->WithRepeatOptions($repeatOptions)
-            ->WithInstance(new TestReservation(2, $date1))
-            ->WithInstance(new TestReservation(3, $date2))
-            ->WithInstance(new TestReservation(4, $date3))
+            ->WithInstance(new TestReservation(referenceNumber: '2', reservationDate: $date1))
+            ->WithInstance(new TestReservation(referenceNumber: '3', reservationDate: $date2))
+            ->WithInstance(new TestReservation(referenceNumber: '4', reservationDate: $date3))
             ->WithPrimaryResource(new FakeBookableResource(1))
             ->Build();
 
@@ -1200,11 +1306,11 @@ class ExistingReservationTest extends TestBase
         $date3 = $originalRange->AddDays(15);
         $newDate = $originalRange->AddDays(10);
         $reservation = $builder
-            ->WithCurrentInstance(new TestReservation(1, $originalRange))
+            ->WithCurrentInstance(new TestReservation(referenceNumber: '1', reservationDate: $originalRange))
             ->WithRepeatOptions(new RepeatCustom([$date1->GetBegin(), $date2->GetBegin(), $date3->GetBegin()]))
-            ->WithInstance(new TestReservation(2, $date1))
-            ->WithInstance(new TestReservation(3, $date2))
-            ->WithInstance(new TestReservation(4, $date3))
+            ->WithInstance(new TestReservation(referenceNumber: '2', reservationDate: $date1))
+            ->WithInstance(new TestReservation(referenceNumber: '3', reservationDate: $date2))
+            ->WithInstance(new TestReservation(referenceNumber: '4', reservationDate: $date3))
             ->WithPrimaryResource(new FakeBookableResource(1))
             ->Build();
 
@@ -1249,11 +1355,11 @@ class ExistingReservationTest extends TestBase
         $date2 = $originalRange->AddDays(5);
         $date3 = $originalRange->AddDays(15);
         $reservation = $builder
-            ->WithCurrentInstance(new TestReservation(1, $originalRange))
+            ->WithCurrentInstance(new TestReservation(referenceNumber: '1', reservationDate: $originalRange))
             ->WithRepeatOptions(new RepeatCustom([$date1->GetBegin(), $date2->GetBegin(), $date3->GetBegin()]))
-            ->WithInstance(new TestReservation(2, $date1))
-            ->WithInstance(new TestReservation(3, $date2))
-            ->WithInstance(new TestReservation(4, $date3))
+            ->WithInstance(new TestReservation(referenceNumber: '2', reservationDate: $date1))
+            ->WithInstance(new TestReservation(referenceNumber: '3', reservationDate: $date2))
+            ->WithInstance(new TestReservation(referenceNumber: '4', reservationDate: $date3))
             ->WithPrimaryResource(new FakeBookableResource(1))
             ->Build();
 
@@ -1283,5 +1389,32 @@ class ExistingReservationTest extends TestBase
         $this->assertEquals(2, count($addedReferenceNumbers));
         sort($removedReferenceNumbers);
         $this->assertEquals([2, 3, 4], $removedReferenceNumbers);
+    }
+
+    public function testOriginalOwnerAndResourcesAreKeptAfterUpdate()
+    {
+        $primary = new FakeBookableResource(1);
+        $additional = new FakeBookableResource(2);
+
+        $series = new ExistingReservationSeries();
+        $series->WithOwner(100);
+        $series->WithPrimaryResource($primary);
+        $series->WithResource($additional);
+
+        $series->Update(200, new FakeBookableResource(3), 'title', 'description', $this->fakeUser);
+        $series->ChangeResources([new FakeBookableResource(4)]);
+
+        $this->assertEquals(200, $series->UserId());
+        $this->assertEquals(100, $series->OriginalUserId());
+        $this->assertEquals([$primary, $additional], $series->OriginalResources());
+    }
+
+    public function testOriginalResourcesUseTheLastPrimaryResourceLoaded()
+    {
+        $series = new ExistingReservationSeries();
+        $series->WithPrimaryResource(new FakeBookableResource(1));
+        $series->WithPrimaryResource(new FakeBookableResource(2));
+
+        $this->assertEquals([new FakeBookableResource(2)], $series->OriginalResources());
     }
 }

@@ -16,6 +16,21 @@ abstract class Page implements IPage
 {
     private static ?string $displayVersion = null;
 
+    private const DEFAULT_LOGO = 'img/librebooking.svg';
+
+    /**
+     * Stylesheet for each css.font choice, relative to Web/. 'none' loads no
+     * bundled font. Keys must match ConfigKeys::CSS_FONT['choices'].
+     */
+    public const FONT_STYLESHEETS = [
+        'inter' => 'assets/fonts/inter/v20/inter.css',
+        'montserrat' => 'assets/fonts/montserrat/v31/montserrat.css',
+        'nunito' => 'assets/fonts/nunito/v32/nunito.css',
+        'merriweather' => 'assets/fonts/merriweather/v33/merriweather.css',
+        'atkinson-hyperlegible' => 'assets/fonts/atkinson-hyperlegible/v12/atkinson-hyperlegible.css',
+        'none' => '',
+    ];
+
     /**
      * @var SmartyPage
      */
@@ -86,6 +101,17 @@ abstract class Page implements IPage
         $this->smarty->assign('ShouldLogout', $this->GetShouldAutoLogout());
         $this->smarty->assign('CssExtensionFile', Configuration::Instance()->GetKey(ConfigKeys::CSS_EXTENSION_FILE));
         $this->smarty->assign('UseLocalJquery', Configuration::Instance()->GetKey(ConfigKeys::USE_LOCAL_JS_LIBS, new BooleanConverter()));
+        $font = Configuration::Instance()->GetKey(configDef: ConfigKeys::CSS_FONT);
+        if ($font === null || $font === '') {
+            $font = ConfigKeys::CSS_FONT['default'];
+        }
+        // LB_CSS_FONT bypasses the config file's choice validation.
+        if (!isset(self::FONT_STYLESHEETS[$font])) {
+            error_log(message: '[CONFIG] Invalid css.font or LB_CSS_FONT value; using the default font.');
+            $font = ConfigKeys::CSS_FONT['default'];
+        }
+        $this->smarty->assign(tpl_var: 'CssFont', value: $font);
+        $this->smarty->assign(tpl_var: 'CssFontStylesheet', value: self::FONT_STYLESHEETS[$font]);
         $this->smarty->assign('EnableConfigurationPage', Configuration::Instance()->GetKey(ConfigKeys::PAGES_CONFIGURATION_ENABLED, new BooleanConverter()));
         $this->smarty->assign('ShowParticipation', !Configuration::Instance()->GetKey(ConfigKeys::RESERVATION_PREVENT_PARTICIPATION, new BooleanConverter()));
         $this->smarty->assign('CreditsEnabled', Configuration::Instance()->GetKey(ConfigKeys::CREDITS_ENABLED, new BooleanConverter()));
@@ -104,14 +130,19 @@ abstract class Page implements IPage
             ['dir' => ROOT_DIR . 'Web/img', 'url' => 'img'],
         ];
 
-        $this->smarty->assign(
-            'LogoUrl',
-            self::findCustomFile(
-                baseName: 'custom-logo',
-                extensions: ['png', 'gif', 'jpg'],
-                locations: $customFileLocations,
-            ) ?? 'img/librebooking.png'
-        );
+        $logoUrl = self::findCustomFile(
+            baseName: 'custom-logo',
+            extensions: ['png', 'gif', 'jpg'],
+            locations: $customFileLocations,
+        ) ?? self::DEFAULT_LOGO;
+        $this->smarty->assign(tpl_var: 'LogoUrl', value: $logoUrl);
+        // Only the shipped logo is inlined, so CSS can recolour it from the theme. Custom
+        // logos stay in <img>.
+        $logoSvg = false;
+        if ($logoUrl === self::DEFAULT_LOGO) {
+            $logoSvg = file_get_contents(filename: ROOT_DIR . 'Web/' . self::DEFAULT_LOGO);
+        }
+        $this->smarty->assign(tpl_var: 'LogoSvg', value: $logoSvg === false ? null : $logoSvg);
 
         $this->smarty->assign('CssUrl', 'null-style.css');
         if (file_exists($this->path . 'css/custom-style.css')) {
@@ -133,14 +164,14 @@ abstract class Page implements IPage
                 baseName: 'custom-favicon',
                 extensions: ['png', 'gif', 'jpg', 'ico'],
                 locations: $faviconLocations,
-            ) ?? 'favicon.ico'
+            ) ?? 'favicon.svg'
         );
 
-        $logoUrl = Configuration::Instance()->GetKey(ConfigKeys::HOME_URL);
-        if (empty($logoUrl)) {
-            $logoUrl = $this->path . Pages::UrlFromId($userSession->HomepageId);
+        $homeUrl = Configuration::Instance()->GetKey(ConfigKeys::HOME_URL);
+        if (empty($homeUrl)) {
+            $homeUrl = $this->path . Pages::UrlFromId($userSession->HomepageId);
         }
-        $this->smarty->assign('HomeUrl', $logoUrl);
+        $this->smarty->assign('HomeUrl', $homeUrl);
 
         $loadMobileViews = Configuration::Instance()->GetKey(ConfigKeys::SCHEDULE_LOAD_MOBILE_VIEWS, new BooleanConverter()) ?? true;
 
@@ -291,29 +322,36 @@ abstract class Page implements IPage
         return $this->smarty->IsValid();
     }
 
-    /**
-     * @param string $var
-     * @param string|object|array $value
-     * @return void
-     */
-    public function Set($var, $value)
+    public function Set(string $var, mixed $value): void
     {
         $this->smarty->assign($var, $value);
     }
 
     public function EnforceCSRFCheck()
     {
-        $session = $this->server->GetUserSession();
-        if (!$session->IsLoggedIn()) {
-            return;
-        }
-        $token = $this->GetForm(FormKeys::CSRF_TOKEN);
-        $session = $this->server->GetUserSession();
-        if ($this->IsPost() && (empty($token) || $token != $session->CSRFToken)) {
+        if (!$this->HasValidCSRFToken()) {
+            $session = $this->server->GetUserSession();
+            $token = $this->GetForm(FormKeys::CSRF_TOKEN);
             Log::Error('Possible CSRF attack. Submitted token=%s, Expected token=%s', $token, $session->CSRFToken);
             http_response_code(500);
             die('Insecure request');
         }
+    }
+
+    /**
+     * Checked for every request method: actions are dispatched from the query
+     * string, so limiting the check to POST would let a GET bypass it.
+     */
+    public function HasValidCSRFToken(): bool
+    {
+        $session = $this->server->GetUserSession();
+        if (!$session->IsLoggedIn()) {
+            return true;
+        }
+
+        $token = $this->GetForm(FormKeys::CSRF_TOKEN);
+
+        return is_string($token) && $token !== '' && hash_equals((string)$session->CSRFToken, $token);
     }
 
     public function GetSortField()
@@ -335,40 +373,23 @@ abstract class Page implements IPage
         return $this->smarty->getTemplateVars($var);
     }
 
-    /**
-     * @param string $var
-     * @return null|string
-     */
-    protected function GetForm($var)
+    protected function GetForm(string $var): string|array|null
     {
         return $this->server->GetForm($var);
     }
 
-    /**
-     * @param string $var
-     * @return bool
-     */
-    protected function GetCheckbox($var)
+    protected function GetCheckbox(string $var): bool
     {
         $val = $this->server->GetForm($var);
         return !empty($val);
     }
 
-    /**
-     * @param string $var
-     * @return null
-     */
-    protected function GetRawForm($var)
+    protected function GetRawForm(string $var): string|array|null
     {
         return $this->server->GetRawForm($var);
     }
 
-    /**
-     * @param string $key
-     * @param bool $forceArray
-     * @return null|string|array
-     */
-    protected function GetQuerystring($key, $forceArray = false)
+    protected function GetQuerystring(string $key, bool $forceArray = false): string|array|null
     {
         $val = $this->server->GetQuerystring($key);
         if (!$forceArray) {
@@ -386,6 +407,187 @@ abstract class Page implements IPage
     }
 
     /**
+     * Reads a query string value that must be a non-negative integer ID.
+     *
+     * @return int|null null when the value is missing, empty, not made up
+     *                  only of digits, larger than PHP_INT_MAX, or submitted
+     *                  as an array
+     */
+    protected function GetQuerystringInt(string $key): ?int
+    {
+        return self::ParseInt(value: $this->GetQuerystring($key), allowNegative: false);
+    }
+
+    /**
+     * Reads a form value that must be an integer. Negative values are kept,
+     * because several forms use -1 to mean "unchanged" or "none".
+     *
+     * @return int|null null when the value is missing, empty, not an integer,
+     *                  outside the int range, or submitted as an array
+     */
+    protected function GetFormInt(string $key): ?int
+    {
+        return self::ParseInt(value: $this->GetForm($key), allowNegative: true);
+    }
+
+    /**
+     * Reads a form value that must be a number, such as a decimal credit amount.
+     *
+     * @return float|null null when the value is missing, empty, not numeric,
+     *                    not finite, or submitted as an array
+     */
+    protected function GetFormFloat(string $key): ?float
+    {
+        $value = $this->GetForm($key);
+        if (!is_string($value) || !is_numeric($value)) {
+            return null;
+        }
+
+        $floatValue = (float)$value;
+
+        return is_finite($floatValue) ? $floatValue : null;
+    }
+
+    /**
+     * Reads a form field that may be submitted once or as name[] and returns
+     * its integer values. Values that are not integers are dropped.
+     *
+     * @return int[]
+     */
+    protected function GetFormIntList(string $key): array
+    {
+        $value = $this->GetForm($key);
+        $values = is_array($value) ? $value : [$value];
+
+        $ints = [];
+        foreach ($values as $item) {
+            $intValue = self::ParseInt(value: $item, allowNegative: true);
+            if ($intValue !== null) {
+                $ints[] = $intValue;
+            }
+        }
+
+        return $ints;
+    }
+
+    /**
+     * Reads a query string field that may be submitted once or as name[] and
+     * returns its non-negative integer IDs. Other values are dropped.
+     *
+     * @return int[]
+     */
+    protected function GetQuerystringIntList(string $key): array
+    {
+        $value = $this->GetQuerystring(key: $key);
+        $values = is_array($value) ? $value : [$value];
+
+        $ints = [];
+        foreach ($values as $item) {
+            $intValue = self::ParseInt(value: $item, allowNegative: false);
+            if ($intValue !== null) {
+                $ints[] = $intValue;
+            }
+        }
+
+        return $ints;
+    }
+
+    /**
+     * Reads a form value that must be a single string.
+     *
+     * @return string|null null when the value is missing or submitted as an
+     *                     array
+     */
+    protected function GetFormString(string $key): ?string
+    {
+        $value = $this->GetForm(var: $key);
+
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * Reads a form value that is normally a single string but that some
+     * inline editors (such as a checkbox attribute) submit as name[]. For a
+     * list, the first item is used.
+     *
+     * @return string|null null when the value is missing, an empty list, or
+     *                     its first item is not a string
+     */
+    protected function GetFormFirstString(string $key): ?string
+    {
+        $value = $this->GetForm(var: $key);
+        if (is_array($value)) {
+            $value = reset($value);
+        }
+
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * Reads a query string value that must be a single string.
+     *
+     * @return string|null null when the value is missing or submitted as an
+     *                     array
+     */
+    protected function GetQuerystringString(string $key): ?string
+    {
+        $value = $this->GetQuerystring(key: $key);
+
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * Reads a form field that may be submitted once or as name[] and returns
+     * its string values. Array keys are kept, because some forms submit
+     * name[id]. Values that are not strings, such as nested arrays, are
+     * dropped.
+     *
+     * @return array<array-key, string> empty when the value is missing or an
+     *                                  empty string
+     */
+    protected function GetFormStringList(string $key): array
+    {
+        $value = $this->GetForm(var: $key);
+        if (is_string($value)) {
+            return $value === '' ? [] : [$value];
+        }
+
+        if (!is_array($value)) {
+            return [];
+        }
+
+        return array_filter(array: $value, callback: is_string(...));
+    }
+
+    /**
+     * @param mixed $value raw request value
+     */
+    private static function ParseInt(mixed $value, bool $allowNegative): ?int
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $negative = $allowNegative && str_starts_with($value, '-');
+        $unsigned = $negative ? substr($value, 1) : $value;
+        if (!ctype_digit($unsigned)) {
+            return null;
+        }
+
+        // Leading zeros are accepted; compare without them so the round trip
+        // detects values that (int) would clamp to PHP_INT_MAX or PHP_INT_MIN.
+        $digits = ltrim($unsigned, '0');
+        if ($digits === '') {
+            return 0;
+        }
+
+        $signedDigits = $negative ? '-' . $digits : $digits;
+        $intValue = (int)$signedDigits;
+
+        return (string)$intValue === $signedDigits ? $intValue : null;
+    }
+
+    /**
      * @param string $key
      * @return null|UploadedFile
      */
@@ -396,11 +598,11 @@ abstract class Page implements IPage
 
     /**
      * @param mixed $objectToSerialize
-     * @param string|null $error
+     * @param string[]|null $error the error messages
      * @param int|null $httpResponseCode
      * @return void
      */
-    protected function SetJson($objectToSerialize, $error = null, $httpResponseCode = 200)
+    protected function SetJson($objectToSerialize, ?array $error = null, $httpResponseCode = 200)
     {
         header('Content-type: application/json');
         http_response_code(empty($httpResponseCode) ? 200 : $httpResponseCode);

@@ -1,5 +1,28 @@
-
 # Librebooking
+
+![LibreBooking logo](./docs/branding/librebooking.svg)
+
+> [!WARNING]
+> **Security: upgrade to LibreBooking 7.2.0 or later immediately.**
+>
+> All versions before 7.2.0 contain a high-severity stored cross-site
+> scripting (XSS) vulnerability that lets any signed-in user take over an
+> administrator account. The user stores a script in their own profile,
+> through the REST API or the profile page, and it runs when an
+> administrator views a page that shows it. Security fixes are not
+> backported, so no fix will be released for 7.1.x or earlier.
+>
+> There is no complete workaround. Disabling the API (`api.enabled` set to
+> `false`, the default) blocks the attack described in the advisory, but
+> related issues fixed in 7.2.0 can be exploited without the API. See the
+> [security advisory](https://github.com/LibreBooking/librebooking/security/advisories/GHSA-jg4x-fh83-8g8v)
+> for details, and get the
+> [latest release](https://github.com/LibreBooking/librebooking/releases/latest).
+>
+> If you have questions, join the
+> [Discord channel](https://discord.gg/4TGThPtmX8).
+
+Previous security update
 
 > [!WARNING]
 > **Security: upgrade to LibreBooking 7.1.0 or later immediately.**
@@ -23,31 +46,15 @@
 > [Discord channel](https://discord.gg/4TGThPtmX8) or comment on the
 > [related issue](https://github.com/LibreBooking/librebooking/issues/1779).
 
-Previous security update
-
-> [!WARNING]
-> **Security: upgrade to LibreBooking 7.0.0 or later immediately.**
->
-> All versions before 7.0.0 contain a critical vulnerability that lets an
-> unauthenticated attacker take over an administrator account. Security fixes
-> are not backported, so no fix will be released for 6.x or earlier.
->
-> If you cannot upgrade right away, delete `Web/install/migrate.php` or block
-> access to it in your web server. See the
-> [security advisory](https://github.com/LibreBooking/librebooking/security/advisories/GHSA-3356-vjx2-5pg8)
-> for details and for how to check whether an installation was compromised,
-> and get the
-> [latest release](https://github.com/LibreBooking/librebooking/releases/latest).
-
 [![GitHub issues](https://img.shields.io/github/issues/LibreBooking/librebooking)](https://github.com/LibreBooking/librebooking/issues)
 [![Last commit](https://img.shields.io/github/last-commit/LibreBooking/librebooking)](https://github.com/LibreBooking/librebooking/commits)
 [![GitHub release](https://img.shields.io/github/v/release/LibreBooking/librebooking?include_prereleases)](https://github.com/LibreBooking/librebooking/releases)
-[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://github.com/LibreBooking/librebooking/blob/develop/LICENSE.md)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://github.com/LibreBooking/librebooking/blob/main/LICENSE.md)
 
 [![GitHub stars](https://img.shields.io/github/stars/LibreBooking/librebooking?style=flat)](https://github.com/LibreBooking/librebooking/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/LibreBooking/librebooking?style=flat)](https://github.com/LibreBooking/librebooking/network)
 
-[![PHP](https://img.shields.io/badge/PHP-8.2%2B-brightgreen.svg?logo=php)](https://www.php.net/)
+[![PHP](https://img.shields.io/badge/PHP-8.4%2B-brightgreen.svg?logo=php)](https://www.php.net/)
 [![Database](https://img.shields.io/badge/Database-MySQL%20%3E%3D8.0%20%7C%20MariaDB%20%3E%3D10.6-blue.svg?logo=mysql)](https://www.mysql.com/)
 ![Platform](https://img.shields.io/badge/Platform-Web-lightgrey)
 ![Status](https://img.shields.io/badge/Status-Active-green)
@@ -84,7 +91,7 @@ flexible, mobile-friendly, and extensible interface for organizations to manage
 resource reservations.
 
 The repository for LibreBooking is hosted on GitHub at
-<https://github.com/LibreBooking/librebooking>; the `develop` branch contains the latest
+<https://github.com/LibreBooking/librebooking>; the `main` branch contains the latest
 code.
 
 LibreBooking is a fork of Booked Scheduler, based on Booked Scheduler's last
@@ -99,7 +106,8 @@ significantly and diverged from the original project.
 - [x] Quotas and credits for reservations
 - [x] Granular usage reporting
 - [x] Responsive Bootstrap 5 interface
-- [x] Custom themes and color schemes
+- [x] Multilingual interface (35+ languages)
+- [x] Custom themes, color schemes and fonts
 - [x] Plugin-ready architecture
 - [x] Outlook/Thunderbird integration through ics
 
@@ -123,7 +131,7 @@ Note: This instance is public and **resets every 20 minutes** to ensure a clean 
 ![Dashboard](./Web/img/readme/03.png)
 ![User profile](./Web/img/readme/04.png)
 ![Search](./Web/img/readme/07.png)
-![DataTables example](./Web/img/readme/15.png)
+![Report example](./Web/img/readme/15.png)
 
 ## 🔧 Installation & Deployment
 
@@ -131,7 +139,7 @@ Note: This instance is public and **resets every 20 minutes** to ensure a clean 
 
 To run LibreBooking from a prebuilt release, your server needs:
 
-- PHP >= 8.2 with the extensions: ctype, curl, fileinfo, intl, json, mbstring, mysqli, openssl, pdo, pdo_mysql, tokenizer, xml
+- PHP >= 8.4 with the extensions: ctype, curl, fileinfo, intl, json, mbstring, mysqli, openssl, pdo, pdo_mysql, tokenizer, xml
 - Optional PHP extensions: bcmath (needed for Active Directory authentication), gd (image processing), ldap (LDAP authentication)
 - Apache >= 2.4. Other web servers, including Nginx, may work when configured
   with equivalent routing and access-control rules, but are not currently
@@ -140,8 +148,12 @@ To run LibreBooking from a prebuilt release, your server needs:
 - Composer (for managing PHP dependencies)
 - Git (optional, useful for cloning the repository or managing updates)
 
+LibreBooking only aims to support the current PHP release and the release
+before it (PHP 8.5 and 8.4 as of 2026-11-16). See
+[Supported PHP Versions](https://github.com/LibreBooking/librebooking/blob/main/CONTRIBUTING.md#supported-php-versions).
+
 For full setup instructions, see
-[INSTALLATION](https://github.com/LibreBooking/librebooking/blob/develop/docs/source/INSTALLATION.rst)
+[INSTALLATION](https://github.com/LibreBooking/librebooking/blob/main/docs/source/INSTALLATION.rst)
 
 ### Docker Deployment
 
@@ -156,33 +168,40 @@ docker-compose up -d
 ## 💻 Developer Documentation
 
 - See
-  [docs/source/README.md](https://github.com/LibreBooking/librebooking/blob/develop/docs/source/DEVELOPER-README.rst)
+  [docs/source/README.md](https://github.com/LibreBooking/librebooking/blob/main/docs/source/DEVELOPER-README.rst)
   for developer notes.
-- See [docs/source/API.rst](https://github.com/LibreBooking/librebooking/blob/develop/docs/source/API.rst)
+- See [docs/source/API.rst](https://github.com/LibreBooking/librebooking/blob/main/docs/source/API.rst)
   for API notes.
 - See
-  [docs/source/Oauth2-Configuration.rst](https://github.com/LibreBooking/librebooking/blob/develop/docs/source/Oauth2-Configuration.rst)
+  [docs/source/Oauth2-Configuration.rst](https://github.com/LibreBooking/librebooking/blob/main/docs/source/Oauth2-Configuration.rst)
   for Oauth2 configuration.
 - See
-  [docs/source/SAML-Configuration.rst](https://github.com/LibreBooking/librebooking/blob/develop/docs/source/SAML-Configuration.rst)
+  [docs/source/SAML-Configuration.rst](https://github.com/LibreBooking/librebooking/blob/main/docs/source/SAML-Configuration.rst)
   for SAML configuration.
 - Codebase follows PSR-12 standards and GitHub Flow.
 
 ## 🎨 Configuration & Theming
 
 For configuration options, see the
-[Configuration Guide](https://github.com/LibreBooking/librebooking/blob/develop/docs/source/CONFIGURATION.rst).
+[Configuration Guide](https://github.com/LibreBooking/librebooking/blob/main/docs/source/CONFIGURATION.rst).
 
 Recent configuration highlights:
 
-- Change theme via `config.php`:
+- Change the color theme and interface font in `config.php`:
 
   ```php
-  'css.theme' = 'default';
+  'css.theme' => 'default',
+  'css.font' => 'inter',
   ```
 
-- Theme options: 'default', 'dimgray', 'dark_red', 'dark_green', 'french_blue', 'orange'
-- Customize `Web/css/librebooking.css`
+- Theme options: `default`, `dimgray`, `dark_red`, `dark_green`,
+  `french_blue`, `cake_blue`, `orange`. The default logo follows the
+  selected theme color.
+- Font options: `inter` (default), `montserrat`, `nunito`,
+  `merriweather`, `atkinson-hyperlegible`, or `none` for the Bootstrap
+  default. Fonts are bundled and served locally.
+- Add your own styles with `css.extension.file` instead of editing
+  `Web/css/librebooking.css`.
 
 ## 🔒 ReCaptcha
 

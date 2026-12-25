@@ -6,7 +6,8 @@ interface IPrivacyFilter
 {
     /**
      * @param UserSession $currentUser
-     * @param ReservationView|null $reservationView
+     * @param ReservationView|ReservationItemView|null $reservationView only a
+     *        ReservationView is checked against reservation permissions
      * @param int|null $ownerId
      * @return bool
      */
@@ -14,7 +15,8 @@ interface IPrivacyFilter
 
     /**
      * @param UserSession $currentUser
-     * @param ReservationView|null $reservationView
+     * @param ReservationView|ReservationItemView|null $reservationView only a
+     *        ReservationView is checked against reservation permissions
      * @param int|null $ownerId
      * @return bool
      */
@@ -124,6 +126,23 @@ class PrivacyFilter implements IPrivacyFilter
     private function GetCachedValue(ReservationView $reservationView, UserSession $userSession)
     {
         return $this->cache[$reservationView->ReferenceNumber . $userSession->UserId];
+    }
+}
+
+/**
+ * Hides the user and the details from everyone. For a reservation the
+ * current user may not view at all: see ReservationVisibility.
+ */
+class DenyAllPrivacyFilter implements IPrivacyFilter
+{
+    public function CanViewUser(UserSession $currentUser, $reservationView = null, $ownerId = null)
+    {
+        return false;
+    }
+
+    public function CanViewDetails(UserSession $currentUser, $reservationView = null, $ownerId = null)
+    {
+        return false;
     }
 }
 

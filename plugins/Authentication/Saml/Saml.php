@@ -25,7 +25,7 @@ class Saml extends Authentication implements IAuthentication
     private $authToDecorate;
 
     /**
-     * @var AdSamlWrapper
+     * @var ISaml
      */
     private $saml;
 
@@ -40,12 +40,9 @@ class Saml extends Authentication implements IAuthentication
     private $_registration;
 
     /**
-     * @var PasswordEncryption
-     */
-    private $_encryption;
-
-    /**
-     * @var SamlUser
+     * The user asserted by the identity provider. Only set by a successful Validate().
+     *
+     * @var SamlUser|null
      */
     private $user;
 
@@ -54,11 +51,6 @@ class Saml extends Authentication implements IAuthentication
      *
      */
     private $username;
-
-    /**
-     * @var string
-     */
-    private $password;
 
     public function SetRegistration($registration)
     {
@@ -72,20 +64,6 @@ class Saml extends Authentication implements IAuthentication
         }
 
         return $this->_registration;
-    }
-
-    public function SetEncryption($passwordEncryption)
-    {
-        $this->_encryption = $passwordEncryption;
-    }
-
-    private function GetEncryption()
-    {
-        if ($this->_encryption == null) {
-            $this->_encryption = new PasswordEncryption();
-        }
-
-        return $this->_encryption;
     }
 
 
@@ -109,43 +87,61 @@ class Saml extends Authentication implements IAuthentication
         }
     }
 
+    /**
+     * The result comes from the SAML assertion alone. The submitted username and password are not used.
+     */
     public function Validate($username, $password)
     {
+        // A failed validation must not leave an earlier asserted user behind for Login() to use.
+        $this->user = null;
+
         $this->saml->Connect();
-        $isValid = $this->saml->Authenticate();
-
-        if ($isValid) {
-            $this->user = $this->saml->GetSamlUser();
-            $userLoaded = $this->SamlUserExists();
-
-            if (!$userLoaded) {
-                Log::Error(
-                    'Could not load user details from SinmpleSamlPhpSSO. Check your SSO settings. User: %s',
-                    $username
-                );
-            }
-            return $userLoaded;
+        if (!$this->saml->Authenticate()) {
+            return false;
         }
 
-        return false;
+        $samlUser = $this->saml->GetSamlUser();
+        if ($samlUser == null) {
+            Log::Error(
+                'Could not load user details from SinmpleSamlPhpSSO. Check your SSO settings. User: %s',
+                $username
+            );
+            return false;
+        }
+
+        if (trim(string: (string) $samlUser->GetUserName()) === '') {
+            Log::Error(
+                'The SAML assertion does not contain a username. Check the %s setting of the SAML plugin.',
+                SamlConfigKeys::USERNAME['key']
+            );
+            return false;
+        }
+
+        $this->user = $samlUser;
+
+        return true;
     }
 
     public function Login($username, $loginContext)
     {
-        $this->username = $username;
-        if (empty($this->username)) {
-            $this->username = $this->user->GetUserName();
+        if (!$this->SamlUserExists()) {
+            // Not a SAML sign-in. The caller established the identity itself, for example
+            // a guest reservation, an account activation, a registration or an OAuth login.
+            return $this->authToDecorate->Login($username, $loginContext);
         }
-        if ($this->SamlUserExists()) {
-            $this->Synchronize($this->username);
-        }
+
+        // The account is the one asserted by the identity provider. The username submitted
+        // in the login form is never used, otherwise any identity provider user could sign
+        // in as any other account.
+        $this->username = $this->user->GetUserName();
+        $this->Synchronize(username: $this->username);
 
         return $this->authToDecorate->Login($this->username, $loginContext);
     }
 
     public function Logout(UserSession $user)
     {
-        $this->saml->Logout($user);
+        $this->saml->Logout();
     }
 
     public function postLogout(UserSession $user)
@@ -171,17 +167,17 @@ class Saml extends Authentication implements IAuthentication
 
         $registration->Synchronize(
             new AuthenticatedUser(
-                $username,
-                $this->user->GetEmail(),
-                $this->user->GetFirstName(),
-                $this->user->GetLastName(),
-                $this->password,
-                Configuration::Instance()->GetKey(ConfigKeys::DEFAULT_LANGUAGE),
-                Configuration::Instance()->GetDefaultTimezone(),
-                $this->user->GetPhone(),
-                $this->user->GetInstitution(),
-                $this->user->GetTitle(),
-                $this->user->GetGroups()
+                username: $username,
+                email: $this->user->GetEmail(),
+                fname: $this->user->GetFirstName(),
+                lname: $this->user->GetLastName(),
+                password: null,
+                languageCode: Configuration::Instance()->GetKey(ConfigKeys::DEFAULT_LANGUAGE),
+                timezoneName: Configuration::Instance()->GetDefaultTimezone(),
+                phone: $this->user->GetPhone(),
+                organization: $this->user->GetInstitution(),
+                title: $this->user->GetTitle(),
+                groups: $this->user->GetGroups()
             )
         );
     }

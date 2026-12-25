@@ -23,11 +23,6 @@ class RegistrationPresenter extends ActionPresenter
     private $registration;
 
     /**
-     * @var IAuthentication
-     */
-    private $auth;
-
-    /**
      * @var ICaptchaService
      */
     private $captchaService;
@@ -45,7 +40,6 @@ class RegistrationPresenter extends ActionPresenter
     /**
      * @param IRegistrationPage $page
      * @param IRegistration|null $registration
-     * @param IAuthentication|null $authentication
      * @param ICaptchaService|null $captchaService
      * @param IAttributeService|null $attributeService
      * @param ITermsOfServiceRepository|null $termsOfServiceRepository
@@ -53,7 +47,6 @@ class RegistrationPresenter extends ActionPresenter
     public function __construct(
         IRegistrationPage $page,
         $registration = null,
-        $authentication = null,
         $captchaService = null,
         $attributeService = null,
         $termsOfServiceRepository = null
@@ -62,7 +55,6 @@ class RegistrationPresenter extends ActionPresenter
 
         $this->page = $page;
         $this->SetRegistration($registration);
-        $this->SetAuthentication($authentication);
         $this->SetCaptchaService($captchaService);
         $this->SetAttributeService($attributeService);
         $this->SetTermsRepository($termsOfServiceRepository);
@@ -76,15 +68,6 @@ class RegistrationPresenter extends ActionPresenter
             $this->registration = new Registration();
         } else {
             $this->registration = $registration;
-        }
-    }
-
-    private function SetAuthentication($authorization)
-    {
-        if (is_null($authorization)) {
-            $this->auth = PluginManager::Instance()->LoadAuthentication();
-        } else {
-            $this->auth = $authorization;
         }
     }
 
@@ -120,7 +103,10 @@ class RegistrationPresenter extends ActionPresenter
         $this->BounceIfNotAllowingRegistration();
 
         $attributes = $this->attributeService->GetAttributes(CustomAttributeCategory::USER);
-        $this->page->SetAttributes($attributes->GetAttributes());
+        $this->page->SetAttributes(array_values(array_filter(
+            array: $attributes->GetAttributes(),
+            callback: static fn (LBAttribute $attribute): bool => !$attribute->AdminOnly(),
+        )));
 
         $this->page->SetCaptchaImageUrl($this->captchaService->GetImageUrl());
         $this->PopulateTimezones();
@@ -164,7 +150,10 @@ class RegistrationPresenter extends ActionPresenter
         foreach ($this->page->GetAttributes() as $attribute) {
             $attributes[] = new AttributeValue($attribute->Id, $attribute->Value);
         }
-        return $attributes;
+        return $this->attributeService->RemoveAdminOnlyValues(
+            category: CustomAttributeCategory::USER,
+            attributeValues: $attributes,
+        );
     }
 
     private function BounceIfNotAllowingRegistration()

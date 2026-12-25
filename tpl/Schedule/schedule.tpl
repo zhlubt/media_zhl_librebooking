@@ -128,11 +128,11 @@
                                 {assign var="icalUrl" value=$SubscriptionUrl->GetWebcalUrl()}
                                 <div class="d-flex align-items-center"><i class="bi bi-rss-fill link-primary me-1"></i>
                                     <a class="link-primary me-1" target="_blank" href="{$atomUrl|escape:'html'}"
-                                        title="{translate key=UrlCopiedToClipboard}"
+                                        title="{translate key=CopyUrlToClipboard}"
                                         onclick="copyUrlToClipboard('{$atomUrl|escape:'javascript'|escape:'html'}'); return false;">Atom</a>
                                     <div class="vr me-1"></div>
                                     <a class="link-primary" target="_blank" href="{$icalUrl|escape:'html'}"
-                                        title="{translate key=UrlCopiedToClipboard}"
+                                        title="{translate key=CopyUrlToClipboard}"
                                         onclick="copyUrlToClipboard('{$icalUrl|escape:'javascript'|escape:'html'}'); return false;">iCalendar</a>
                                 </div>
                             {/if}
@@ -318,7 +318,7 @@
                                         <div class="form-group mb-2">
                                             <label for="ownerFilter" class="fw-bold">{translate key=Owner}</label>
                                             <input type='search' id='ownerFilter' class="form-control form-control-sm search"
-                                                {formname key=OWNER_TEXT} value="{if isset($OwnerText)}{$OwnerText}{/if}" />
+                                                {formname key=OWNER_TEXT} value="{if isset($OwnerText)}{$OwnerText|escape:'html':'UTF-8':false}{/if}" />
                                             <input {formname key=USER_ID} id="ownerId" type="hidden" value="{$OwnerId}" />
                                             <span class="searchclear searchclear-label" ref="ownerFilter,ownerId"></span>
                                         </div>
@@ -327,7 +327,7 @@
                                                 <label for="participantFilter" class="fw-bold">{translate key=Participant}</label>
                                                 <input type='search' id='participantFilter' class="form-control form-control-sm search"
                                                     {formname key=PARTICIPANT_TEXT}
-                                                    value="{if isset($ParticipantText)}{$ParticipantText}{/if}" />
+                                                    value="{if isset($ParticipantText)}{$ParticipantText|escape:'html':'UTF-8':false}{/if}" />
                                                 <input {formname key=PARTICIPANT_ID} id="participantId" type="hidden"
                                                     value="{$ParticipantId}" />
                                                 <span class="searchclear searchclear-label"
@@ -449,7 +449,6 @@ opacity-75">
 {jsfile src="schedule.js"}
 {jsfile src="resourcePopup.js"}
 {vendor_js src="jqtree/1.8.11/js/tree.jquery.js"}
-{vendor_js src="jquery-cookie/1.3.1/js/jquery.cookie.js"}
 {jsfile src="autocomplete.js"}
 {jsfile src="ajax-helpers.js"}
 <script type="text/javascript">
@@ -466,7 +465,7 @@ opacity-75">
         cookieName: "{$CookieName}",
         scheduleId: "{$ScheduleId|escape:'javascript'}",
         scriptUrl: '{$ScriptUrl}',
-        selectedResources: [{$ResourceIds|join:','}],
+        selectedResources: {$ResourceIds|json_encode},
         specificDates: [{foreach from=$SpecificDates item=d}'{$d->Format('Y-m-d')}',{/foreach}],
         updateReservationUrl: "{$Path}ajax/reservation_move.php",
         lockTableHead: "{if isset($LockTableHead)}{$LockTableHead}{/if}",

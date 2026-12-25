@@ -6,14 +6,14 @@ class ReservationRepository implements IReservationRepository
 {
     public function LoadById($reservationId)
     {
-        Log::Debug("ReservationRepository::LoadById() - ReservationID: $reservationId");
+        Log::Debug('ReservationRepository::LoadById() - ReservationID: %s', $reservationId);
 
         return $this->Load(new GetReservationByIdCommand($reservationId));
     }
 
     public function LoadByReferenceNumber($referenceNumber)
     {
-        Log::Debug("ReservationRepository::LoadByReferenceNumber() - ReferenceNumber: $referenceNumber");
+        Log::Debug('ReservationRepository::LoadByReferenceNumber() - ReferenceNumber: %s', $referenceNumber);
 
         return $this->Load(new GetReservationByReferenceNumberCommand($referenceNumber));
     }
@@ -252,9 +252,8 @@ class ReservationRepository implements IReservationRepository
     /**
      * @param SeriesEvent $event
      * @param ExistingReservationSeries $series
-     * @return EventCommand
      */
-    private function GetReservationCommand($event, $series)
+    private function GetReservationCommand($event, $series): ?EventCommand
     {
         return ReservationEventMapper::Instance()->Map($event, $series);
     }
@@ -459,9 +458,8 @@ class ReservationRepository implements IReservationRepository
 
     /**
      * @param $attachmentFileId int
-     * @return ReservationAttachment
      */
-    public function LoadReservationAttachment($attachmentFileId)
+    public function LoadReservationAttachment($attachmentFileId): ?ReservationAttachment
     {
         $command = new GetReservationAttachmentCommand($attachmentFileId);
         $reader = ServiceLocator::GetDatabase()->Query($command);
@@ -600,13 +598,12 @@ class ReservationEventMapper
     /**
      * @param $event mixed
      * @param $series ExistingReservationSeries
-     * @return EventCommand
      */
-    public function Map($event, ExistingReservationSeries $series)
+    public function Map($event, ExistingReservationSeries $series): ?EventCommand
     {
         $eventType = get_class($event);
         if (!isset($this->buildMethods[$eventType])) {
-            Log::Debug("No command event mapper found for event $eventType");
+            Log::Debug('No command event mapper found for event %s', $eventType);
             return null;
         }
 
@@ -695,10 +692,7 @@ class EventCommand
      */
     private $command;
 
-    /**
-     * @var ExistingReservationSeries
-     */
-    protected $series;
+    protected ReservationSeries $series;
 
     public function __construct(ISqlCommand $command, ExistingReservationSeries $series)
     {
@@ -708,9 +702,13 @@ class EventCommand
 
     public function Execute(Database $database)
     {
-        if (!$this->series->RequiresNewSeries()) {
-            $database->Execute($this->command);
+        // The base constructor requires an ExistingReservationSeries; subclasses
+        // that store a plain ReservationSeries override Execute().
+        if ($this->series instanceof ExistingReservationSeries && $this->series->RequiresNewSeries()) {
+            return;
         }
+
+        $database->Execute($this->command);
     }
 }
 
@@ -962,18 +960,18 @@ interface IReservationRepository
     /**
      * Insert a new reservation
      *
-     * @param ReservationSeries $reservation
+     * @param ReservationSeries $reservationSeries
      * @return void
      */
-    public function Add(ReservationSeries $reservation);
+    public function Add(ReservationSeries $reservationSeries);
 
     /**
      * Return an existing reservation series
      *
-     * @param int $reservationInstanceId
+     * @param int $reservationId
      * @return ExistingReservationSeries or null if no reservation found
      */
-    public function LoadById($reservationInstanceId);
+    public function LoadById($reservationId);
 
     /**
      * Return an existing reservation series
@@ -986,10 +984,10 @@ interface IReservationRepository
     /**
      * Update an existing reservation
      *
-     * @param ExistingReservationSeries $existingReservationSeries
+     * @param ExistingReservationSeries $reservationSeries
      * @return void
      */
-    public function Update(ExistingReservationSeries $existingReservationSeries);
+    public function Update(ExistingReservationSeries $reservationSeries);
 
     /**
      * Delete all or part of an existing reservation
@@ -1002,9 +1000,8 @@ interface IReservationRepository
     /**
      * @abstract
      * @param $attachmentFileId int
-     * @return ReservationAttachment
      */
-    public function LoadReservationAttachment($attachmentFileId);
+    public function LoadReservationAttachment($attachmentFileId): ?ReservationAttachment;
 
     /**
      * @param $attachmentFile ReservationAttachment
@@ -1024,13 +1021,13 @@ interface IReservationRepository
     public function GetReservationColorRule($ruleId);
 
     /**
-     * @param ReservationColorRule $colorRule
+     * @param ReservationColorRule $rule
      * @return int
      */
-    public function AddReservationColorRule(ReservationColorRule $colorRule);
+    public function AddReservationColorRule(ReservationColorRule $rule);
 
     /**
-     * @param ReservationColorRule $colorRule
+     * @param ReservationColorRule $rule
      */
-    public function DeleteReservationColorRule(ReservationColorRule $colorRule);
+    public function DeleteReservationColorRule(ReservationColorRule $rule);
 }

@@ -208,13 +208,16 @@ class ManageReservationsPresenter extends ActionPresenter
             $missedCheckout
         );
 
+        // CSV exports contain every matching reservation, not just one page.
+        $isCsv = $this->page->GetFormat() == 'csv';
+
         $reservations = $this->manageReservationsService->LoadFiltered(
-            $this->page->GetPageNumber(),
-            null,
-            $this->page->GetSortField(),
-            $this->page->GetSortDirection(),
-            $filter,
-            $session
+            pageNumber: $isCsv ? null : $this->page->GetPageNumber(),
+            pageSize: $isCsv ? null : $this->page->GetPageSize(),
+            sortField: $this->page->GetSortField(),
+            sortDirection: $this->page->GetSortDirection(),
+            filter: $filter,
+            user: $session
         );
 
         /** @var ReservationItemView[] $reservationList */
@@ -228,7 +231,7 @@ class ManageReservationsPresenter extends ActionPresenter
             $seriesIds[] = $reservationItemView->SeriesId;
         }
 
-        if ($this->page->GetFormat() == 'csv') {
+        if ($isCsv) {
             $this->page->ShowCsv();
         } else {
             $this->page->ShowPage();
@@ -278,10 +281,12 @@ class ManageReservationsPresenter extends ActionPresenter
         $resourceId = $this->page->GetUpdateResourceId();
         $updateScope = $this->page->GetUpdateScope();
 
+        // The reference number is an array for a malformed request, which
+        // cannot be formatted with %s.
         Log::Debug(
             'Updating resource status. ResourceId=%s, ReferenceNumber=%s, StatusId=%s, ReasonId=%s, UserId=%s',
             $resourceId,
-            $referenceNumber,
+            json_encode($referenceNumber),
             $statusId,
             $reasonId,
             $session->UserId
@@ -292,6 +297,15 @@ class ManageReservationsPresenter extends ActionPresenter
         if (empty($updateScope)) {
             $resourceIds[] = $resourceId;
         } else {
+            // ReservationFilter skips a reference number that is empty(),
+            // which includes '0'. That would match every reservation and
+            // update all of their resources, so use the same test here.
+            if (!is_string($referenceNumber) || empty($referenceNumber)) {
+                Log::Error('Rejected resource status update with missing or malformed reference number');
+
+                return;
+            }
+
             $reservations = $this->manageReservationsService->LoadFiltered(
                 null,
                 null,
@@ -350,7 +364,8 @@ class ManageReservationsPresenter extends ActionPresenter
                         'text' => $terms->Text(),
                         'url' => $terms->Url(),
                         'filename' => $terms->FileName(),
-                        'applicability' => $terms->Applicability()]
+                        'applicability' => $terms->Applicability()
+                    ]
                 );
             } else {
                 $this->page->BindTerms(null);
@@ -363,6 +378,20 @@ class ManageReservationsPresenter extends ActionPresenter
         $userSession = ServiceLocator::GetServer()->GetUserSession();
         $referenceNumber = $this->page->GetReferenceNumber();
         $inlineAttribute = $this->GetInlineAttributeValue();
+
+        if ($inlineAttribute === null) {
+            Log::Debug(
+                'Not updating reservation attribute, the submitted attribute name or value is not usable. UserId=%s, ReferenceNumber=%s',
+                $userSession->UserId,
+                $referenceNumber
+            );
+
+            $this->page->BindAttributeUpdateErrors(
+                errors: [AttributeValidatorInline::MissingAttributeMessage()],
+            );
+
+            return;
+        }
 
         $attributeId = $inlineAttribute->AttributeId;
         $attributeValue = $inlineAttribute->Value;
@@ -385,15 +414,15 @@ class ManageReservationsPresenter extends ActionPresenter
         }
     }
 
-    private function GetInlineAttributeValue()
+    /**
+     * @return AttributeValue|null null when the submitted attribute name or value is not usable
+     */
+    private function GetInlineAttributeValue(): ?AttributeValue
     {
-        $value = $this->page->GetValue();
-        if (is_array($value)) {
-            $value = $value[0];
-        }
-        $id = str_replace(FormKeys::ATTRIBUTE_PREFIX, '', $this->page->GetName());
-
-        return new AttributeValue($id, $value);
+        return AttributeFormParser::GetInlineAttributeValue(
+            name: $this->page->GetName(),
+            value: $this->page->GetValue(),
+        );
     }
 
     public function ImportReservations()
@@ -746,7 +775,8 @@ class ReservationFilterPreferences
         $this->FilterCustomAttributes = serialize($filters);
     }
 
-    public static $filterKeys = ['FilterStartDateDelta' => -7,
+    public static $filterKeys = [
+        'FilterStartDateDelta' => -7,
         'FilterEndDateDelta' => +7,
         'FilterUserId' => '',
         'FilterUserName' => '',

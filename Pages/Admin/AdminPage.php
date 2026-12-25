@@ -67,9 +67,9 @@ abstract class AdminPage extends SecurePage implements IActionPage
         }
     }
 
-    public function Display($adminTemplateName)
+    public function Display($templateName)
     {
-        parent::Display('Admin/' . $adminTemplateName);
+        parent::Display(templateName: 'Admin/' . $templateName);
     }
 
     public function TakingAction()
@@ -104,9 +104,9 @@ abstract class AdminPage extends SecurePage implements IActionPage
         $errors = new ActionErrors();
         $inlineErrors = [];
 
-        foreach ($this->smarty->failedValidators as $validator) {
-            Log::Debug('Failed validator %s', $validator);
-            $errors->Add($validator);
+        foreach ($this->smarty->Validators->GetFailed() as $id => $validator) {
+            Log::Debug('Failed validator %s', $id);
+            $errors->Add($id, $validator->Messages());
 
             if ($validator->ReturnsErrorResponse()) {
                 http_response_code(400);

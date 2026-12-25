@@ -36,7 +36,7 @@ class GuestParticipationPresenter
 
     public function PageLoad()
     {
-        if ($this->MissingRequired()) {
+        if ($this->MissingRequired() || !$this->GuestParticipationEnabled()) {
             $this->page->SetMissingInformation();
         } else {
             $result = $this->HandleInvitationAction($this->page->GetInvitationAction());
@@ -53,23 +53,33 @@ class GuestParticipationPresenter
     private function HandleInvitationAction($invitationAction)
     {
         $email = $this->page->GetEmail();
-        $user = $this->userRepository->LoadByUsername($email);
         $referenceNumber = $this->page->GetInvitationReferenceNumber();
 
         Log::Debug('Invitation action %s for user %s and reference number %s', $invitationAction, $email, $referenceNumber);
 
         $series = $this->reservationRepository->LoadByReferenceNumber($referenceNumber);
-        $result = InvitationResult::None();
+        if ($series === null) {
+            return InvitationResult::None();
+        }
 
+        // This page needs no login, so the reservation is only changed for
+        // an address that was invited to it as a guest.
         if ($invitationAction == InvitationAction::Accept) {
-            if ($user->IsRegistered()) {
+            // Look the account up by e-mail address only: an account whose
+            // username equals the invited address belongs to someone else.
+            $user = $this->userRepository->FindByEmail(emailAddress: $email);
+            if ($user !== null && $user->IsRegistered()) {
                 // if email is already registered, then add user as participant and delete guest
-                $series->AcceptGuestAsUserInvitation($email, $user);
-                $result = InvitationResult::AcceptedAsUser($series, $user);
+                $wasInvited = $series->AcceptGuestAsUserInvitation(email: $email, user: $user);
+                $result = InvitationResult::AcceptedAsUser();
             } else {
                 // if not registered
-                $series->AcceptGuestInvitation($email);
-                $result = InvitationResult::AcceptedAsGuest($series);
+                $wasInvited = $series->AcceptGuestInvitation(email: $email);
+                $result = InvitationResult::AcceptedAsGuest();
+            }
+
+            if (!$wasInvited) {
+                return InvitationResult::None();
             }
 
             foreach ($series->AllResources() as $resource) {
@@ -87,10 +97,13 @@ class GuestParticipationPresenter
                     }
                 }
             }
-        }
-        if ($invitationAction == InvitationAction::Decline) {
-            $series->DeclineGuestInvitation($email);
-            $result = InvitationResult::Declined($series);
+        } elseif ($invitationAction == InvitationAction::Decline) {
+            if (!$series->DeclineGuestInvitation(email: $email)) {
+                return InvitationResult::None();
+            }
+            $result = InvitationResult::Declined();
+        } else {
+            return InvitationResult::None();
         }
 
         $this->reservationRepository->Update($series);
@@ -107,6 +120,25 @@ class GuestParticipationPresenter
 
         return empty($referenceNumber) || empty($email) || empty($invitationAction);
     }
+
+    /**
+     * Guests can only answer an invitation while the administrator allows
+     * both participation and guest participation.
+     */
+    private function GuestParticipationEnabled(): bool
+    {
+        $config = Configuration::Instance();
+        $participationPrevented = $config->GetKey(
+            configDef: ConfigKeys::RESERVATION_PREVENT_PARTICIPATION,
+            converter: new BooleanConverter()
+        );
+        $guestsAllowed = $config->GetKey(
+            configDef: ConfigKeys::RESERVATION_ALLOW_GUEST_PARTICIPATION,
+            converter: new BooleanConverter()
+        );
+
+        return !$participationPrevented && $guestsAllowed;
+    }
 }
 
 class InvitationResult
@@ -116,16 +148,6 @@ class InvitationResult
     private $declined = false;
     private $reachedMaxCapacity = false;
     private $error = false;
-
-    /**
-     * @var ExistingReservationSeries|null
-     */
-    private $series;
-
-    /**
-     * @var User|null
-     */
-    private $user;
 
     /**
      * @var string|null
@@ -156,29 +178,23 @@ class InvitationResult
     }
 
     /**
-     * @param ExistingReservationSeries $series
-     * @param User $user
      * @return InvitationResult
      */
-    public static function AcceptedAsUser(ExistingReservationSeries $series, User $user)
+    public static function AcceptedAsUser()
     {
         $result = new InvitationResult();
         $result->acceptedAsUser = true;
-        $result->series = $series;
-        $result->user = $user;
 
         return $result;
     }
 
     /**
-     * @param ExistingReservationSeries $series
      * @return InvitationResult
      */
-    public static function AcceptedAsGuest(ExistingReservationSeries $series)
+    public static function AcceptedAsGuest()
     {
         $result = new InvitationResult();
         $result->acceptedAsGuest = true;
-        $result->series = $series;
 
         return $result;
     }
@@ -199,14 +215,12 @@ class InvitationResult
     }
 
     /**
-     * @param ExistingReservationSeries $series
      * @return InvitationResult
      */
-    public static function Declined(ExistingReservationSeries $series)
+    public static function Declined()
     {
         $result = new InvitationResult();
         $result->declined = true;
-        $result->series = $series;
 
         return $result;
     }

@@ -76,11 +76,10 @@ function GroupManagement(opt) {
 
     //main interface
     $('.save').click((e) => $(e.currentTarget).closest('form').submit());
-    $('.cancel').click((e) => $(e.currentTarget).closest('.modal').modal('hide'));
 
     $('#add-group').click((e) => {
       e.preventDefault();
-      addDialog.modal('show');
+      setDialogVisible(addDialog, true);
       addDialog.find(':text').first().focus();
     });
 
@@ -185,11 +184,13 @@ function GroupManagement(opt) {
       elements.permissionsForm.find('.injected-permission').remove();
     };
 
-    var hidePermissionsDialog = function () {
-      elements.permissionsDialog.modal('hide');
+    var hideDialog = function (dialog) {
+      return function () {
+        setDialogVisible(dialog, false);
+      };
     };
 
-    elements.permissionsDialog.on('hidden.bs.modal', cleanupPermissionsForm);
+    elements.permissionsDialog[0].addEventListener('hidden.bs.modal', cleanupPermissionsForm);
 
     elements.permissionsForm.on('change', 'select.resourceId', function () {
       var rid = $(this).attr('id').replace('permission_', '');
@@ -243,7 +244,7 @@ function GroupManagement(opt) {
     ConfigureAsyncForm(
       elements.permissionsForm,
       getSubmitCallback(options.actions.permissions),
-      hidePermissionsDialog,
+      hideDialog(elements.permissionsDialog),
       error,
       { onBeforeSerialize: permissionsBeforeSerialize }
     );
@@ -255,25 +256,19 @@ function GroupManagement(opt) {
     ConfigureAsyncForm(
       elements.changeAdminGroupsForm,
       getSubmitCallback(options.actions.adminGroups),
-      function () {
-        elements.groupAdminAllDialog.modal('hide');
-      },
+      hideDialog(elements.groupAdminAllDialog),
       error
     );
     ConfigureAsyncForm(
       elements.changeAdminResourcesForm,
       getSubmitCallback(options.actions.resourceGroups),
-      function () {
-        elements.resourceAdminDialog.modal('hide');
-      },
+      hideDialog(elements.resourceAdminDialog),
       error
     );
     ConfigureAsyncForm(
       elements.changeAdminSchedulesForm,
       getSubmitCallback(options.actions.scheduleGroups),
-      function () {
-        elements.scheduleAdminDialog.modal('hide');
-      },
+      hideDialog(elements.scheduleAdminDialog),
       error
     );
     ConfigureAsyncForm(elements.importGroupsForm, getSubmitCallback(options.actions.importGroups), importHandler);
@@ -292,12 +287,20 @@ function GroupManagement(opt) {
     const activeRow = elements.groupList.find(`[data-group-id="${activeId}"]`);
     elements.editGroupName.val(activeRow.find('.dataGroupName').text());
     elements.editGroupIsDefault.prop('checked', activeRow.data('group-default') === '1');
-    elements.editDialog.modal('show');
+    setDialogVisible(elements.editDialog, true);
   };
 
   var deleteGroup = function () {
-    elements.deleteDialog.modal('show');
+    setDialogVisible(elements.deleteDialog, true);
   };
+
+  const buildUserItem = (actionLinkHtml, item) =>
+    $('<div/>').append(
+      actionLinkHtml,
+      ' ',
+      document.createTextNode(item.DisplayName),
+      $('<input type="hidden" class="id"/>').val(item.Id)
+    );
 
   //change group members
   var changeMembers = function () {
@@ -310,7 +313,7 @@ function GroupManagement(opt) {
       if (data.Users) {
         data.Users.forEach((item) => {
           items.push(
-            `<div><a href="#" class="delete"><i class="bi bi-x-square-fill text-danger"></i></a> ${item.DisplayName}<input type="hidden" class="id" value="${item.Id}"/></div>`
+            buildUserItem('<a href="#" class="delete"><i class="bi bi-x-square-fill text-danger"></i></a>', item)
           );
           userIds[item.Id] = item.Id;
         });
@@ -319,9 +322,9 @@ function GroupManagement(opt) {
       elements.groupUserList.empty();
       elements.groupUserList.data('userIds', userIds);
 
-      $('<div/>', { html: items.join('') }).appendTo(elements.groupUserList);
+      $('<div/>').append(items).appendTo(elements.groupUserList);
     });
-    elements.membersDialog.modal('show');
+    setDialogVisible(elements.membersDialog, true);
   };
 
   var addUserToGroup = function (userId) {
@@ -335,7 +338,7 @@ function GroupManagement(opt) {
   };
 
   var showAllUsersToAdd = function () {
-    elements.membersDialog.modal('hide');
+    setDialogVisible(elements.membersDialog, false);
     elements.allUsersList.empty();
 
     if (!allUserList) {
@@ -353,19 +356,19 @@ function GroupManagement(opt) {
     if (allUserList) {
       allUserList.forEach((item) => {
         if (!elements.groupUserList.data('userIds')[item.Id]) {
-          items.push(
-            `<div><a class="add"><i class="bi bi-plus-square-fill text-success"></i></a> ${item.DisplayName}<input type="hidden" class="id" value="${item.Id}"/></div>`
-          );
+          items.push(buildUserItem('<a class="add"><i class="bi bi-plus-square-fill text-success"></i></a>', item));
         } else {
           items.push(
-            `<div><i class="bi bi-check-circle-fill me-1 text-info"></i><span>${item.DisplayName}</span></div>`
+            $('<div><i class="bi bi-check-circle-fill me-1 text-info"></i></div>').append(
+              $('<span/>').text(item.DisplayName)
+            )
           );
         }
       });
     }
 
-    $('<div/>', { html: items.join('') }).appendTo(elements.allUsersList);
-    elements.browseUserDialog.modal('show');
+    $('<div/>').append(items).appendTo(elements.allUsersList);
+    setDialogVisible(elements.browseUserDialog, true);
   };
 
   // Update visible <select> dropdowns on the current DataTable page to match permissionState.
@@ -408,7 +411,7 @@ function GroupManagement(opt) {
       });
 
       syncSelectsFromState();
-      elements.permissionsDialog.modal('show');
+      setDialogVisible(elements.permissionsDialog, true);
     });
   };
 
@@ -425,7 +428,7 @@ function GroupManagement(opt) {
       .val();
 
     elements.groupAdminForm.find('select').val(currentGroupAdminVal || '');
-    elements.groupAdminDialog.modal('show');
+    setDialogVisible(elements.groupAdminDialog, true);
   };
 
   //change group role
@@ -438,7 +441,7 @@ function GroupManagement(opt) {
         elements.rolesForm.find(`:checkbox[value="${value}"]`).prop('checked', true);
       });
 
-      elements.rolesDialog.modal('show');
+      setDialogVisible(elements.rolesDialog, true);
     });
   };
 
@@ -476,7 +479,7 @@ function GroupManagement(opt) {
       });
 
       dialog.find('.count').text(groupIds.length);
-      dialog.modal('show');
+      setDialogVisible(dialog, true);
     });
   };
 }

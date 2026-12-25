@@ -205,6 +205,41 @@ class ManageReservationsPresenterTest extends TestBase
         $this->presenter->PageLoad($userTimezone);
     }
 
+    public function testPageLoadRequestsCurrentPage()
+    {
+        $this->ExpectLoadFilteredPaging(format: null, expectedPageNumber: 3, expectedPageSize: 20);
+
+        $this->page->expects($this->once())->method('ShowPage');
+
+        $this->presenter->PageLoad('America/Chicago');
+    }
+
+    public function testCsvExportLoadsAllReservations()
+    {
+        $this->ExpectLoadFilteredPaging(format: 'csv', expectedPageNumber: null, expectedPageSize: null);
+
+        $this->page->expects($this->once())->method('ShowCsv');
+        $this->page->expects($this->never())->method('ShowPage');
+
+        $this->presenter->PageLoad('America/Chicago');
+    }
+
+    private function ExpectLoadFilteredPaging(?string $format, ?int $expectedPageNumber, ?int $expectedPageSize): void
+    {
+        $this->page->method('GetFormat')->willReturn($format);
+        $this->page->method('GetPageNumber')->willReturn(3);
+        $this->page->method('GetPageSize')->willReturn(20);
+        $this->page->method('FilterButtonPressed')->willReturn(true);
+        $this->page->method('GetAttributeFilters')->willReturn([]);
+        $this->resourceRepository->method('GetStatusReasons')->willReturn([]);
+        $this->attributeService->method('GetByCategory')->willReturn([]);
+
+        $this->reservationsService->expects($this->once())
+            ->method('LoadFiltered')
+            ->with($this->identicalTo($expectedPageNumber), $this->identicalTo($expectedPageSize))
+            ->willReturn(new PageableData([]));
+    }
+
     public function testUpdatesSingleResourceStatus()
     {
         $resourceId = 19191;
@@ -320,6 +355,50 @@ class ManageReservationsPresenterTest extends TestBase
         $this->assertEquals($resourceStatusReasonId, $resource1->GetStatusReasonId());
     }
 
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function invalidReferenceNumberProvider(): array
+    {
+        return [
+            'missing' => [null],
+            'empty' => [''],
+            // ReservationFilter treats '0' as empty and drops the condition.
+            'zero' => ['0'],
+            // The page reads reference_number[]=x as null, but the interface
+            // getter is untyped, so another implementation can return an
+            // array.
+            'array' => [['abc123']],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidReferenceNumberProvider')]
+    public function testDoesNotUpdateReservationResourceStatusesWithoutReferenceNumber(mixed $referenceNumber)
+    {
+        $this->page->expects($this->once())
+            ->method('CanUpdateResourceStatuses')
+            ->willReturn(true);
+
+        $this->page->expects($this->once())
+            ->method('GetUpdateScope')
+            ->willReturn('all');
+
+        $this->page->expects($this->once())
+            ->method('GetResourceStatusReferenceNumber')
+            ->willReturn($referenceNumber);
+
+        $this->reservationsService->expects($this->never())
+            ->method('LoadFiltered');
+
+        $this->resourceRepository->expects($this->never())
+            ->method('LoadById');
+
+        $this->resourceRepository->expects($this->never())
+            ->method('Update');
+
+        $this->presenter->UpdateResourceStatus();
+    }
+
     public function testLoadsReservation()
     {
         $referenceNumber = 'rn';
@@ -345,7 +424,7 @@ class ManageReservationsPresenterTest extends TestBase
     public function testUpdatesReservationAttribute()
     {
         $referenceNumber = 'rn';
-        $attrId = 'attid';
+        $attrId = '15';
         $attrValue = 'val';
 
         $this->page->expects($this->once())
@@ -354,7 +433,7 @@ class ManageReservationsPresenterTest extends TestBase
 
         $this->page->expects($this->once())
             ->method('GetName')
-            ->willReturn($attrId);
+            ->willReturn(FormKeys::ATTRIBUTE_PREFIX . $attrId);
 
         $this->page->expects($this->once())
             ->method('GetValue')
@@ -364,6 +443,58 @@ class ManageReservationsPresenterTest extends TestBase
             ->method('UpdateAttribute')
             ->with($this->equalTo($referenceNumber), $this->equalTo($attrId), $this->equalTo($attrValue), $this->equalTo($this->fakeUser))
             ->willReturn([]);
+
+        $this->presenter->UpdateAttribute();
+    }
+
+    /**
+     * @return array<string, array{mixed}>
+     */
+    public static function missingAttributeNameProvider(): array
+    {
+        return [
+            'missing' => [null],
+            'empty' => [''],
+            'prefix only' => [FormKeys::ATTRIBUTE_PREFIX],
+            'no prefix' => ['foo'],
+            'submitted as name[]' => [[FormKeys::ATTRIBUTE_PREFIX . '1']],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingAttributeNameProvider')]
+    public function testDoesNotUpdateReservationAttributeWithoutAttributeName(mixed $attributeName)
+    {
+        $this->page->expects($this->once())
+            ->method('GetReferenceNumber')
+            ->willReturn('rn');
+
+        $this->page->expects($this->once())
+            ->method('GetName')
+            ->willReturn($attributeName);
+
+        $this->reservationsService->expects($this->never())
+            ->method('UpdateAttribute');
+
+        $this->page->expects($this->once())
+            ->method('BindAttributeUpdateErrors')
+            ->with($this->equalTo(['CustomAttributeInvalidAttribute']));
+
+        $this->presenter->UpdateAttribute();
+    }
+
+    public function testDoesNotUpdateReservationAttributeWithNestedValue()
+    {
+        $this->page->method('GetReferenceNumber')->willReturn('rn');
+        $this->page->method('GetName')->willReturn(FormKeys::ATTRIBUTE_PREFIX . '1');
+        // Sent as value[][]=x.
+        $this->page->method('GetValue')->willReturn([['nested']]);
+
+        $this->reservationsService->expects($this->never())
+            ->method('UpdateAttribute');
+
+        $this->page->expects($this->once())
+            ->method('BindAttributeUpdateErrors')
+            ->with($this->equalTo(['CustomAttributeInvalidAttribute']));
 
         $this->presenter->UpdateAttribute();
     }
@@ -417,7 +548,8 @@ class ManageReservationsPresenterTest extends TestBase
             ->willReturnCallback(function ($res) use ($matcher, $res1, $res2) {
                 match ($matcher->numberOfInvocations()) {
                     1 => $this->assertEquals($res, $res1),
-                    2 => $this->assertEquals($res, $res2)
+                    2 => $this->assertEquals($res, $res2),
+                    default => $this->fail('Unexpected invocation ' . $matcher->numberOfInvocations()),
                 };
             });
 
@@ -443,7 +575,8 @@ class ManageReservationsPresenterTest extends TestBase
                 $this->assertEquals($this->fakeUser, $session);
                 match ($matcher->numberOfInvocations()) {
                     1 => $this->assertEquals(1, $id),
-                    2 => $this->assertEquals(2, $id)
+                    2 => $this->assertEquals(2, $id),
+                    default => $this->fail('Unexpected invocation ' . $matcher->numberOfInvocations()),
                 };
             });
 
@@ -458,9 +591,9 @@ class ManageReservationsPresenterTest extends TestBase
      * @param int $resourceId
      * @param int $userId
      * @param int $statusId
-     * @param null $resourceStatusId
-     * @param null $resourceStatusReasonId
-     * @param Attribute[] $attributes
+     * @param int|null $resourceStatusId
+     * @param int|null $resourceStatusReasonId
+     * @param LBAttribute[]|null $attributes
      * @return ReservationFilter
      */
     private function GetExpectedFilter(

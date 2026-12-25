@@ -24,11 +24,6 @@ class RegisterPresenterTest extends TestBase
      */
     private $fakeReg;
 
-    /**
-     * @var FakeAuth
-     */
-    private $fakeAuth;
-
     private ICaptchaService&\PHPUnit\Framework\MockObject\MockObject $captcha;
 
     private IAttributeService&\PHPUnit\Framework\MockObject\MockObject $attributeService;
@@ -53,15 +48,14 @@ class RegisterPresenterTest extends TestBase
 
         $this->page = new FakeRegistrationPage();
         $this->fakeReg = new FakeRegistration();
-        $this->fakeAuth = new FakeAuth();
         $this->captcha = $this->createMock('ICaptchaService');
         $this->attributeService = $this->createMock('IAttributeService');
+        $this->attributeService->method('RemoveAdminOnlyValues')->willReturnArgument(1);
         $this->termsOfServiceRepository = new FakeTermsOfServiceRepository();
 
         $this->presenter = new RegistrationPresenter(
             $this->page,
             $this->fakeReg,
-            $this->fakeAuth,
             $this->captcha,
             $this->attributeService,
             $this->termsOfServiceRepository
@@ -221,7 +215,6 @@ class RegisterPresenterTest extends TestBase
         $this->presenter->ProcessAction();
 
         $this->assertFalse($this->fakeReg->_RegisterCalled);
-        $this->assertFalse($this->fakeAuth->_LoginCalled);
     }
 
     public function testAuthorizesUserAfterRegister()
@@ -244,7 +237,7 @@ class RegisterPresenterTest extends TestBase
     {
         $this->fakeConfig->SetKey(ConfigKeys::REGISTRATION_ALLOW_SELF, 'false');
 
-        $this->presenter = new RegistrationPresenter($this->page, $this->fakeReg, $this->fakeAuth);
+        $this->presenter = new RegistrationPresenter($this->page, $this->fakeReg);
         $this->presenter->PageLoad();
 
         $this->assertEquals(Pages::LOGIN, $this->page->_RedirectDestination);
@@ -260,6 +253,40 @@ class RegisterPresenterTest extends TestBase
         $this->presenter->PageLoad();
 
         $this->assertEquals($expectedAttributes, $this->page->_Attributes);
+    }
+
+    public function testDoesNotShowAdminOnlyAttributes(): void
+    {
+        $visible = new LBAttribute(new FakeCustomAttribute(id: 1));
+        $adminOnly = new LBAttribute(new FakeCustomAttribute(id: 2, adminOnly: true));
+
+        $this->ExpectAttributeServiceCalled([$adminOnly, $visible]);
+
+        $this->presenter->PageLoad();
+
+        $this->assertSame([$visible], $this->page->_Attributes);
+    }
+
+    public function testDoesNotRegisterAdminOnlyAttributeValues(): void
+    {
+        $this->LoadPageValues();
+        $allowed = new AttributeValue(5, 'allowed');
+        $this->attributeService = $this->createMock('IAttributeService');
+        $this->attributeService->expects($this->atLeastOnce())
+            ->method('RemoveAdminOnlyValues')
+            ->with($this->equalTo(CustomAttributeCategory::USER), $this->equalTo([new AttributeValue(1, 2)]))
+            ->willReturn([$allowed]);
+        $this->presenter = new RegistrationPresenter(
+            $this->page,
+            $this->fakeReg,
+            $this->captcha,
+            $this->attributeService,
+            $this->termsOfServiceRepository
+        );
+
+        $this->presenter->Register();
+
+        $this->assertSame([$allowed], $this->fakeReg->_AttributeValues);
     }
 
     private function ExpectAttributeServiceCalled($attributes = [])

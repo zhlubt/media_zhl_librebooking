@@ -76,12 +76,15 @@ class ReservationResponse extends RestResponse
      * @param IRestServer $server
      * @param ReservationView $reservation
      * @param IPrivacyFilter $privacyFilter
-     * @param array|CustomAttribute[] $attributes
+     * @param IReservationAuthorization $reservationAuthorization
+     * @param array|CustomAttribute[]|LBAttribute[] $attributes the attributes
+     *        the user may see: every one given is put in the response
      */
     public function __construct(
         IRestServer $server,
         ReservationView $reservation,
         IPrivacyFilter $privacyFilter,
+        IReservationAuthorization $reservationAuthorization,
         $attributes = []
     ) {
         $this->owner = ReservationUserResponse::Masked();
@@ -119,8 +122,10 @@ class ReservationResponse extends RestResponse
                     $reservation->GetAttributeValue($attribute->Id())
                 );
             }
-            foreach ($reservation->Attachments as $attachment) {
-                $this->attachments[] = new AttachmentResponse($server, $attachment->FileId(), $attachment->FileName(), $reservation->ReferenceNumber);
+            if ($reservationAuthorization->CanViewAttachments($reservation, $server->GetSession())) {
+                foreach ($reservation->Attachments as $attachment) {
+                    $this->attachments[] = new AttachmentResponse($server, $attachment->FileId(), $attachment->FileName(), $reservation->ReferenceNumber);
+                }
             }
         }
 

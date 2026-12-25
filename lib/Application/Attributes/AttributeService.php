@@ -23,6 +23,17 @@ interface IAttributeService
     public function Validate($category, $attributeValues, $entityIds = [], $ignoreEmpty = false, $isAdmin = false);
 
     /**
+     * Drops the values of admin only attributes. Use it before saving values
+     * submitted by someone who is not an administrator, such as a user editing
+     * their own profile.
+     *
+     * @param int|CustomAttributeCategory $category
+     * @param AttributeValue[] $attributeValues
+     * @return AttributeValue[]
+     */
+    public function RemoveAdminOnlyValues($category, $attributeValues): array;
+
+    /**
      * @param $category int|CustomAttributeCategory
      * @return array|CustomAttribute[]
      */
@@ -39,9 +50,9 @@ interface IAttributeService
      * @param ReservationView $reservationView
      * @param int $requestedUserId
      * @param int[] $requestedResourceIds
-     * @return Attribute[]
+     * @return LBAttribute[]
      */
-    public function GetReservationAttributes(UserSession $userSession, ReservationView $reservationView, $requestedUserId = 0, $requestedResourceIds = []);
+    public function GetReservationAttributes(UserSession $userSession, ReservationView $reservationView, $requestedUserId = 0, $requestedResourceIds = []): array;
 }
 
 class AttributeService implements IAttributeService
@@ -193,7 +204,7 @@ class AttributeService implements IAttributeService
                 $invalidAttributes[] = new InvalidAttribute($attribute, $error);
             }
 
-            if (!$attribute->SatisfiesConstraint($value)) {
+            if ($value !== '' && !$attribute->SatisfiesConstraint($value)) {
                 $isValid = false;
                 $error = $resources->GetString('CustomAttributeInvalid', $label);
                 $errors[] = $error;
@@ -202,6 +213,29 @@ class AttributeService implements IAttributeService
         }
 
         return new AttributeServiceValidationResult($isValid, $errors, $invalidAttributes);
+    }
+
+    public function RemoveAdminOnlyValues($category, $attributeValues): array
+    {
+        if (empty($attributeValues)) {
+            return [];
+        }
+
+        $adminOnlyIds = [];
+        foreach ($this->attributeRepository->GetByCategory($category) as $attribute) {
+            if ($attribute->AdminOnly()) {
+                $adminOnlyIds[] = (int)$attribute->Id();
+            }
+        }
+
+        return array_values(array_filter(
+            array: $attributeValues,
+            callback: static fn (AttributeValue $value): bool => !in_array(
+                needle: (int)$value->AttributeId,
+                haystack: $adminOnlyIds,
+                strict: true,
+            ),
+        ));
     }
 
     public function GetByCategory($category)
@@ -214,7 +248,7 @@ class AttributeService implements IAttributeService
         return $this->attributeRepository->LoadById($attributeId);
     }
 
-    public function GetReservationAttributes(UserSession $userSession, ReservationView $reservationView, $requestedUserId = 0, $requestedResourceIds = [])
+    public function GetReservationAttributes(UserSession $userSession, ReservationView $reservationView, $requestedUserId = 0, $requestedResourceIds = []): array
     {
         if ($requestedUserId == 0) {
             $requestedUserId = $reservationView->OwnerId;
@@ -224,6 +258,13 @@ class AttributeService implements IAttributeService
                 $requestedResourceIds[] = $resource->Id();
             }
         }
+
+        // The edit form asks for the attributes of the user it has selected,
+        // who decides which fields are shown. A value that is already stored
+        // belongs to the reservation's owner: it is only filled in when the
+        // owner's rules show it too.
+        $ownerId = $reservationView->OwnerId;
+        $checkStoredOwner = !empty($ownerId) && $requestedUserId != $ownerId;
 
         $attributes = [];
         $customAttributes = $this->GetByCategory(CustomAttributeCategory::RESERVATION);
@@ -237,15 +278,33 @@ class AttributeService implements IAttributeService
                             && $this->AvailableForResource($userSession, $secondaryCategory, $attribute, $requestedResourceIds))
                     )
             ) {
-                $viewableForPrivate = (!$attribute->IsPrivate() || ($attribute->IsPrivate() && $this->CanReserveFor($userSession, $requestedUserId)));
-                $viewableForAdmin = (!$attribute->AdminOnly() || ($attribute->AdminOnly() && $this->GetAuthorizationService()->IsAdminFor($userSession, $requestedUserId)));
-                if ($viewableForPrivate && $viewableForAdmin) {
-                    $attributes[] = new LBAttribute($attribute, $reservationView->GetAttributeValue($attribute->Id()));
+                if ($this->CanViewAttributeOf(userSession: $userSession, attribute: $attribute, userId: $requestedUserId)) {
+                    $showStoredValue = !$checkStoredOwner
+                        || $this->CanViewAttributeOf(userSession: $userSession, attribute: $attribute, userId: $ownerId);
+                    $attributes[] = new LBAttribute(
+                        attributeDefinition: $attribute,
+                        value: $showStoredValue ? $reservationView->GetAttributeValue(attributeId: $attribute->Id()) : null
+                    );
                 }
             }
         }
 
         return $attributes;
+    }
+
+    /**
+     * The private and admin only rules for an attribute of a reservation
+     * that belongs to the given user.
+     *
+     * @param int $userId
+     */
+    private function CanViewAttributeOf(UserSession $userSession, CustomAttribute $attribute, $userId): bool
+    {
+        $viewableForPrivate = !$attribute->IsPrivate()
+            || $this->CanReserveFor(userSession: $userSession, requestedUserId: $userId);
+        $viewableForAdmin = !$attribute->AdminOnly() || $this->GetAuthorizationService()->IsAdminFor($userSession, $userId);
+
+        return $viewableForPrivate && $viewableForAdmin;
     }
 
     private function CanReserveFor(UserSession $userSession, $requestedUserId)
@@ -256,7 +315,7 @@ class AttributeService implements IAttributeService
     /**
      * @param UserSession $userSession
      * @param int $requestedUserId
-     * @param string $secondaryCategory
+     * @param CustomAttributeCategory|int $secondaryCategory
      * @param CustomAttribute $attribute
      * @return bool
      */
@@ -269,7 +328,7 @@ class AttributeService implements IAttributeService
 
     /**
      * @param UserSession $userSession
-     * @param string $secondaryCategory
+     * @param CustomAttributeCategory|int $secondaryCategory
      * @param CustomAttribute $attribute
      * @param int[] $requestedResourceIds
      * @return bool
@@ -323,10 +382,7 @@ class AttributeService implements IAttributeService
 
 class AttributeServiceValidationResult
 {
-    /**
-     * @var int
-     */
-    private $isValid;
+    private bool $isValid;
 
     /**
      * @var string[]
@@ -339,21 +395,17 @@ class AttributeServiceValidationResult
     private $invalidAttributes;
 
     /**
-     * @param int $isValid
      * @param string[] $errors
      * @param InvalidAttribute[] $invalidAttributes
      */
-    public function __construct($isValid, $errors, $invalidAttributes = [])
+    public function __construct(bool $isValid, $errors, $invalidAttributes = [])
     {
         $this->isValid = $isValid;
         $this->errors = $errors;
         $this->invalidAttributes = $invalidAttributes;
     }
 
-    /**
-     * @return int
-     */
-    public function IsValid()
+    public function IsValid(): bool
     {
         return $this->isValid;
     }

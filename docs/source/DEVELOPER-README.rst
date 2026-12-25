@@ -4,16 +4,16 @@ Developer Documentation
 Working on the project
 ----------------------
 
-| The ``develop`` branch is the main branch of the project. It contains
-  the most current working code and should be considered beta.
-| Releases are tagged directly from the ``develop`` branch. The most
+| The ``main`` branch is the default branch of the project. It contains
+  the most current working code.
+| Releases are tagged directly from the ``main`` branch. The most
   current release is listed on the `releases page
   <https://github.com/LibreBooking/librebooking/releases/latest>`__.
 | You can automatically keep your fork up to date with the `pull GitHub
-  App <https://github.com/apps/pull>`__, which will sync the ``develop``
+  App <https://github.com/apps/pull>`__, which will sync the ``main``
   branch for you. Please commit bugfixes / features to a new branch
   prefixed ``bugfix-``, ``feature-`` so they can be looked over, and
-  pull requested to the ``develop`` branch, where they will end up in a
+  pull requested to the ``main`` branch, where they will end up in a
   future release.
 
 Design philosophy
@@ -74,6 +74,19 @@ Phive-managed tools into the ``/tools`` directory.
 
 Run ``composer install`` to install Composer-managed tools into
 ``/vendor/bin`` (for example ``php-cs-fixer``).
+
+Psalm
+~~~~~
+
+Run ``composer psalm`` for the level 7 check of first-party PHP. Psalm
+fully analyzes the shared locale classes and reads concrete locale
+definitions for symbol discovery. CI syntax-lints the locale files, and
+locale tests check behavior such as formatting and substitution tokens.
+
+The level 7 check analyzes each file independently to resolve legacy
+includes. It omits effects such as variables assigned by an included file
+in the caller's scope. Taint analysis, dead-code detection, purity
+suggestions, and bundled library plugins and stubs are disabled.
 
 `Phing <https://www.phing.info/#docs>`__
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -104,7 +104,7 @@ interface IExistingReservationPage extends IReservationPage
     public function SetCheckOutRequired($isCheckOutRequired);
 
     /**
-     * @param int $autoReleaseMinutes
+     * @param int|null $autoReleaseMinutes null when the reservation is not auto-released
      */
     public function SetAutoReleaseMinutes($autoReleaseMinutes);
 
@@ -124,10 +124,10 @@ interface IExistingReservationPage extends IReservationPage
     public function SetRequiresApproval($requiresApproval);
 
     /**
-     * @param $viewableResourceReservations
+     * @param bool $canViewReservation whether the current user may view the
+     *        reservation at all: see ReservationVisibility
      */
-    public function BindViewableResourceReservations($resourceIds);
-
+    public function SetCanViewReservation($canViewReservation);
 }
 
 class ExistingReservationPage extends ReservationPage implements IExistingReservationPage
@@ -204,7 +204,8 @@ class ExistingReservationPage extends ReservationPage implements IExistingReserv
 
     public function SetTitle($title)
     {
-        $this->Set('ReservationTitle', htmlspecialchars($title));
+        // Titles are stored either HTML-encoded or raw, so do not encode existing entities
+        $this->Set('ReservationTitle', htmlspecialchars((string)$title, ENT_QUOTES, 'UTF-8', false));
     }
 
     public function SetDescription($description)
@@ -317,9 +318,10 @@ class ExistingReservationPage extends ReservationPage implements IExistingReserv
         $this->Set('TermsAccepted', $accepted);
     }
 
-    public function BindViewableResourceReservations($resourceIds)
+    public function SetCanViewReservation($canViewReservation)
     {
-        $this->Set('CanViewResourceReservations', $resourceIds);
+        $this->canViewReservation = (bool)$canViewReservation;
+        $this->Set(var: 'CanViewReservation', value: $this->canViewReservation);
     }
 }
 
@@ -336,11 +338,30 @@ class DuplicateReservationPage extends ExistingReservationPage
         return 'Reservation/create.tpl';
     }
 
+    protected function GetPresenter()
+    {
+        // The form for a new reservation shows everything that is copied, so
+        // the source reservation is checked before anything is bound.
+        $reservationAuthorization = new ReservationAuthorization(
+            authorizationService: PluginManager::Instance()->LoadAuthorization()
+        );
+
+        return new EditReservationPresenter(
+            page: $this,
+            initializationFactory: $this->LoadInitializerFactory(),
+            preconditionService: new DuplicateReservationPreconditionService(
+                reservationVisibility: new ReservationVisibility(reservationAuthorization: $reservationAuthorization),
+                privacyFilter: new PrivacyFilter(reservationAuthorization: $reservationAuthorization)
+            ),
+            reservationViewRepository: new ReservationViewRepository()
+        );
+    }
+
     public function PageLoad()
     {
         parent::PageLoad();
 
-        $this->Set('ReturnUrl', urldecode($this->GetQuerystring('return')));
+        $this->Set('ReturnUrl', urldecode($this->GetQuerystring('return') ?? ''));
     }
 
     protected function GetReservationAction()
@@ -355,7 +376,7 @@ class DuplicateReservationPage extends ExistingReservationPage
 
     protected function GetReturnUrl()
     {
-        return urldecode($this->GetQuerystring(QueryStringKeys::REDIRECT));
+        return urldecode($this->GetQuerystring(QueryStringKeys::REDIRECT) ?? '');
     }
 
     public function SetTermsAccepted($accepted)
