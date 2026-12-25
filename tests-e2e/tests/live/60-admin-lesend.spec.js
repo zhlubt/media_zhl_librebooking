@@ -8,8 +8,10 @@ const PAGES = ['zhl-dashboard.php', 'zhl-medienmanager.php', 'zhl-medienmanager-
   'zhl-typeinfo-admin.php', 'zhl-return-locations-admin.php', 'zhl-dauer-ausnahme-admin.php', 'zhl-einfuehrung-report-admin.php', 'zhl-audit.php',
   'zhl-geraet-admin.php?rid=72', 'admin/manage_resources.php', 'admin/manage_reservations.php', 'admin/manage_users.php',
   'admin/manage_schedules.php', 'admin/manage_groups.php', 'admin/manage_attributes.php', 'admin/manage_announcements.php', 'admin/manage_blackouts.php',
-  'admin/manage_quotas.php', 'admin/manage_resource_types.php', 'admin/manage_resource_status.php', 'admin/manage_configuration.php',
+  'admin/manage_quotas.php', 'admin/manage_resource_types.php', 'admin/manage_resource_status.php',
   'admin/server_settings.php', 'reports/generate-report.php', 'reports/common-reports.php', 'schedule.php', 'calendar.php', 'profile.php'];
+// NICHT in der Liste: admin/manage_configuration.php. Die Seite führt beim Öffnen config.php mit config.dist.php
+// zusammen und schreibt die Datei neu (am 25.12.2026 auf PROD so passiert). Sie ist also nicht lesend.
 const BAD = [/Fatal error/i, /Uncaught /, /\bWarning:/, /SQLSTATE/, /Stack trace/, /Unknown column/, /schiefgelaufen/i, /Call to undefined/, /TypeError/,
   /ArgumentCountError/, /Insecure request/i];
 
