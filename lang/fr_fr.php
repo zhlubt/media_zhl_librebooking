@@ -324,6 +324,7 @@ class fr_fr extends en_gb
         $strings['TurnOnSubscription'] = 'Permettre les inscriptions au calendrier';
         $strings['SubscribeToCalendar'] = 'S\'inscrire au calendrier';
         $strings['UrlCopiedToClipboard'] = 'URL copiée dans le presse-papiers';
+        $strings['CopyUrlToClipboard'] = 'Copier l\'URL dans le presse-papiers';
         $strings['SubscriptionsAreDisabled'] = 'L\'administrateur a bloqué les inscriptions à ce calendrier';
         $strings['NoResourceAdministratorLabel'] = '(Pas d\'administrateur de ressources)';
         $strings['WhoCanManageThisResource'] = 'Qui peut gérer cette ressource ?';
@@ -471,6 +472,9 @@ class fr_fr extends en_gb
         $strings['AddReservationColorRule'] = 'Ajouter une règle de couleur pour les réservations';
         $strings['LimitAttributeScope'] = 'Afficher dans des cas spécifiques';
         $strings['CollectFor'] = 'Afficher pour';
+        $strings['AdminOnlyHelp'] = 'Seuls les administrateurs peuvent voir et modifier cette valeur d\'attribut';
+        $strings['PrivateHelp'] = 'Cette valeur d\'attribut n\'est visible que pour l\'utilisateur qui possède la réservation et les administrateurs';
+        $strings['LimitAttributeScopeHelp'] = 'Collecter cet attribut uniquement pour les utilisateurs, ressources ou types de ressources sélectionnés';
         $strings['SignIn'] = 'Se connecter';
         $strings['SignInWith'] = 'Se connecter avec';
         $strings['AllParticipants'] = 'Tous les participants';
@@ -836,6 +840,7 @@ class fr_fr extends en_gb
         $strings['CustomAttributeInvalid'] = 'La valeur saisie pour %s est invalide';
         $strings['AttachmentLoadingError'] = 'Désolé, il y a eu un problème de chargement du fichier demandé.';
         $strings['InvalidAttachmentExtension'] = 'Vous pouvez uniquement uploader des fichiers de type : %s';
+        $strings['AttachmentUploadFailed'] = 'Le fichier %s n\'a pas pu être téléversé. La taille maximale de téléversement est de %s Mo.';
         $strings['InvalidStartSlot'] = 'La date et heure de début demandée n\'est pas valide.';
         $strings['InvalidEndSlot'] = 'La date et heure de fin demandée n\'est pas valide.';
         $strings['MaxParticipantsError'] = '%s ne supporte que %s participants.';

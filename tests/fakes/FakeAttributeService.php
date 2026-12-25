@@ -5,7 +5,7 @@ declare(strict_types=1);
 class FakeAttributeService implements IAttributeService
 {
     /**
-     * @var Attribute[]
+     * @var LBAttribute[]
      */
     public $_ReservationAttributes = [];
 
@@ -43,6 +43,19 @@ class FakeAttributeService implements IAttributeService
     }
 
     /**
+     * @var int[] ids of the attributes treated as admin only
+     */
+    public $_AdminOnlyIds = [];
+
+    public function RemoveAdminOnlyValues($category, $attributeValues): array
+    {
+        return array_values(array_filter(
+            $attributeValues,
+            fn (AttributeValue $value): bool => !in_array($value->AttributeId, $this->_AdminOnlyIds),
+        ));
+    }
+
+    /**
      * @param $category int|CustomAttributeCategory
      * @return array|CustomAttribute[]
      */
@@ -64,9 +77,9 @@ class FakeAttributeService implements IAttributeService
      * @param UserSession $userSession
      * @param ReservationView $reservationView
      * @param int $requestedUserId
-     * @return Attribute[]
+     * @return LBAttribute[]
      */
-    public function GetReservationAttributes(UserSession $userSession, ReservationView $reservationView, $requestedUserId = 0, $requestedResourceIds = [])
+    public function GetReservationAttributes(UserSession $userSession, ReservationView $reservationView, $requestedUserId = 0, $requestedResourceIds = []): array
     {
         return $this->_ReservationAttributes;
     }

@@ -10,8 +10,13 @@
         <meta http-equiv="REFRESH"
             content="{$SessionTimeoutSeconds};URL={$Path}logout.php?{QueryStringKeys::REDIRECT}={$smarty.server.REQUEST_URI|urlencode}" />
     {/if}
-    <link rel="shortcut icon" href="{$Path}{$FaviconUrl}" />
-    <link rel="icon" href="{$Path}{$FaviconUrl}" />
+    {if $FaviconUrl == 'favicon.svg'}
+        {* PNG for browsers without SVG favicons; its `sizes` attribute keeps Chrome on the SVG *}
+        <link rel="icon" href="{$Path}favicon.png" sizes="62x75" type="image/png" />
+        <link rel="icon" href="{$Path}{$FaviconUrl}" type="image/svg+xml" />
+    {else}
+        <link rel="icon" href="{$Path}{$FaviconUrl}" />
+    {/if}
     <!-- JavaScript -->
     {if isset($UseLocalJquery) && $UseLocalJquery}
         {vendor_js src="jquery/3.3.1/jquery-3.3.1.min.js"}
@@ -74,12 +79,8 @@
         {/if}
     {/if}
 
-    {if isset($UseLocalJquery) && $UseLocalJquery}
-        {cssfile src="assets/fonts/hind/v18/hind.css"}
-    {else}
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@300;400;500;700&display=swap" />
+    {if isset($CssFontStylesheet) && $CssFontStylesheet neq ''}
+        {cssfile src=$CssFontStylesheet}
     {/if}
     {cssfile src="librebooking.css"}
     {if isset($cssFiles) && $cssFiles neq ''}
@@ -109,7 +110,7 @@
     <!-- End CSS -->
 </head>
 
-<body data-bs-theme='{$cssTheme}'>
+<body data-bs-theme='{$cssTheme}' data-font='{$CssFont|escape}'>
 
     <noscript>
         <div class="alert alert-warning text-center m-2" role="alert">

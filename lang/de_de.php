@@ -20,25 +20,25 @@ class de_de extends en_gb
         // change defaults here
         $dates['general_date'] = 'd.m.Y';
         $dates['general_datetime'] = 'd.m.Y H:i:s';
-        $dates['short_datetime'] = 'j.n.y H:i';
+        $dates['short_datetime'] = 'd.m.y H:i';
         $dates['schedule_daily'] = 'l, d.m.Y';
         $dates['reservation_email'] = 'd.m.Y @ H:i (e)';
         $dates['res_popup'] = 'd.m.Y H:i';
         $dates['res_popup_time'] = 'H:i';
-        $dates['short_reservation_date'] = 'j.n.y H:i';
+        $dates['short_reservation_date'] = 'd.m.y H:i';
         $dates['dashboard'] = 'l, d.m.Y H:i';
         $dates['period_time'] = 'H:i';
         $dates['timepicker'] = 'H:i';
         $dates['mobile_reservation_date'] = 'd.m. H:i';
         $dates['general_date_js'] = 'dd.mm.yy';
-        $dates['general_time_js'] = 'H:mm';
+        $dates['general_time_js'] = 'HH:mm';
         $dates['timepicker_js'] = 'H:i';
-        $dates['momentjs_datetime'] = 'D.M.YY H:mm';
-        $dates['calendar_time'] = 'H:mm';
+        $dates['momentjs_datetime'] = 'DD.MM.YY HH:mm';
+        $dates['calendar_time'] = 'HH:mm';
         $dates['calendar_dates'] = 'd M';
-        $dates['embedded_date'] = 'j.n.'; // Numeric day.month without leading zeroes, e.g. 7.3.
+        $dates['embedded_date'] = 'd.m.'; // Numeric day.month with leading zeros, e.g. 07.03.
         $dates['embedded_time'] = 'H:i';
-        $dates['embedded_datetime'] = 'j.n. H:i';
+        $dates['embedded_datetime'] = 'd.m. H:i';
         $dates['report_date'] = '%d.%m.';
 
         $this->Dates = $dates;
@@ -360,6 +360,7 @@ class de_de extends en_gb
         $strings['TurnOnSubscription'] = 'Kalender-Abonnement erlauben';
         $strings['SubscribeToCalendar'] = 'Kalender abonnieren';
         $strings['UrlCopiedToClipboard'] = 'URL in die Zwischenablage kopiert';
+        $strings['CopyUrlToClipboard'] = 'URL in die Zwischenablage kopieren';
         $strings['SubscriptionsAreDisabled'] = 'Das Abonnieren des Kalenders wurde vom Administrator deaktiviert';
         $strings['NoResourceAdministratorLabel'] = '(Kein Ressourcen-Administrator)';
         $strings['WhoCanManageThisResource'] = 'Wer darf diese Ressource verwalten?';
@@ -507,6 +508,9 @@ class de_de extends en_gb
         $strings['AddReservationColorRule'] = 'Regel für Reservierungsfarbe hinzufügen';
         $strings['LimitAttributeScope'] = 'In speziellen Fällen sammeln';
         $strings['CollectFor'] = 'Sammeln für';
+        $strings['AdminOnlyHelp'] = 'Nur Administratoren können diesen Attributwert einsehen und bearbeiten';
+        $strings['PrivateHelp'] = 'Dieser Attributwert ist nur für den Besitzer der Reservierung und Administratoren sichtbar';
+        $strings['LimitAttributeScopeHelp'] = 'Dieses Attribut nur für die ausgewählten Benutzer, Ressourcen oder Ressourcentypen erfassen';
         $strings['SignIn'] = 'Anmelden';
         $strings['AllParticipants'] = 'Alle Teilnehmer';
         $strings['RegisterANewAccount'] = 'Ein neues Benutzerkonto registrieren';
@@ -863,6 +867,7 @@ class de_de extends en_gb
         $strings['CustomAttributeInvalid'] = 'Der Wert für %s ist ungültig';
         $strings['AttachmentLoadingError'] = 'Sorry, es gab ein Problem beim Laden der angeforderten Datei.';
         $strings['InvalidAttachmentExtension'] = 'Sie können nur Dateien dieses Typs hochladen: %s';
+        $strings['AttachmentUploadFailed'] = 'Die Datei %s konnte nicht hochgeladen werden. Die maximale Upload-Größe beträgt %s MB.';
         $strings['InvalidStartSlot'] = 'Die angeforderte Startzeit ist nicht gültig.';
         $strings['InvalidEndSlot'] = 'Die angeforderte Endzeit ist nicht gültig.';
         $strings['MaxParticipantsError'] = '%s ist für maximal %s Teilnehmer.';

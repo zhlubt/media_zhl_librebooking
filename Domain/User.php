@@ -266,10 +266,6 @@ class User
         return $this->creditsNote;
     }
 
-    /**
-     * @var bool
-     */
-    private $permissionsChanged = false;
     private $removedPermissions = [];
     private $addedPermissions = [];
     private $removedViewPermissions = [];
@@ -310,7 +306,6 @@ class User
      */
     public function WithAllowedPermissions($allowedResourceIds = [])
     {
-        $this->permissionsChanged = false;
         $this->allowedResourceIds = $allowedResourceIds;
     }
 
@@ -319,7 +314,6 @@ class User
      */
     public function WithViewablePermission($viewableResourceIds = [])
     {
-        $this->permissionsChanged = false;
         $this->viewableResourceIds = $viewableResourceIds;
     }
 
@@ -368,7 +362,6 @@ class User
         $added = array_diff($allowedResourceIds, $this->allowedResourceIds);
 
         if (!empty($removed) || !empty($added)) {
-            $this->permissionsChanged = true;
             $this->removedPermissions = $removed;
             $this->addedPermissions = $added;
 
@@ -386,7 +379,6 @@ class User
         $added = $diff->GetAddedToArray1();
 
         if ($diff->AreDifferent()) {
-            $this->permissionsChanged = true;
             $this->removedViewPermissions = $removed;
             $this->addedViewPermissions = $added;
 
@@ -655,9 +647,8 @@ class User
 
     /**
      * @param UserAttribute|string $attributeName
-     * @return string
      */
-    public function GetAttribute($attributeName)
+    public function GetAttribute($attributeName): ?string
     {
         if (array_key_exists($attributeName, $this->attributes)) {
             return $this->attributes[$attributeName];
@@ -1138,7 +1129,7 @@ class UserGroup
      * @param int $groupId
      * @param string $groupName
      * @param int|null $adminGroupId
-     * @param int|RoleLevel $roleLevel defaults to none
+     * @param int|null $roleLevel A RoleLevel constant
      */
     public function __construct($groupId, $groupName, $adminGroupId = null, $roleLevel = RoleLevel::NONE)
     {

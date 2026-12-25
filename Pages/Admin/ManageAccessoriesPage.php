@@ -5,20 +5,14 @@ require_once(ROOT_DIR . 'Presenters/Admin/ManageAccessoriesPresenter.php');
 
 interface IManageAccessoriesPage extends IActionPage
 {
-    /**
-     * @return int
-     */
-    public function GetAccessoryId();
+    public function GetAccessoryId(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetAccessoryName();
 
-    /**
-     * @return int
-     */
-    public function GetQuantityAvailable();
+    public function GetQuantityAvailable(): ?int;
 
     /**
      * @param $accessories AccessoryDto[]
@@ -36,7 +30,8 @@ interface IManageAccessoriesPage extends IActionPage
     public function SetAccessoryResources($resources);
 
     /**
-     * @return string[]
+     * @return array<array-key, mixed> the selected resource IDs as submitted;
+     *                                 the caller must check each entry
      */
     public function GetAccessoryResources();
 
@@ -81,28 +76,19 @@ class ManageAccessoriesPage extends ActionPage implements IManageAccessoriesPage
         $this->presenter->ProcessAction();
     }
 
-    /**
-     * @return int
-     */
-    public function GetAccessoryId()
+    public function GetAccessoryId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::ACCESSORY_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::ACCESSORY_ID);
     }
 
-    /**
-     * @return string
-     */
-    public function GetAccessoryName()
+    public function GetAccessoryName(): ?string
     {
-        return $this->GetForm(FormKeys::ACCESSORY_NAME);
+        return $this->GetFormString(key: FormKeys::ACCESSORY_NAME);
     }
 
-    /**
-     * @return int
-     */
-    public function GetQuantityAvailable()
+    public function GetQuantityAvailable(): ?int
     {
-        return $this->GetForm(FormKeys::ACCESSORY_QUANTITY_AVAILABLE);
+        return $this->GetFormInt(key: FormKeys::ACCESSORY_QUANTITY_AVAILABLE);
     }
 
     public function ProcessDataRequest($dataRequest)
@@ -127,41 +113,38 @@ class ManageAccessoriesPage extends ActionPage implements IManageAccessoriesPage
     }
 
     /**
-     * @return string[]
+     * Returns the selected resource IDs as submitted, without dropping
+     * entries that are not strings. The presenter rejects the whole request
+     * when an entry is malformed; dropping it here would turn a selection
+     * holding only malformed entries into "no resources selected".
+     *
+     * @return array<array-key, mixed> a single value becomes a one-item
+     *                                 list; empty when the field is missing
+     *                                 or blank
      */
-    public function GetAccessoryResources()
+    public function GetAccessoryResources(): array
     {
-        $r = $this->GetForm(FormKeys::ACCESSORY_RESOURCE);
-        if (empty($r)) {
-            return [];
+        $resources = $this->GetForm(var: FormKeys::ACCESSORY_RESOURCE);
+        if (is_array($resources)) {
+            return $resources;
         }
 
-        return $r;
+        return $resources === null || $resources === '' ? [] : [$resources];
     }
 
     /**
      * @return string[]
      */
-    public function GetAccessoryResourcesMinimums()
+    public function GetAccessoryResourcesMinimums(): array
     {
-        $r = $this->GetForm(FormKeys::ACCESSORY_MIN_QUANTITY);
-        if (empty($r)) {
-            return [];
-        }
-
-        return $r;
+        return $this->GetFormStringList(key: FormKeys::ACCESSORY_MIN_QUANTITY);
     }
 
     /**
      * @return string[]
      */
-    public function GetAccessoryResourcesMaximums()
+    public function GetAccessoryResourcesMaximums(): array
     {
-        $r = $this->GetForm(FormKeys::ACCESSORY_MAX_QUANTITY);
-        if (empty($r)) {
-            return [];
-        }
-
-        return $r;
+        return $this->GetFormStringList(key: FormKeys::ACCESSORY_MAX_QUANTITY);
     }
 }

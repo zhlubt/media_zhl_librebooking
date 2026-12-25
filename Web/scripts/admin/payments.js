@@ -5,7 +5,7 @@ function Payments(opts) {
     updateGatewayForm: $('#updateGatewayForm'),
     transactionLog: $('#transaction-log-content'),
     transactionLogIndicator: $('#transactionLogIndicator'),
-    refundDialog: $('#refundDialog'),
+    refundDialog: document.getElementById('refundDialog'),
     issueRefundForm: $('#issueRefundForm'),
     refundId: $('#refundId'),
     refundAmount: $('#refundAmount'),
@@ -35,7 +35,7 @@ function Payments(opts) {
         elements.refundAmount.prop('max', amount);
         elements.refundAmount.val(amount);
         elements.refundId.val(id);
-        elements.refundDialog.modal('show');
+        setDialogVisible(elements.refundDialog, true);
       });
     });
 
@@ -54,7 +54,7 @@ function Payments(opts) {
           }
         ); // TODO: cleaner table reload
       },
-      function () {}
+      showCreditCostRejected
     );
     elements.deleteCreditsForms.each(function () {
       ConfigureAsyncForm(
@@ -70,7 +70,7 @@ function Payments(opts) {
             }
           ); // TODO: cleaner table reload
         },
-        function () {}
+        showCreditCostRejected
       );
     });
     ConfigureAsyncForm(
@@ -79,14 +79,14 @@ function Payments(opts) {
       function () {
         showMessage('updatedGatewayMessage');
       },
-      function () {}
+      showGatewaysRejected
     );
     ConfigureAsyncForm(
       elements.issueRefundForm,
       defaultSubmitCallback,
       function () {
         showMessage('refundIssuedMessage');
-        elements.refundDialog.modal('hide');
+        setDialogVisible(elements.refundDialog, false);
         loadTransactionLog(0, 0);
       },
       function () {}
@@ -117,6 +117,15 @@ function Payments(opts) {
 
   var defaultSubmitCallback = function (form) {
     return form.attr('action') + '?action=' + form.attr('ajaxAction');
+  };
+
+  // The server sends a response body only when it rejected the request.
+  var showCreditCostRejected = function () {
+    showMessage('creditCostRejectedMessage');
+  };
+
+  var showGatewaysRejected = function () {
+    showMessage('gatewaysRejectedMessage');
   };
 
   var showMessage = function (id) {

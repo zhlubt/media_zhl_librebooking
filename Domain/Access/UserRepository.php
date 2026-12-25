@@ -27,6 +27,15 @@ interface IUserRepository extends IUserViewRepository
     public function LoadByUsername($userName);
 
     /**
+     * Finds the user with this e-mail address. Unlike LoadByUsername(), a
+     * username that equals the address does not match.
+     *
+     * @param string $emailAddress
+     * @return User|null null when no user has this e-mail address
+     */
+    public function FindByEmail($emailAddress): ?User;
+
+    /**
      * @param User $user
      * @return void
      */
@@ -161,8 +170,8 @@ interface IUserViewRepository
     public function GetAll();
 
     /**
-     * @param int $pageNumber
-     * @param int $pageSize
+     * @param int|null $pageNumber null for no paging
+     * @param int|null $pageSize null for no paging
      * @param null|string $sortField
      * @param null|string $sortDirection
      * @param null|ISqlFilter $filter
@@ -745,9 +754,8 @@ class UserRepository implements IUserRepository, IAccountActivationRepository
 
     /**
      * @param $emailAddress string
-     * @return User
      */
-    public function FindByEmail($emailAddress)
+    public function FindByEmail($emailAddress): ?User
     {
         $command = new CheckEmailCommand($emailAddress);
         $reader = ServiceLocator::GetDatabase()->Query($command);
@@ -985,9 +993,9 @@ class UserItemView
     public $CurrentCreditCount;
 
     /**
-     * @var int[]
+     * @var array<int|string> group IDs as returned by the database
      */
-    public $GroupIds = [];
+    public array $GroupIds = [];
 
     public function __construct()
     {

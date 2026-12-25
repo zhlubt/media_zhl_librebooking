@@ -22,10 +22,7 @@ class ServiceLocator
      */
     private static $_emailService = null;
 
-    /**
-     * @var \Booked\IFileSystem
-     */
-    private static $_fileSystem = null;
+    private static ?\Booked\IFileSystem $_fileSystem = null;
 
     /**
      * @return Database
@@ -53,7 +50,10 @@ class ServiceLocator
         return self::$_apiServer;
     }
 
-    public static function SetApiServer(IRestServer $apiServer)
+    /**
+     * @param IRestServer|null $apiServer null when the request is not an API request
+     */
+    public static function SetApiServer(?IRestServer $apiServer)
     {
         self::$_apiServer = $apiServer;
     }
@@ -87,7 +87,6 @@ class ServiceLocator
         if (self::$_emailService == null) {
             if (Configuration::Instance()->GetKey(ConfigKeys::EMAIL_ENABLED, new BooleanConverter())) {
                 self::$_emailService = new EmailService();
-                //                self::$_emailService = new EmailLogger();
             } else {
                 self::$_emailService = new NullEmailService();
             }
@@ -100,11 +99,7 @@ class ServiceLocator
         self::$_emailService = $emailService;
     }
 
-    /**
-     * @static
-     * @return \Booked\FileSystem
-     */
-    public static function GetFileSystem()
+    public static function GetFileSystem(): \Booked\IFileSystem
     {
         require_once(ROOT_DIR . 'lib/FileSystem/namespace.php');
 
@@ -120,18 +115,24 @@ class ServiceLocator
         self::$_fileSystem = $fileSystem;
     }
 
+    /**
+     * The user of the current request. An API request is made by the user its
+     * token belongs to, or by nobody until it is authenticated: a browser
+     * session cookie sent along with it is never used.
+     */
     public static function GetUserSession(): UserSession|null
     {
+        if (!is_null(self::$_apiServer)) {
+            return self::$_apiServer->GetSession();
+        }
         if (!is_null(self::$_server)) {
             $userSession = self::$_server->GetUserSession();
             if (!$userSession instanceof NullUserSession) {
                 return $userSession;
             }
         }
-        if (is_null(self::$_apiServer)) {
-            return null;
-        }
-        return self::$_apiServer->GetSession();
+
+        return null;
     }
 
 }

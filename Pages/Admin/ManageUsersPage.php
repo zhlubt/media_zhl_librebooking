@@ -16,10 +16,7 @@ interface IManageUsersPage extends IPageable, IActionPage
      */
     public function BindUsers($users);
 
-    /**
-     * @return int
-     */
-    public function GetUserId();
+    public function GetUserId(): ?int;
 
     /**
      * @param BookableResource[] $resources
@@ -44,47 +41,47 @@ interface IManageUsersPage extends IPageable, IActionPage
     public function GetPassword();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetEmail();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetUserName();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetFirstName();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetLastName();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTimezone();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetPhone();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetPosition();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetOrganization();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetLanguage();
 
@@ -103,10 +100,7 @@ interface IManageUsersPage extends IPageable, IActionPage
      */
     public function GetFilterStatusId();
 
-    /**
-     * @return int
-     */
-    public function GetUserGroup();
+    public function GetUserGroup(): ?int;
 
     /**
      * @param GroupItemView[] $groups
@@ -114,17 +108,17 @@ interface IManageUsersPage extends IPageable, IActionPage
     public function BindGroups($groups);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetReservationColor();
 
     /**
-     * @return string
+     * @return string|array|null
      */
     public function GetValue();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetName();
 
@@ -144,7 +138,7 @@ interface IManageUsersPage extends IPageable, IActionPage
     public function SetImportResult($importResult);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetInvitedEmails();
 
@@ -155,7 +149,7 @@ interface IManageUsersPage extends IPageable, IActionPage
     /**
      * @return int[]
      */
-    public function GetDeletedUserIds();
+    public function GetDeletedUserIds(): array;
 
     /**
      * @return bool
@@ -282,14 +276,11 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         $this->_presenter->ProcessDataRequest($dataRequest);
     }
 
-    /**
-     * @return int
-     */
-    public function GetUserId()
+    public function GetUserId(): ?int
     {
-        $id = $this->GetQuerystring(QueryStringKeys::USER_ID);
+        $id = $this->GetQuerystringInt(key: QueryStringKeys::USER_ID);
         if (empty($id)) {
-            $id = $this->GetForm(FormKeys::PK);
+            $id = $this->GetFormInt(key: FormKeys::PK);
         }
 
         return $id;
@@ -307,9 +298,13 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
     /**
      * @return string[]|null resource ids with permission type (e.g. "1_0" for full, "2_1" for view)
      */
-    public function GetAllowedResourceIds()
+    public function GetAllowedResourceIds(): ?array
     {
-        return $this->GetForm(FormKeys::RESOURCE_ID);
+        if ($this->GetForm(var: FormKeys::RESOURCE_ID) === null) {
+            return null;
+        }
+
+        return $this->GetFormStringList(key: FormKeys::RESOURCE_ID);
     }
 
     /**
@@ -331,55 +326,49 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         parent::SetJson($objectToSerialize);
     }
 
-    /**
-     * @return string
-     */
-    public function GetEmail()
+    public function GetEmail(): ?string
     {
-        return $this->GetForm(FormKeys::EMAIL);
+        return $this->GetFormString(key: FormKeys::EMAIL);
     }
 
-    /**
-     * @return string
-     */
-    public function GetUserName()
+    public function GetUserName(): ?string
     {
-        return $this->GetForm(FormKeys::USERNAME);
+        return $this->GetFormString(key: FormKeys::USERNAME);
     }
 
-    public function GetFirstName()
+    public function GetFirstName(): ?string
     {
-        return $this->GetForm(FormKeys::FIRST_NAME);
+        return $this->GetFormString(key: FormKeys::FIRST_NAME);
     }
 
-    public function GetLastName()
+    public function GetLastName(): ?string
     {
-        return $this->GetForm(FormKeys::LAST_NAME);
+        return $this->GetFormString(key: FormKeys::LAST_NAME);
     }
 
-    public function GetTimezone()
+    public function GetTimezone(): ?string
     {
-        return $this->GetForm(FormKeys::TIMEZONE);
+        return $this->GetFormString(key: FormKeys::TIMEZONE);
     }
 
-    public function GetPhone()
+    public function GetPhone(): ?string
     {
-        return $this->GetForm(FormKeys::PHONE);
+        return $this->GetFormString(key: FormKeys::PHONE);
     }
 
-    public function GetPosition()
+    public function GetPosition(): ?string
     {
-        return $this->GetForm(FormKeys::POSITION);
+        return $this->GetFormString(key: FormKeys::POSITION);
     }
 
-    public function GetOrganization()
+    public function GetOrganization(): ?string
     {
-        return $this->GetForm(FormKeys::ORGANIZATION);
+        return $this->GetFormString(key: FormKeys::ORGANIZATION);
     }
 
-    public function GetLanguage()
+    public function GetLanguage(): ?string
     {
-        return $this->GetForm(FormKeys::LANGUAGE);
+        return $this->GetFormString(key: FormKeys::LANGUAGE);
     }
 
     public function BindAttributeList($attributeList)
@@ -398,9 +387,9 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         return empty($statusId) ? AccountStatus::ALL : $statusId;
     }
 
-    public function GetUserGroup()
+    public function GetUserGroup(): ?int
     {
-        return $this->GetForm(FormKeys::GROUP_ID);
+        return $this->GetFormInt(key: FormKeys::GROUP_ID);
     }
 
     public function BindGroups($groups)
@@ -412,9 +401,9 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         $this->Set('Groups', $gs);
     }
 
-    public function GetReservationColor()
+    public function GetReservationColor(): ?string
     {
-        return $this->GetForm(FormKeys::RESERVATION_COLOR);
+        return $this->GetFormString(key: FormKeys::RESERVATION_COLOR);
     }
 
     public function GetValue()
@@ -422,9 +411,9 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         return $this->GetForm(FormKeys::VALUE);
     }
 
-    public function GetName()
+    public function GetName(): ?string
     {
-        return $this->GetForm(FormKeys::NAME);
+        return $this->GetFormString(key: FormKeys::NAME);
     }
 
 
@@ -444,9 +433,9 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         $this->SetJsonResponse($importResult);
     }
 
-    public function GetInvitedEmails()
+    public function GetInvitedEmails(): ?string
     {
-        return $this->GetForm(FormKeys::INVITED_EMAILS);
+        return $this->GetFormString(key: FormKeys::INVITED_EMAILS);
     }
 
     public function ShowExportCsv()
@@ -454,14 +443,9 @@ class ManageUsersPage extends ActionPage implements IManageUsersPage
         $this->DisplayCsv('Admin/Users/users_csv.tpl', 'users.csv');
     }
 
-    public function GetDeletedUserIds()
+    public function GetDeletedUserIds(): array
     {
-        $ids = $this->GetForm(FormKeys::USER_ID);
-        if (!is_array($ids)) {
-            return [$ids];
-        }
-
-        return $ids;
+        return $this->GetFormIntList(key: FormKeys::USER_ID);
     }
 
     public function SendEmailNotification()

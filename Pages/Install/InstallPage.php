@@ -156,12 +156,14 @@ class InstallPage extends Page implements IInstallPage
 
     public function GetInstallPassword()
     {
-        return $this->GetForm(FormKeys::INSTALL_PASSWORD);
+        $password = $this->GetRawForm(FormKeys::INSTALL_PASSWORD);
+
+        return is_string($password) ? $password : '';
     }
 
-    public function SetShowPasswordPrompt($showPrompt)
+    public function SetShowPasswordPrompt($showPasswordPrompt)
     {
-        $this->Set('ShowPasswordPrompt', $showPrompt);
+        $this->Set(var: 'ShowPasswordPrompt', value: $showPasswordPrompt);
     }
 
     public function SetShowInvalidPassword($showInvalidPassword)

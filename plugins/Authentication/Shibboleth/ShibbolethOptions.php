@@ -16,7 +16,7 @@ class ShibbolethOptions
 {
     /**
      * Options map.
-     * @var array
+     * @var array|null
      */
     protected $_options;
 
@@ -25,7 +25,6 @@ class ShibbolethOptions
      */
     public function __construct()
     {
-        require_once dirname(__FILE__) . '/Shibboleth.config.php';
         // load the plugin configuration from file.
         Configuration::Instance()->Register(
             dirname(__FILE__) . '/Shibboleth.config.php',

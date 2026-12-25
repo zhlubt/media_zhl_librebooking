@@ -168,7 +168,7 @@ class FakeWebAuthentication implements IWebAuthentication
     public $_IsLoggedIn = false;
     public $_AreCredentialsKnown = false;
 
-    public function postLogout(UserSession $user)
+    public function postLogout(UserSession $userSession)
     {
     }
 
@@ -184,14 +184,14 @@ class FakeWebAuthentication implements IWebAuthentication
         return $this->_ValidateResult;
     }
 
-    public function Login($username, $context)
+    public function Login($username, $loginContext)
     {
         $this->_LoginCalled = true;
         $this->_LastLogin = $username;
-        $this->_LastLoginContext = $context;
+        $this->_LastLoginContext = $loginContext;
     }
 
-    public function Logout(UserSession $user)
+    public function Logout(UserSession $userSession)
     {
         $this->_LogoutCalled = true;
     }

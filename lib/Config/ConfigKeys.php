@@ -115,6 +115,19 @@ class ConfigKeys extends AbstractConfigKeys
         'config_file_comment' => 'Enable template caching. Recommended for production.',
     ];
 
+    public const TEMPLATE_ENGINE = [
+        'key' => 'template.engine',
+        'type' => 'string',
+        'default' => 'smarty',
+        'choices' => [
+            'smarty' => 'Smarty',
+            'twig' => 'Twig (experimental)',
+        ],
+        'label' => 'Template Engine',
+        'description' => 'Engine used to render pages and emails. Twig is experimental and only used for templates that have been migrated; all other templates are rendered with Smarty. Options: smarty, twig',
+        'config_file_comment' => "Template engine used to render pages and emails.\nTwig is experimental and only used for templates that have been migrated;\nall other templates are rendered with Smarty.\nOptions: smarty, twig",
+    ];
+
     # previously USE_LOCAL_JS
     public const USE_LOCAL_JS_LIBS = [
         'key' => 'use.local.js.libs',
@@ -122,8 +135,8 @@ class ConfigKeys extends AbstractConfigKeys
         'type' => 'boolean',
         'default' => true,
         'label' => 'Use Local Frontend Assets',
-        'description' => 'Use bundled/self-hosted frontend assets (JavaScript libraries, CSS, fonts) instead of CDN-hosted assets',
-        'config_file_comment' => 'Enable use of bundled/self-hosted frontend assets (JavaScript, CSS, fonts)',
+        'description' => 'Use bundled/self-hosted frontend assets (JavaScript libraries and CSS) instead of CDN-hosted assets',
+        'config_file_comment' => 'Enable use of bundled/self-hosted frontend assets (JavaScript and CSS)',
     ];
 
     public const INACTIVITY_TIMEOUT = [
@@ -201,6 +214,23 @@ class ConfigKeys extends AbstractConfigKeys
         'label' => 'CSS Theme',
         'description' => 'Theme to use for the application. Options: default, dimgray, dark_red, dark_green, french_blue, cake_blue, orange',
         'config_file_comment' => "Name of the CSS theme to use\nOptions: default, dimgray, dark_red, dark_green, french_blue, cake_blue, orange",
+    ];
+
+    public const CSS_FONT = [
+        'key' => 'css.font',
+        'type' => 'string',
+        'default' => 'inter',
+        'choices' => [
+            'inter' => 'Inter',
+            'montserrat' => 'Montserrat',
+            'nunito' => 'Nunito',
+            'merriweather' => 'Merriweather',
+            'atkinson-hyperlegible' => 'Atkinson Hyperlegible',
+            'none' => 'Bootstrap default',
+        ],
+        'label' => 'CSS Font',
+        'description' => 'Font used for the application interface; none uses the Bootstrap default.',
+        'config_file_comment' => "Font used for the application interface (none uses the Bootstrap default)\nOptions: inter, montserrat, nunito, merriweather, atkinson-hyperlegible, none",
     ];
 
     public const NAME_FORMAT = [
@@ -1706,7 +1736,6 @@ class ConfigKeys extends AbstractConfigKeys
             'Krb5' => 'Krb5',
             'Ldap' => 'Ldap',
             'Mellon' => 'Mellon',
-            'Moodle' => 'Moodle',
             'MoodleAdv' => 'MoodleAdv',
             'Saml' => 'Saml',
             'Shibboleth' => 'Shibboleth',

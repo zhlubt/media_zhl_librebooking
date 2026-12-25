@@ -8,7 +8,8 @@ require_once(ROOT_DIR . 'lib/Application/Reservation/namespace.php');
 interface IUserDetailsPopupPage
 {
     /**
-     * @return string
+     * @return int the requested user id, or 0 when it is missing or not a
+     *             whole number
      */
     public function GetUserId();
 
@@ -51,12 +52,9 @@ class UserDetailsPopupPage extends Page implements IUserDetailsPopupPage
         $this->Set('CanViewUser', $canView);
     }
 
-    /**
-     * @return string
-     */
     public function GetUserId()
     {
-        return $this->GetQuerystring(QueryStringKeys::USER_ID);
+        return $this->GetQuerystringInt(QueryStringKeys::USER_ID) ?? 0;
     }
 
     /**
@@ -107,11 +105,24 @@ class UserDetailsPopupPresenter
      */
     public function PageLoad($currentUser)
     {
+        // Schedules can be public, but user details are never shown to
+        // visitors who are not signed in.
+        if (!$currentUser->IsLoggedIn()) {
+            $this->page->SetCanViewUser(false);
+            return;
+        }
+
         $user = $this->userRepository->LoadById($this->page->GetUserId());
 
         if ($this->privacyFilter->CanViewUser($currentUser, null, $user->Id())) {
             $this->page->SetCanViewUser(true);
             $attributes = $this->attributeService->GetByCategory(CustomAttributeCategory::USER);
+            if (!$currentUser->IsAdmin) {
+                $attributes = array_values(array_filter(
+                    array: $attributes,
+                    callback: static fn (CustomAttribute $attribute): bool => !$attribute->AdminOnly(),
+                ));
+            }
             $this->page->BindAttributes($attributes);
             $this->page->BindUser($user);
         } else {

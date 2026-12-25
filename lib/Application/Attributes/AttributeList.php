@@ -8,7 +8,7 @@ interface IEntityAttributeList
     public function GetLabels();
 
     /**
-     * @param null $entityId
+     * @param int|null $entityId
      * @return array|CustomAttribute[]
      */
     public function GetDefinitions($entityId = null);
@@ -28,7 +28,7 @@ class AttributeList implements IEntityAttributeList
     private $labels = [];
 
     /**
-     * @var array|string[]
+     * @var array<int, array<int, LBAttribute>> entity id => attribute id => value
      */
     private $values = [];
 
@@ -78,7 +78,7 @@ class AttributeList implements IEntityAttributeList
     }
 
     /**
-     * @param null $entityId
+     * @param int|null $entityId
      * @return array|CustomAttribute[]
      */
     public function GetDefinitions($entityId = null)

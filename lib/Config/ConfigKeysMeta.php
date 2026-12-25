@@ -167,6 +167,7 @@ class ConfigKeysMeta
             'script.url',
             'install.password',
             'cache.templates',
+            'template.engine',
             'use.local.js.libs',
             'inactivity.timeout',
             'home.url',
@@ -175,6 +176,7 @@ class ConfigKeysMeta
             'default.page.size',
             'css.extension.file',
             'css.theme',
+            'css.font',
             'name.format',
         ],
         'Analytics Integration' => [

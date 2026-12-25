@@ -38,7 +38,7 @@ interface IManageConfigurationPage extends IActionPage
     public function SetConfigFileOptions($configFiles);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetConfigFileToEdit();
 
@@ -48,20 +48,12 @@ interface IManageConfigurationPage extends IActionPage
     public function SetSelectedConfigFile($configFileName);
 
     /**
-     * @param string $scriptUrl
-     * @param string $suggestedUrl
+     * @param string $currentScriptUrl
+     * @param string $suggestedScriptUrl
      */
-    public function ShowScriptUrlWarning($scriptUrl, $suggestedUrl);
+    public function ShowScriptUrlWarning($currentScriptUrl, $suggestedScriptUrl);
 
-    /**
-     * @param string[] $values
-     */
-
-
-    /**
-     * @return int
-     */
-    public function GetHomePageId();
+    public function GetHomePageId(): ?int;
 }
 
 class ManageConfigurationPage extends ActionPage implements IManageConfigurationPage
@@ -177,9 +169,9 @@ class ManageConfigurationPage extends ActionPage implements IManageConfiguration
         $this->Set('ConfigFiles', $configFiles);
     }
 
-    public function GetConfigFileToEdit()
+    public function GetConfigFileToEdit(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::CONFIG_FILE);
+        return $this->GetQuerystringString(key: QueryStringKeys::CONFIG_FILE);
     }
 
     public function SetSelectedConfigFile($configFileName)
@@ -194,8 +186,8 @@ class ManageConfigurationPage extends ActionPage implements IManageConfiguration
         $this->Set('ShowScriptUrlWarning', true);
     }
 
-    public function GetHomePageId()
+    public function GetHomePageId(): ?int
     {
-        return $this->GetForm('homepage_id');
+        return $this->GetFormInt(key: 'homepage_id');
     }
 }

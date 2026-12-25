@@ -1,5 +1,7 @@
 <?php
 
+use LibreBooking\Calendar\IcsMethod;
+
 require_once(ROOT_DIR . 'lib/Email/namespace.php');
 require_once(ROOT_DIR . 'Pages/Pages.php');
 require_once(ROOT_DIR . 'Pages/Export/CalendarExportDisplay.php');
@@ -94,11 +96,10 @@ abstract class ReservationEmailMessage extends EmailMessage
         $context = new ReservationEmailTemplateContext(
             reservationSeries: $this->reservationSeries,
             reservationOwner: $this->reservationOwner,
-            primaryResource: $this->primaryResource,
             attributeRepository: $this->attributeRepository
         );
 
-        $this->Set('UserName', $this->reservationOwner->FullName());
+        $this->Set('UserName', self::EscapeHtml($this->reservationOwner->FullName()));
         $this->Set('StartDate', $currentInstance->StartDate()->ToTimezone($this->timezone));
         $this->Set('EndDate', $currentInstance->EndDate()->ToTimezone($this->timezone));
         $this->Set('ScheduleId', $this->reservationSeries->ScheduleId());
@@ -108,8 +109,8 @@ abstract class ReservationEmailMessage extends EmailMessage
             $this->Set('ResourceImage', $resourceImage);
         }
 
-        $this->Set('Title', $this->reservationSeries->Title());
-        $this->Set('Description', $this->reservationSeries->Description());
+        $this->Set('Title', self::EscapeHtml($this->reservationSeries->Title()));
+        $this->Set('Description', self::EscapeHtml($this->reservationSeries->Description()));
 
         $repeatVariables = $context->GetRecurrenceInstances($this->timezone);
         $this->Set('RepeatDates', $repeatVariables['RepeatDates']);
@@ -142,7 +143,7 @@ abstract class ReservationEmailMessage extends EmailMessage
 
         $createdBy = $context->CreatedBy();
         if ($createdBy != null) {
-            $this->Set('CreatedBy', $createdBy);
+            $this->Set('CreatedBy', self::EscapeHtml($createdBy));
         }
 
         $minimumAutoRelease = null;
@@ -165,17 +166,17 @@ abstract class ReservationEmailMessage extends EmailMessage
 
         $participants = [];
         foreach ($currentInstance->Participants() as $id) {
-            $participants[] = $this->userRepository->GetById($id);
+            $participants[] = $this->EscapedUser($this->userRepository->GetById($id));
         }
         $this->Set('Participants', $participants);
-        $this->Set('ParticipatingGuests', $currentInstance->ParticipatingGuests());
+        $this->Set('ParticipatingGuests', array_map(self::EscapeHtml(...), $currentInstance->ParticipatingGuests()));
 
         $invitees = [];
         foreach ($currentInstance->Invitees() as $id) {
-            $invitees[] = $this->userRepository->GetById($id);
+            $invitees[] = $this->EscapedUser($this->userRepository->GetById($id));
         }
         $this->Set('Invitees', $invitees);
-        $this->Set('InvitedGuests', $currentInstance->InvitedGuests());
+        $this->Set('InvitedGuests', array_map(self::EscapeHtml(...), $currentInstance->InvitedGuests()));
 
         $this->Set('CreditsCurrent', $currentInstance->GetCreditsRequired());
         $this->Set('CreditsTotal', $this->reservationSeries->GetCreditsRequired());
@@ -183,7 +184,7 @@ abstract class ReservationEmailMessage extends EmailMessage
 
     /**
      * @param Reservation $currentInstance
-     * @param Attribute[] $attributeValues
+     * @param LBAttribute[] $attributeValues
      */
     protected function PopulateIcsAttachment($currentInstance, $attributeValues)
     {
@@ -214,15 +215,90 @@ abstract class ReservationEmailMessage extends EmailMessage
         $rv->Attributes = $ca;
         $rv->UserPreferences = $this->reservationOwner->GetPreferences();
         $rv->OwnerEmailAddress = $this->reservationOwner->EmailAddress();
+        $rv->RequiresApproval = $this->reservationSeries->RequiresApproval();
 
         $icsView = new iCalendarReservationView($rv, $this->reservationSeries->BookedBy(), new NullPrivacyFilter());
 
+        // The site's address organizes, so the organizer stays the same whoever changes the
+        // reservation and is never the recipient, which would turn the REQUEST into the
+        // recipient's own event.
+        $defaultFromAddress = Configuration::Instance()->GetKey(configDef: ConfigKeys::EMAIL_DEFAULT_FROM_ADDRESS);
+        if (empty($defaultFromAddress)) {
+            Log::Error('%s is not set; reservation email ICS attachments have no ORGANIZER', ConfigKeys::EMAIL_DEFAULT_FROM_ADDRESS['key']);
+        }
+        $icsView->OrganizerEmail = $defaultFromAddress;
+        $icsView->Organizer = Configuration::Instance()->GetKey(configDef: ConfigKeys::EMAIL_DEFAULT_FROM_NAME);
+        $icsView->OrganizerSentBy = null;
+
+        // the attendee is whoever the email goes to: the owner, or an invitee, guest or share recipient
+        $recipient = $this->To();
+        $recipient = is_array($recipient) ? $recipient[0] : $recipient;
+        $icsView->AttendeeName = $recipient->Name();
+        $icsView->AttendeeEmail = $recipient->Address();
+        $icsView->AttendeeParams = $this->GetIcsAttendeeParams();
+
+        $method = $this->GetIcsMethod();
+        // removing an invitee, participant or guest also sends a CANCEL, but the reservation goes on
+        $icsView->UninvitesAttendee = $method === IcsMethod::CANCEL
+            && !$this->reservationSeries->IsMarkedForDelete(reservationId: $currentInstance->ReservationId());
+
         $display = new CalendarExportDisplay();
-        $icsContents = $display->Render([$icsView]);
+        $icsContents = $display->Render(reservations: [$icsView], method: $method);
         $this->AddStringAttachment(
             contents: $icsContents,
             fileName: 'reservation.ics',
-            mimeType: 'text/calendar; charset=UTF-8; method=REQUEST'
+            mimeType: "text/calendar; charset=UTF-8; method={$method->value}"
         );
+    }
+
+    /**
+     * Wraps a user for the email templates: method calls and property reads are forwarded to the
+     * user and string results are escaped for HTML, so templates (including custom ones) keep
+     * working with any user member.
+     */
+    private function EscapedUser(?UserDto $user): ?object
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        return new class ($user) {
+            public function __construct(private readonly UserDto $user)
+            {
+            }
+
+            public function __call(string $method, array $arguments): mixed
+            {
+                return $this->Escape($this->user->$method(...$arguments));
+            }
+
+            public function __get(string $property): mixed
+            {
+                return $this->Escape($this->user->$property);
+            }
+
+            public function __isset(string $property): bool
+            {
+                return isset($this->user->$property);
+            }
+
+            private function Escape(mixed $value): mixed
+            {
+                return is_string($value) ? EmailMessage::EscapeHtml($value) : $value;
+            }
+        };
+    }
+
+    protected function GetIcsMethod(): IcsMethod
+    {
+        return IcsMethod::REQUEST;
+    }
+
+    /**
+     * @return array<string, string> ROLE and PARTSTAT of the recipient
+     */
+    protected function GetIcsAttendeeParams(): array
+    {
+        return ['ROLE' => 'REQ-PARTICIPANT', 'PARTSTAT' => 'NEEDS-ACTION'];
     }
 }

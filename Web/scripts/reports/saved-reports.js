@@ -22,7 +22,7 @@ function SavedReports(reportOptions) {
       },
       function (data) {
         $('#emailSent').show().delay(3000).fadeOut(1000);
-        $('#emailDiv').modal('hide');
+        setDialogVisible('#emailDiv', false);
       }
     );
 
@@ -64,15 +64,16 @@ function SavedReports(reportOptions) {
         elements.resultsDiv.attr('data-report-title', selectedReportTitle);
       };
 
-      ajaxGet(opts.generateUrl + reportId, before, after);
+      before();
+      $.post(opts.generateUrl + reportId, { CSRF_TOKEN: $('#csrf_token').val() }).done(after);
     });
 
     $('.emailNow').on('click', function (e) {
-      $('#emailDiv').modal('show');
+      setDialogVisible('#emailDiv', true);
     });
 
     $('.delete').on('click', function (e) {
-      $('#deleteDiv').modal('show');
+      setDialogVisible('#deleteDiv', true);
     });
   };
 

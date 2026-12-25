@@ -23,6 +23,11 @@ class FakeUserRepository implements IUserRepository
     public $_Exists = null;
 
     /**
+     * @var array{0:mixed, 1:mixed}|null Page number and size passed to GetList()
+     */
+    public $_GetListPaging = null;
+
+    /**
      * @var UserDto
      */
     public $_UserDto;
@@ -80,6 +85,16 @@ class FakeUserRepository implements IUserRepository
     public function LoadByUsername($userName)
     {
         return $this->_User;
+    }
+
+    /**
+     * @var array<string, User> users found by e-mail address
+     */
+    public $_UserByEmail = [];
+
+    public function FindByEmail($emailAddress): ?User
+    {
+        return $this->_UserByEmail[$emailAddress] ?? null;
     }
 
     /**
@@ -153,6 +168,7 @@ class FakeUserRepository implements IUserRepository
         $filter = null,
         $accountStatus = AccountStatus::ALL
     ) {
+        $this->_GetListPaging = [$pageNumber, $pageSize];
         return $this->_UserList;
     }
 

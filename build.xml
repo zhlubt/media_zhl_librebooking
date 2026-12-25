@@ -98,7 +98,7 @@
                 <exclude name="**.bak" />
                 <exclude name="**/*.zip" />
                 <!-- temporary files -->
-                <exclude name="tpl_c/*.*" />
+                <exclude name="tpl_c/**" />
                 <exclude name="var/**" />
                 <!-- project / IDE files -->
                 <exclude name=".project" />
@@ -111,8 +111,6 @@
                 <exclude name="composer*" />
                 <exclude name=".phive/**" />
                 <exclude name="vendor/bin/**" />
-                <exclude name="vendor/phpcompatibility/**" />
-                <exclude name="vendor/squizlabs/**" />
                 <!-- testing -->
                 <exclude name="*phpunit*" />
                 <exclude name="**/tests/**" />
@@ -125,6 +123,7 @@
                 <exclude name="build.xml" />
                 <exclude name="**/phing-tasks/**" />
                 <exclude name=".php-cs-fixer*" />
+                <exclude name=".twig-cs-fixer*" />
                 <!-- documentation -->
                 <exclude name="**/doc/**" />
                 <exclude name="**/docs/**" />
@@ -136,6 +135,8 @@
                 <include name="**/.htaccess" />
             </fileset>
         </copy>
+        <!-- the installer expects the template cache directory to exist -->
+        <mkdir dir="${stagingdir}/tpl_c" />
         <copy tofile="${stagingdir}/lib/external/phpqrcode/qrconfig.php" file="./lib/external/phpqrcode/qrconfig.php" />
 
         <phingcall target="combine.db.files"></phingcall>

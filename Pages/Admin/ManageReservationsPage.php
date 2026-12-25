@@ -18,37 +18,28 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function FilterButtonPressed();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetStartDate();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetEndDate();
 
-    /**
-     * @return int
-     */
-    public function GetUserId();
+    public function GetUserId(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetUserName();
 
-    /**
-     * @return int
-     */
-    public function GetScheduleId();
+    public function GetScheduleId(): ?int;
+
+    public function GetResourceId(): ?int;
 
     /**
-     * @return int
-     */
-    public function GetResourceId();
-
-    /**
-     * @return string
+     * @return string|array|null
      */
     public function GetReferenceNumber();
 
@@ -109,37 +100,28 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function BindResources($resources);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetDeleteReferenceNumber();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetDeleteScope();
 
-    /**
-     * @return int
-     */
-    public function GetReservationStatusId();
+    public function GetReservationStatusId(): ?int;
+
+    public function GetResourceStatusFilterId(): ?int;
+
+    public function GetResourceStatusReasonFilterId(): ?int;
 
     /**
-     * @return int
-     */
-    public function GetResourceStatusFilterId();
-
-    /**
-     * @return int
-     */
-    public function GetResourceStatusReasonFilterId();
-
-    /**
-     * @return string
+     * @return string|null
      */
     public function GetResourceFilterTitle();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetResourceFilterDescription();
 
@@ -149,7 +131,7 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function SetReservationStatusId($reservationStatusId);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetApproveReferenceNumber();
 
@@ -158,7 +140,7 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function ShowCsv();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetFormat();
 
@@ -172,35 +154,23 @@ interface IManageReservationsPage extends IPageable, IActionPage
      */
     public function BindResourceStatuses($statusReasons);
 
-    /**
-     * @return int
-     */
-    public function GetResourceStatus();
+    public function GetResourceStatus(): ?int;
+
+    public function GetResourceStatusReason(): ?int;
 
     /**
-     * @return int
-     */
-    public function GetResourceStatusReason();
-
-    /**
-     * @return string
+     * @return string|null
      */
     public function GetResourceStatusReferenceNumber();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetUpdateScope();
 
-    /**
-     * @return int
-     */
-    public function GetUpdateResourceId();
+    public function GetUpdateResourceId(): ?int;
 
-    /**
-     * @return bool
-     */
-    public function CanUpdateResourceStatuses();
+    public function CanUpdateResourceStatuses(): bool;
 
     /**
      * @return AttributeFormElement[]
@@ -208,7 +178,7 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function GetAttributeFilters();
 
     /**
-     * @param Attribute[] $filters
+     * @param LBAttribute[] $filters
      */
     public function SetAttributeFilters($filters);
 
@@ -222,13 +192,10 @@ interface IManageReservationsPage extends IPageable, IActionPage
      */
     public function SetReservationJson($reservation);
 
-    /**
-     * @return int
-     */
-    public function GetAttributeId();
+    public function GetAttributeId(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetAttributeValue();
 
@@ -238,12 +205,12 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function BindAttributeUpdateErrors($errors);
 
     /**
-     * @return string
+     * @return string|array|null
      */
     public function GetValue();
 
     /**
-     * return string
+     * @return string|null
      */
     public function GetName();
 
@@ -262,15 +229,15 @@ interface IManageReservationsPage extends IPageable, IActionPage
     /**
      * @return int[]
      */
-    public function GetDeletedReservationIds();
+    public function GetDeletedReservationIds(): array;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTermsText();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTermsUrl();
 
@@ -280,17 +247,17 @@ interface IManageReservationsPage extends IPageable, IActionPage
     public function GetTermsUpload();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTermsApplicability();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTermsSource();
 
     /**
-     * @param object $terms
+     * @param array{text: string, url: string, filename: string, applicability: string}|null $terms null when no terms of service are set
      */
     public function BindTerms($terms);
 
@@ -400,14 +367,14 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         return count($_GET) > 0;
     }
 
-    public function GetStartDate()
+    public function GetStartDate(): ?string
     {
-        return $this->server->GetQuerystring(QueryStringKeys::START_DATE);
+        return $this->GetQuerystringString(key: QueryStringKeys::START_DATE);
     }
 
-    public function GetEndDate()
+    public function GetEndDate(): ?string
     {
-        return $this->server->GetQuerystring(QueryStringKeys::END_DATE);
+        return $this->GetQuerystringString(key: QueryStringKeys::END_DATE);
     }
 
     public function SetStartDate($date)
@@ -420,24 +387,24 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->Set('EndDate', $date);
     }
 
-    public function GetUserId()
+    public function GetUserId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::USER_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::USER_ID);
     }
 
-    public function GetUserName()
+    public function GetUserName(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::USER_NAME);
+        return $this->GetQuerystringString(key: QueryStringKeys::USER_NAME);
     }
 
-    public function GetScheduleId()
+    public function GetScheduleId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::SCHEDULE_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::SCHEDULE_ID);
     }
 
-    public function GetResourceId()
+    public function GetResourceId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::RESOURCE_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::RESOURCE_ID);
     }
 
     public function SetUserId($userId)
@@ -501,19 +468,19 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->pageablePage->BindPageInfo($pageInfo);
     }
 
-    public function GetDeleteReferenceNumber()
+    public function GetDeleteReferenceNumber(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::REFERENCE_NUMBER);
+        return $this->GetQuerystringString(key: QueryStringKeys::REFERENCE_NUMBER);
     }
 
-    public function GetDeleteScope()
+    public function GetDeleteScope(): ?string
     {
-        return $this->GetForm(FormKeys::SERIES_UPDATE_SCOPE);
+        return $this->GetFormString(key: FormKeys::SERIES_UPDATE_SCOPE);
     }
 
-    public function GetReservationStatusId()
+    public function GetReservationStatusId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::RESERVATION_STATUS_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::RESERVATION_STATUS_ID);
     }
 
     public function SetReservationStatusId($reservationStatusId)
@@ -521,14 +488,14 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->Set('ReservationStatusId', $reservationStatusId);
     }
 
-    public function GetApproveReferenceNumber()
+    public function GetApproveReferenceNumber(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::REFERENCE_NUMBER);
+        return $this->GetQuerystringString(key: QueryStringKeys::REFERENCE_NUMBER);
     }
 
-    public function GetFormat()
+    public function GetFormat(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::FORMAT);
+        return $this->GetQuerystringString(key: QueryStringKeys::FORMAT);
     }
 
     public function SetAttributes($attributeList)
@@ -541,29 +508,29 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->Set('StatusReasons', $statusReasons);
     }
 
-    public function GetResourceStatus()
+    public function GetResourceStatus(): ?int
     {
-        return $this->GetForm(FormKeys::RESOURCE_STATUS_ID);
+        return $this->GetFormInt(key: FormKeys::RESOURCE_STATUS_ID);
     }
 
-    public function GetResourceStatusReason()
+    public function GetResourceStatusReason(): ?int
     {
-        return $this->GetForm(FormKeys::RESOURCE_STATUS_REASON_ID);
+        return $this->GetFormInt(key: FormKeys::RESOURCE_STATUS_REASON_ID);
     }
 
-    public function GetResourceStatusReferenceNumber()
+    public function GetResourceStatusReferenceNumber(): ?string
     {
-        return $this->GetForm(FormKeys::REFERENCE_NUMBER);
+        return $this->GetFormString(key: FormKeys::REFERENCE_NUMBER);
     }
 
-    public function GetUpdateScope()
+    public function GetUpdateScope(): ?string
     {
-        return $this->GetForm(FormKeys::RESOURCE_STATUS_UPDATE_SCOPE);
+        return $this->GetFormString(key: FormKeys::RESOURCE_STATUS_UPDATE_SCOPE);
     }
 
-    public function GetUpdateResourceId()
+    public function GetUpdateResourceId(): ?int
     {
-        return $this->GetForm(FormKeys::RESOURCE_ID);
+        return $this->GetFormInt(key: FormKeys::RESOURCE_ID);
     }
 
     public function SetResourceStatusFilterId($statusId)
@@ -576,24 +543,24 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->Set('ResourceStatusReasonFilterId', $reasonId != '' ? intval($reasonId) : '');
     }
 
-    public function GetResourceStatusFilterId()
+    public function GetResourceStatusFilterId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::RESERVATION_RESOURCE_STATUS_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::RESERVATION_RESOURCE_STATUS_ID);
     }
 
-    public function GetResourceStatusReasonFilterId()
+    public function GetResourceStatusReasonFilterId(): ?int
     {
-        return $this->GetQuerystring(QueryStringKeys::RESERVATION_RESOURCE_REASON_ID);
+        return $this->GetQuerystringInt(key: QueryStringKeys::RESERVATION_RESOURCE_REASON_ID);
     }
 
-    public function GetResourceFilterTitle()
+    public function GetResourceFilterTitle(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::RESERVATION_TITLE);
+        return $this->GetQuerystringString(key: QueryStringKeys::RESERVATION_TITLE);
     }
 
-    public function GetResourceFilterDescription()
+    public function GetResourceFilterDescription(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::RESERVATION_DESCRIPTION);
+        return $this->GetQuerystringString(key: QueryStringKeys::RESERVATION_DESCRIPTION);
     }
 
     public function SetCanUpdateResourceStatus($canUpdate)
@@ -601,9 +568,9 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->Set('CanUpdateResourceStatus', $canUpdate);
     }
 
-    public function CanUpdateResourceStatuses()
+    public function CanUpdateResourceStatuses(): bool
     {
-        return $this->GetVar('CanUpdateResourceStatus');
+        return (bool)$this->GetVar('CanUpdateResourceStatus');
     }
 
     public function GetAttributeFilters()
@@ -626,14 +593,14 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->SetJson($reservation);
     }
 
-    public function GetAttributeId()
+    public function GetAttributeId(): ?int
     {
-        return $this->GetForm(FormKeys::ATTRIBUTE_ID);
+        return $this->GetFormInt(key: FormKeys::ATTRIBUTE_ID);
     }
 
-    public function GetAttributeValue()
+    public function GetAttributeValue(): ?string
     {
-        return $this->GetForm(FormKeys::ATTRIBUTE_VALUE);
+        return $this->GetFormString(key: FormKeys::ATTRIBUTE_VALUE);
     }
 
     public function BindAttributeUpdateErrors($errors)
@@ -641,9 +608,9 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         $this->SetJson(null, $errors);
     }
 
-    public function GetName()
+    public function GetName(): ?string
     {
-        return $this->GetForm(FormKeys::NAME);
+        return $this->GetFormString(key: FormKeys::NAME);
     }
 
     public function GetValue()
@@ -667,24 +634,19 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         parent::SetJson($importResult);
     }
 
-    public function GetDeletedReservationIds()
+    public function GetDeletedReservationIds(): array
     {
-        $ids = $this->GetForm(FormKeys::RESERVATION_ID);
-        if (!is_array($ids)) {
-            return [$ids];
-        }
-
-        return $ids;
+        return $this->GetFormIntList(key: FormKeys::RESERVATION_ID);
     }
 
-    public function GetTermsText()
+    public function GetTermsText(): ?string
     {
-        return $this->GetForm(FormKeys::TOS_TEXT);
+        return $this->GetFormString(key: FormKeys::TOS_TEXT);
     }
 
-    public function GetTermsUrl()
+    public function GetTermsUrl(): ?string
     {
-        return $this->GetForm(FormKeys::TOS_URL);
+        return $this->GetFormString(key: FormKeys::TOS_URL);
     }
 
     public function GetTermsUpload()
@@ -692,14 +654,14 @@ class ManageReservationsPage extends ActionPage implements IManageReservationsPa
         return $this->GetFile(FormKeys::TOS_UPLOAD);
     }
 
-    public function GetTermsApplicability()
+    public function GetTermsApplicability(): ?string
     {
-        return $this->GetForm(FormKeys::TOS_APPLICABILITY);
+        return $this->GetFormString(key: FormKeys::TOS_APPLICABILITY);
     }
 
-    public function GetTermsSource()
+    public function GetTermsSource(): ?string
     {
-        return $this->GetForm(FormKeys::TOS_METHOD);
+        return $this->GetFormString(key: FormKeys::TOS_METHOD);
     }
 
     public function BindTerms($terms)

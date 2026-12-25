@@ -9,6 +9,9 @@ class SeriesEventPriority
     public const Lowest = 1;
 }
 
+/**
+ * @template TSeries of ReservationSeries
+ */
 abstract class SeriesEvent
 {
     /**
@@ -17,12 +20,12 @@ abstract class SeriesEvent
     private $priority;
 
     /**
-     * @var \ReservationSeries
+     * @var TSeries
      */
-    protected $series;
+    protected ReservationSeries $series;
 
     /**
-     * @var string
+     * @var int
      */
     protected $id;
 
@@ -44,9 +47,9 @@ abstract class SeriesEvent
     }
 
     /**
-     * @return ReservationSeries
+     * @return TSeries
      */
-    public function Series()
+    public function Series(): ReservationSeries
     {
         return $this->series;
     }
@@ -60,7 +63,7 @@ abstract class SeriesEvent
     }
 
     /**
-     * @param ReservationSeries $series
+     * @param TSeries $series
      * @param int|SeriesEventPriority $priority
      */
     public function __construct(ReservationSeries $series, $priority = SeriesEventPriority::Normal)
@@ -86,6 +89,9 @@ abstract class SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class InstanceAddedEvent extends SeriesEvent
 {
     /**
@@ -113,6 +119,9 @@ class InstanceAddedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class InstanceRemovedEvent extends SeriesEvent
 {
     /**
@@ -140,6 +149,9 @@ class InstanceRemovedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class InstanceUpdatedEvent extends SeriesEvent
 {
     /**
@@ -167,6 +179,9 @@ class InstanceUpdatedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ReservationSeries>
+ */
 class SeriesBranchedEvent extends SeriesEvent
 {
     public function __construct(ReservationSeries $series)
@@ -180,6 +195,9 @@ class SeriesBranchedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class SeriesDeletedEvent extends SeriesEvent
 {
     public function __construct(ExistingReservationSeries $series)
@@ -187,10 +205,7 @@ class SeriesDeletedEvent extends SeriesEvent
         parent::__construct($series, SeriesEventPriority::Highest);
     }
 
-    /**
-     * @return ExistingReservationSeries
-     */
-    public function Series()
+    public function Series(): ExistingReservationSeries
     {
         return $this->series;
     }
@@ -201,6 +216,9 @@ class SeriesDeletedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class ResourceRemovedEvent extends SeriesEvent
 {
     /**
@@ -231,10 +249,7 @@ class ResourceRemovedEvent extends SeriesEvent
         return $this->resource->GetResourceId();
     }
 
-    /**
-     * @return ExistingReservationSeries
-     */
-    public function Series()
+    public function Series(): ExistingReservationSeries
     {
         return $this->series;
     }
@@ -245,6 +260,9 @@ class ResourceRemovedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class ResourceAddedEvent extends SeriesEvent
 {
     /**
@@ -283,10 +301,7 @@ class ResourceAddedEvent extends SeriesEvent
         return $this->resource->GetResourceId();
     }
 
-    /**
-     * @return ExistingReservationSeries
-     */
-    public function Series()
+    public function Series(): ExistingReservationSeries
     {
         return $this->series;
     }
@@ -302,6 +317,9 @@ class ResourceAddedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class SeriesApprovedEvent extends SeriesEvent
 {
     public function __construct(ExistingReservationSeries $series)
@@ -315,6 +333,9 @@ class SeriesApprovedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class AccessoryAddedEvent extends SeriesEvent
 {
     /**
@@ -351,6 +372,9 @@ class AccessoryAddedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class AccessoryRemovedEvent extends SeriesEvent
 {
     /**
@@ -379,6 +403,9 @@ class AccessoryRemovedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class AttributeAddedEvent extends SeriesEvent
 {
     /**
@@ -415,6 +442,9 @@ class AttributeAddedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class AttributeRemovedEvent extends SeriesEvent
 {
     /**
@@ -443,6 +473,9 @@ class AttributeRemovedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class OwnerChangedEvent extends SeriesEvent
 {
     /**
@@ -467,10 +500,7 @@ class OwnerChangedEvent extends SeriesEvent
         $this->newOwnerId = $newOwnerId;
     }
 
-    /**
-     * @return ExistingReservationSeries
-     */
-    public function Series()
+    public function Series(): ExistingReservationSeries
     {
         return $this->series;
     }
@@ -503,6 +533,9 @@ class OwnerChangedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class AttachmentRemovedEvent extends SeriesEvent
 {
     /**
@@ -550,6 +583,9 @@ class AttachmentRemovedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class ReminderAddedEvent extends SeriesEvent
 {
     private $minutesPrior;
@@ -587,7 +623,7 @@ class ReminderAddedEvent extends SeriesEvent
     }
 
     /**
-     * @return ReservationReminderType
+     * @return int ReservationReminderType constant
      */
     public function ReminderType()
     {
@@ -595,6 +631,9 @@ class ReminderAddedEvent extends SeriesEvent
     }
 }
 
+/**
+ * @extends SeriesEvent<ExistingReservationSeries>
+ */
 class ReminderRemovedEvent extends SeriesEvent
 {
     /**
@@ -603,7 +642,7 @@ class ReminderRemovedEvent extends SeriesEvent
     private $reminderType;
 
     /**
-     * @return ReservationReminderType
+     * @return int ReservationReminderType constant
      */
     public function ReminderType()
     {

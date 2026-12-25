@@ -276,13 +276,13 @@
 																	{assign var="atomUrl" value=$schedule->GetSubscriptionUrl()->GetAtomUrl()}
 																	{assign var="icalUrl" value=$schedule->GetSubscriptionUrl()->GetWebcalUrl()}
 																	<a target="_blank" class="link-primary"
-																		title="{translate key=UrlCopiedToClipboard}"
+																		title="{translate key=CopyUrlToClipboard}"
 																		onclick="copyUrlToClipboard('{$atomUrl|escape:'javascript'|escape:'html'}'); return false;"
 																		href="{$atomUrl|escape:'html'}"> <i
 																			class="bi bi-rss-fill link-primary me-1"></i>Atom</a>
 																	<div class="vr"></div>
 																	<a target="_blank" class="link-primary"
-																		title="{translate key=UrlCopiedToClipboard}"
+																		title="{translate key=CopyUrlToClipboard}"
 																		onclick="copyUrlToClipboard('{$icalUrl|escape:'javascript'|escape:'html'}'); return false;"
 																		href="{$icalUrl|escape:'html'}">iCalendar</a>
 																{/if}
@@ -299,6 +299,7 @@
 						{/foreach}
 					</tbody>
 				</table>
+				{pagination pageInfo=$PageInfo}
 			</div>
 		</div>
 	</div>
@@ -853,11 +854,10 @@
 
 	{csrf_token}
 	{include file="javascript-includes.tpl" InlineEdit=true Fullcalendar=true DataTable=true}
-	{datatablefilter tableId=$tableIdFilter}
+	{datatable tableId=$tableIdFilter}
 	{jsfile src="ajax-helpers.js"}
 	{jsfile src="date-helper.js"}
 	{jsfile src="admin/schedule.js"}
-	{vendor_js src="jquery-form/3.09/jquery.form-3.09.min.js"}
 
 	<script type="text/javascript">
 		function setUpEditables() {

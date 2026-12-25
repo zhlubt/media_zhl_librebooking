@@ -4,13 +4,6 @@ function Registration() {
   };
 
   Registration.prototype.init = function () {
-    // $("#btnUpdate").click(function (e)
-    // {
-    // 	e.preventDefault();
-    // 	e.stopPropagation();
-    // 	elements.form.submit();
-    // });
-
     elements.form.bind('onValidationFailed', onValidationFailed);
 
     ConfigureAsyncForm(elements.form, defaultSubmitCallback, successHandler, null, { onBeforeSubmit: onBeforeSubmit });
@@ -49,13 +42,13 @@ function Registration() {
 
     $('#profileUpdatedMessage').hide();
 
-    $('#waitModal').modal('show');
+    setDialogVisible('#waitModal', true);
 
     return true;
   }
 
   function hideModal() {
-    $('#waitModal').modal('hide');
+    setDialogVisible('#waitModal', false);
 
     var top = $('#registrationbox').scrollTop();
     $('html, body').animate({ scrollTop: top }, 'slow');

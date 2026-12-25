@@ -7,6 +7,7 @@ require_once ROOT_DIR . '/Domain/namespace.php';
 class TestReservationSeries extends ReservationSeries
 {
     private $_scheduleId;
+    private bool $_markedForDelete = false;
 
     public function __construct()
     {
@@ -44,6 +45,16 @@ class TestReservationSeries extends ReservationSeries
     public function WithBookedBy($bookedBy)
     {
         $this->_bookedBy = $bookedBy;
+    }
+
+    public function WithTitle($title)
+    {
+        $this->_title = $title;
+    }
+
+    public function WithDescription($description)
+    {
+        $this->_description = $description;
     }
 
     public function WithAccessory(ReservationAccessory $accessory)
@@ -86,5 +97,15 @@ class TestReservationSeries extends ReservationSeries
     public function GetCreditsRequired()
     {
         return $this->creditsRequired;
+    }
+
+    public function WithMarkedForDelete()
+    {
+        $this->_markedForDelete = true;
+    }
+
+    public function IsMarkedForDelete($reservationId)
+    {
+        return $this->_markedForDelete;
     }
 }

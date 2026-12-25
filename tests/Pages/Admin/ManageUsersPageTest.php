@@ -9,16 +9,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 class ManageUsersPageTest extends TestBase
 {
     private array $originalPost = [];
+    private array $originalGet = [];
 
     public function setUp(): void
     {
         parent::setUp();
         $this->originalPost = $_POST;
+        $this->originalGet = $_GET;
     }
 
     public function tearDown(): void
     {
         $_POST = $this->originalPost;
+        $_GET = $this->originalGet;
         parent::tearDown();
     }
 
@@ -48,6 +51,98 @@ class ManageUsersPageTest extends TestBase
         $page = $this->createPageWithoutConstructor();
 
         $this->assertSame('', $page->GetPassword());
+    }
+
+    public function testUserIdUsesFormWhenQuerystringIsMissing(): void
+    {
+        unset($_GET[QueryStringKeys::USER_ID]);
+        $_POST[FormKeys::PK] = '42';
+
+        $this->assertSame(42, $this->createPageWithoutConstructor()->GetUserId());
+    }
+
+    public function testUserIdPrefersQuerystringOverForm(): void
+    {
+        $_GET[QueryStringKeys::USER_ID] = '7';
+        $_POST[FormKeys::PK] = '42';
+
+        $this->assertSame(7, $this->createPageWithoutConstructor()->GetUserId());
+    }
+
+    public function testUserIdIsNullWhenNotSubmitted(): void
+    {
+        unset($_GET[QueryStringKeys::USER_ID], $_POST[FormKeys::PK]);
+
+        $this->assertNull($this->createPageWithoutConstructor()->GetUserId());
+    }
+
+    public function testUserGroupIsParsedAsInteger(): void
+    {
+        $_POST[FormKeys::GROUP_ID] = '3';
+
+        $this->assertSame(3, $this->createPageWithoutConstructor()->GetUserGroup());
+    }
+
+    public function testDeletedUserIdsWrapsASingleId(): void
+    {
+        $_POST[FormKeys::USER_ID] = '5';
+
+        $this->assertSame([5], $this->createPageWithoutConstructor()->GetDeletedUserIds());
+    }
+
+    public function testDeletedUserIdsParsesSubmittedList(): void
+    {
+        $_POST[FormKeys::USER_ID] = ['5', 'abc', '6'];
+
+        $this->assertSame([5, 6], $this->createPageWithoutConstructor()->GetDeletedUserIds());
+    }
+
+    public function testDeletedUserIdsIsEmptyWhenNothingIsSubmitted(): void
+    {
+        unset($_POST[FormKeys::USER_ID]);
+
+        $this->assertSame([], $this->createPageWithoutConstructor()->GetDeletedUserIds());
+    }
+
+    public function testAllowedResourceIdsIsNullWhenNotSubmitted(): void
+    {
+        unset($_POST[FormKeys::RESOURCE_ID]);
+
+        $this->assertNull($this->createPageWithoutConstructor()->GetAllowedResourceIds());
+    }
+
+    /**
+     * @return array<string, array{mixed, string[]}>
+     */
+    public static function allowedResourceIdsProvider(): array
+    {
+        return [
+            'list' => [['1_0', '2_1'], ['1_0', '2_1']],
+            'single value' => ['1_0', ['1_0']],
+            'blank' => ['', []],
+            'nested list is dropped' => [['1_0', ['2_1']], ['1_0']],
+        ];
+    }
+
+    #[DataProvider('allowedResourceIdsProvider')]
+    public function testAllowedResourceIdsAreStrings(mixed $submitted, array $expected): void
+    {
+        $_POST[FormKeys::RESOURCE_ID] = $submitted;
+
+        $this->assertSame($expected, $this->createPageWithoutConstructor()->GetAllowedResourceIds());
+    }
+
+    public function testInlineAttributeEditWithNestedValueIsRejected(): void
+    {
+        // The page must hand the submitted shape to the parser. Reading a
+        // nested list (value[][]=x) as null would clear the attribute.
+        $_POST[FormKeys::NAME] = FormKeys::ATTRIBUTE_PREFIX . '5';
+        $_POST[FormKeys::VALUE] = [['nested']];
+        $page = $this->createPageWithoutConstructor();
+
+        $this->assertNull(
+            AttributeFormParser::GetInlineAttributeValue(name: $page->GetName(), value: $page->GetValue())
+        );
     }
 
     /**

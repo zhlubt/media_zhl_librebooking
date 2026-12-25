@@ -13,6 +13,16 @@ function Schedule(opts, resourceGroups) {
   const ScheduleTall = '2';
   const ScheduleCondensed = '3';
 
+  // Labels mix values stored HTML-encoded and raw, so escape without re-encoding entities
+  function escapeLabel(label) {
+    return String(label ?? '')
+      .replace(/&(?!#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)/gi, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   function autoScrollToToday() {
     if (!scheduleOpts.autoScrollToday || hasAutoScrolledToday) {
       return;
@@ -276,7 +286,7 @@ function Schedule(opts, resourceGroups) {
                             data-resourceid="${reservation.ResourceId}"
                             data-start="${startSlot.data('min')}"
                             data-end="${endSlot.data('min')}"
-                            ${draggableAttribute}>${isNew} ${isUpdated} ${reservation.Label}</div>`);
+                            ${draggableAttribute}>${isNew} ${isUpdated} ${escapeLabel(reservation.Label)}</div>`);
       return div;
     }
 
@@ -498,7 +508,7 @@ function Schedule(opts, resourceGroups) {
                                     style="${color}"
                                     data-resid="${res.ReferenceNumber}">
                                     <span>${startTime}-${endTime}</span>
-                                    ${isNew} ${isUpdated} ${res.Label}</div>`);
+                                    ${isNew} ${isUpdated} ${escapeLabel(res.Label)}</div>`);
 
               t.append(div);
               if (res.IsReservation) {
@@ -656,7 +666,7 @@ function Schedule(opts, resourceGroups) {
                                     data-resourceid="${res.ResourceId}"
                                     data-start="${res.StartDate}"
                                     data-end="${res.EndDate}"
-                                    ${draggableAttribute}>${isNew} ${isUpdated} ${res.Label}</div>`);
+                                    ${draggableAttribute}>${isNew} ${isUpdated} ${escapeLabel(res.Label)}</div>`);
 
             if (res.IsReservation) {
               attachReservationEvents(div, res);
@@ -726,32 +736,34 @@ function Schedule(opts, resourceGroups) {
   };
 
   this.initNavigation = function () {
-    //var datePicker = $("#datepicker");
-    var expandCalendar = readCookie('schedule_calendar_toggle');
+    const CALENDAR_PANELS = ['datepicker', 'individualDates'];
+    const datepicker = document.getElementById(CALENDAR_PANELS[0]);
+    const expandCalendar = readCookie('schedule_calendar_toggle');
 
     function collapse() {
       createCookie('schedule_calendar_toggle', false, 30, opts.scriptUrl);
-      $('#datepicker').collapse('hide');
-      $('#individualDates').collapse('hide');
+      CALENDAR_PANELS.forEach((id) => {
+        getCollapseInstance(document.getElementById(id)).hide();
+      });
     }
 
     function expand() {
       createCookie('schedule_calendar_toggle', true, 30, opts.scriptUrl);
-      $('#datepicker').collapse('show');
-      $('#individualDates').collapse('show');
+      CALENDAR_PANELS.forEach((id) => {
+        getCollapseInstance(document.getElementById(id)).show();
+      });
     }
 
-    if (expandCalendar == 'true') {
+    if (expandCalendar === 'true') {
       expand();
     } else {
       collapse();
     }
 
-    $('#calendar_toggle').click(function (event) {
+    document.getElementById('calendar_toggle').addEventListener('click', (event) => {
       event.preventDefault();
 
-      if ($('#datepicker').css('display') == 'none') {
-        //Change verification method
+      if (!datepicker.classList.contains('show')) {
         expand();
       } else {
         collapse();
@@ -812,7 +824,6 @@ function Schedule(opts, resourceGroups) {
     }
 
     $('#schedules').on('change', function (e) {
-      // e.preventDefault();
       var scheduleId = $(this).val();
 
       RedirectToSelf('sid', /sid=\d+/i, 'sid=' + scheduleId, function (url) {
@@ -862,7 +873,10 @@ function Schedule(opts, resourceGroups) {
       const scheduleId = scheduleInput.value;
       const changeDefaultUrl = options.setDefaultScheduleUrl.replace('[scheduleId]', scheduleId);
 
-      fetch(changeDefaultUrl)
+      const body = new URLSearchParams();
+      body.append('CSRF_TOKEN', $('#csrf_token').val());
+
+      fetch(changeDefaultUrl, { method: 'POST', body })
         .then((response) => {
           if (!response.ok) {
             throw new Error(
@@ -1230,18 +1244,6 @@ function RemoveResourceId(url) {
 
 function RemoveGroupId(url) {
   return url.replace(/&*gid=\d+/i, '');
-}
-
-// Names are stored entity-encoded (e.g. &#039;); jqTree escapes again, so decode once to plain text.
-function decodeNames(nodes) {
-  return _.map(nodes, function (n) {
-    const copy = _.extend({}, n);
-    _.each(['name', 'label'], function (k) {
-      if (typeof copy[k] === 'string') copy[k] = HtmlDecode(copy[k]);
-    });
-    if (n.children) copy.children = decodeNames(n.children);
-    return copy;
-  });
 }
 
 function ChangeGroup(node) {

@@ -21,7 +21,7 @@
                 {if ($hideUserInfo || $hideDetails) || !$isResourcePermitted}
                     {translate key=Private}
                 {else}
-                    {$fullName|escape:'html'}
+                    {$fullName|escape:'html':'UTF-8':false}
                 {/if}
             </div>
         {/capture}
@@ -30,7 +30,7 @@
         {capture "email"}
             <div class="email">
                 {if !$hideUserInfo && !$hideDetails && $isResourcePermitted}
-                    {$email|escape:'html'}
+                    {$email|escape:'html':'UTF-8':false}
                 {/if}
             </div>
         {/capture}
@@ -39,7 +39,7 @@
         {capture "phone"}
             <div class="phone">
                 {if !$hideUserInfo && !$hideDetails && $isResourcePermitted}
-                    {$phone|escape:'html'}
+                    {$phone|escape:'html':'UTF-8':false}
                 {/if}
             </div>
         {/capture}
@@ -57,7 +57,7 @@
         {capture "title"}
             {if !$hideDetails && $isResourcePermitted}
                 <div class="title">{translate key=Title}:
-                    {if $title neq ''}{$title|escape:'html'}{else}{translate key=NoTitleLabel}{/if}</div>
+                    {if $title neq ''}{$title|escape:'html':'UTF-8':false}{else}{translate key=NoTitleLabel}{/if}</div>
             {/if}
         {/capture}
         {$formatter->Add('title', $smarty.capture.title)}
@@ -83,7 +83,7 @@
                     {translate key="Participants"} ({$participants|@count}):
                     {foreach from=$participants item=user name=participant_loop}
                         {if !$user->IsOwner()}
-                            {fullname first=$user->FirstName|unescape:'html' last=$user->LastName|unescape:'html'}
+                            {fullname first=$user->FirstName|default:''|unescape:'html' last=$user->LastName|default:''|unescape:'html'}
                         {/if}
                         {if !$smarty.foreach.participant_loop.last}, {/if}
                     {/foreach}
@@ -108,7 +108,7 @@
         {capture "description"}
             {if !$hideDetails && $isResourcePermitted}
                 <div class="summary">{translate key=Description}:
-                    {if $summary neq ''}{$summary|truncate:300:"..."|escape:'html'|nl2br}{else}{translate key=NoDescriptionLabel}{/if}
+                    {if $summary neq ''}{$summary|truncate:300:"..."|escape:'html':'UTF-8':false|nl2br}{else}{translate key=NoDescriptionLabel}{/if}
                 </div>
             {/if}
         {/capture}

@@ -6,6 +6,12 @@ require_once(ROOT_DIR . 'lib/Application/Attributes/namespace.php');
 
 class AttributeServiceTest extends TestBase
 {
+    private const SELECTED_USER_ID = 9292;
+    private const ADMIN_ONLY_ATTRIBUTE_ID = 1;
+    private const PUBLIC_ATTRIBUTE_ID = 2;
+
+    private ReservationView $reservationView;
+
     /**
      * @var AttributeService
      */
@@ -102,6 +108,18 @@ class AttributeServiceTest extends TestBase
         $this->assertEquals(3, count($result->Errors()));
     }
 
+    public function testOptionalAttributeWithRegexCanBeLeftEmpty()
+    {
+        $optional = new CustomAttribute(1, 'optional', CustomAttributeTypes::SINGLE_LINE_TEXTBOX, CustomAttributeCategory::RESERVATION, '/^\\d+$/', false, null, 0);
+        $required = new CustomAttribute(2, 'required', CustomAttributeTypes::SINGLE_LINE_TEXTBOX, CustomAttributeCategory::RESERVATION, '/^\\d+$/', true, null, 0);
+        $this->attributeRepository->_CustomAttributes = [$optional, $required];
+
+        $result = $this->attributeService->Validate(CustomAttributeCategory::RESERVATION, [new AttributeValue(1, ''), new AttributeValue(2, '')]);
+
+        $this->assertFalse($result->IsValid());
+        $this->assertEquals([Resources::GetInstance()->GetString('CustomAttributeRequired', 'required')], $result->Errors());
+    }
+
     public function testWhenUserIsNotAdminButAttributeIsAdminOnly_ThenDoNotValidate()
     {
         $category = CustomAttributeCategory::RESERVATION;
@@ -134,6 +152,23 @@ class AttributeServiceTest extends TestBase
         $this->assertFalse($result->IsValid());
     }
 
+    public function testRemovesValuesOfAdminOnlyAttributes(): void
+    {
+        $this->attributeRepository->_CustomAttributes = [
+            new FakeCustomAttribute(id: 1),
+            new FakeCustomAttribute(id: 2, adminOnly: true),
+        ];
+        $allowed = new AttributeValue(1, 'mine');
+        $unknown = new AttributeValue(3, 'unknown');
+
+        $values = $this->attributeService->RemoveAdminOnlyValues(
+            category: CustomAttributeCategory::USER,
+            attributeValues: [$allowed, new AttributeValue('2', 'admin'), $unknown],
+        );
+
+        $this->assertSame([$allowed, $unknown], $values);
+    }
+
     public function testGetsAttributesForReservationUserAndResources()
     {
         $this->authorizationService->_CanReserveFor = false;
@@ -148,32 +183,32 @@ class AttributeServiceTest extends TestBase
 
         $resource1 = new TestResourceDto($resourceId1);
         $resource2 = new TestResourceDto($resourceId2);
-        $resource3 = new TestResourceDto($resourceId3, null, true, true, 1, null, $resourceTypeId1);
+        $resource3 = new TestResourceDto(id: $resourceId3, resourceTypeId: $resourceTypeId1);
 
         $this->resourceService->_AllResources = [$resource1, $resource3];
 
-        $unrestricted = new CustomAttribute(1, 'unrestricted', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
+        $unrestricted = new CustomAttribute(1, 'unrestricted', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
 
-        $forUser = new CustomAttribute(2, 'forUser', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $forUser->WithSecondaryEntities(CustomAttributeCategory::USER, $requestedUserId);
+        $forUser = new CustomAttribute(2, 'forUser', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $forUser->WithSecondaryEntities(CustomAttributeCategory::USER, [$requestedUserId]);
 
-        $notForUser = new CustomAttribute(3, 'notForUser', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $notForUser->WithSecondaryEntities(CustomAttributeCategory::USER, 100);
+        $notForUser = new CustomAttribute(3, 'notForUser', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $notForUser->WithSecondaryEntities(CustomAttributeCategory::USER, [100]);
 
-        $forResource1 = new CustomAttribute(4, 'forResource1', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $forResource1->WithSecondaryEntities(CustomAttributeCategory::RESOURCE, $resourceId1);
+        $forResource1 = new CustomAttribute(4, 'forResource1', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $forResource1->WithSecondaryEntities(CustomAttributeCategory::RESOURCE, [$resourceId1]);
 
-        $resource2IsNotAllowed = new CustomAttribute(5, 'forResource2', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $resource2IsNotAllowed->WithSecondaryEntities(CustomAttributeCategory::RESOURCE, $resourceId2);
+        $resource2IsNotAllowed = new CustomAttribute(5, 'forResource2', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $resource2IsNotAllowed->WithSecondaryEntities(CustomAttributeCategory::RESOURCE, [$resourceId2]);
 
-        $forOtherResource = new CustomAttribute(6, 'forOtherResource', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $forOtherResource->WithSecondaryEntities(CustomAttributeCategory::RESOURCE, 300);
+        $forOtherResource = new CustomAttribute(6, 'forOtherResource', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $forOtherResource->WithSecondaryEntities(CustomAttributeCategory::RESOURCE, [300]);
 
-        $forResourceType1 = new CustomAttribute(7, 'forResourceType1', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $forResourceType1->WithSecondaryEntities(CustomAttributeCategory::RESOURCE_TYPE, $resourceTypeId1);
+        $forResourceType1 = new CustomAttribute(7, 'forResourceType1', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $forResourceType1->WithSecondaryEntities(CustomAttributeCategory::RESOURCE_TYPE, [$resourceTypeId1]);
 
-        $forOtherResourceType = new CustomAttribute(8, 'forResourceType2', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, null, null, 0);
-        $forOtherResourceType->WithSecondaryEntities(CustomAttributeCategory::RESOURCE_TYPE, $resourceTypeId2);
+        $forOtherResourceType = new CustomAttribute(8, 'forResourceType2', CustomAttributeTypes::CHECKBOX, CustomAttributeCategory::RESERVATION, null, false, null, 0);
+        $forOtherResourceType->WithSecondaryEntities(CustomAttributeCategory::RESOURCE_TYPE, [$resourceTypeId2]);
 
         $this->attributeRepository->_CustomAttributes = [$unrestricted, $forUser, $notForUser, $forResource1, $resource2IsNotAllowed, $forOtherResource, $forResourceType1, $forOtherResourceType];
 
@@ -185,5 +220,73 @@ class AttributeServiceTest extends TestBase
         $this->assertEquals($forUser->Id(), $attributes[1]->Id());
         $this->assertEquals($forResource1->Id(), $attributes[2]->Id());
         $this->assertEquals($forResourceType1->Id(), $attributes[3]->Id());
+    }
+
+    public function testAStoredValueIsOnlyFilledInWhenTheOwnersRulesShowIt(): void
+    {
+        // The owner edits their own reservation and selects a user they are
+        // a group admin of. The form shows the admin only field for that
+        // user, but not the value stored for the owner.
+        $this->StoredReservationOfTheCurrentUser();
+        $this->AdminOnlyFor(userId: self::SELECTED_USER_ID);
+
+        $attributes = $this->attributeService->GetReservationAttributes(
+            userSession: $this->fakeUser,
+            reservationView: $this->reservationView,
+            requestedUserId: self::SELECTED_USER_ID
+        );
+
+        $this->assertCount(2, $attributes);
+        $this->assertSame(self::ADMIN_ONLY_ATTRIBUTE_ID, $attributes[0]->Id());
+        $this->assertNull($attributes[0]->Value());
+        $this->assertSame(self::PUBLIC_ATTRIBUTE_ID, $attributes[1]->Id());
+        $this->assertSame('open', $attributes[1]->Value());
+    }
+
+    public function testAStoredValueIsFilledInWhenTheOwnersRulesShowItToo(): void
+    {
+        $this->StoredReservationOfTheCurrentUser();
+        $this->authorizationService->_IsAdminFor = true;
+
+        $attributes = $this->attributeService->GetReservationAttributes(
+            userSession: $this->fakeUser,
+            reservationView: $this->reservationView,
+            requestedUserId: self::SELECTED_USER_ID
+        );
+
+        $this->assertCount(2, $attributes);
+        $this->assertSame('secret', $attributes[0]->Value());
+        $this->assertSame('open', $attributes[1]->Value());
+    }
+
+    private function StoredReservationOfTheCurrentUser(): void
+    {
+        $this->attributeRepository->_CustomAttributes = [
+            new FakeCustomAttribute(id: self::ADMIN_ONLY_ATTRIBUTE_ID, adminOnly: true),
+            new FakeCustomAttribute(id: self::PUBLIC_ATTRIBUTE_ID),
+        ];
+
+        $this->reservationView = new ReservationView();
+        $this->reservationView->ReferenceNumber = 'abc';
+        $this->reservationView->OwnerId = $this->fakeUser->UserId;
+        $this->reservationView->AddAttribute(
+            attribute: new AttributeValue(attributeId: self::ADMIN_ONLY_ATTRIBUTE_ID, value: 'secret')
+        );
+        $this->reservationView->AddAttribute(
+            attribute: new AttributeValue(attributeId: self::PUBLIC_ATTRIBUTE_ID, value: 'open')
+        );
+    }
+
+    /**
+     * The current user is an admin for this user and for nobody else.
+     */
+    private function AdminOnlyFor(int $userId): void
+    {
+        $authorizationService = $this->createMock(IAuthorizationService::class);
+        $authorizationService->method('CanReserveFor')->willReturn(true);
+        $authorizationService->method('IsAdminFor')->willReturnCallback(
+            fn (UserSession $userSession, $otherUserId): bool => $otherUserId == $userId
+        );
+        $this->attributeService->SetAuthorizationService(authorizationService: $authorizationService);
     }
 }

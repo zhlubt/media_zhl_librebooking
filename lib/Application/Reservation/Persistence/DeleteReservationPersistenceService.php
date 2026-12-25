@@ -2,6 +2,9 @@
 
 require_once(ROOT_DIR . 'lib/Application/Reservation/Persistence/IReservationPersistenceService.php');
 
+/**
+ * @extends IReservationPersistenceService<ExistingReservationSeries>
+ */
 interface IDeleteReservationPersistenceService extends IReservationPersistenceService
 {
     /**
@@ -28,8 +31,8 @@ class DeleteReservationPersistenceService implements IDeleteReservationPersisten
         return $this->_repository->LoadByReferenceNumber($referenceNumber);
     }
 
-    public function Persist($existingReservationSeries)
+    public function Persist($reservation)
     {
-        $this->_repository->Delete($existingReservationSeries);
+        $this->_repository->Delete($reservation);
     }
 }

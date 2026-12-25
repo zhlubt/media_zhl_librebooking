@@ -93,6 +93,12 @@ async function readiness(page, formSelector, titleSelector) {
   const attrs = await L.fillRequiredAttributes(page);
   const picked = await page.evaluate(() => {
     const out = [];
+    // Rückgabeart ist seit 30.09.2026 Pflichtwahl (Termin oder Selbst-Ablage): „Termin" wählen, falls offen.
+    const modes = Array.from(document.querySelectorAll('input[type=radio][name="return_mode"]')).filter((r) => !r.disabled);
+    if (modes.length && !modes.some((r) => r.checked)) {
+      const m = modes.find((r) => r.value === 'termin') || modes[0];
+      m.checked = true; m.dispatchEvent(new Event('change', { bubbles: true })); out.push('return_mode=' + m.value);
+    }
     // Abholung: Slots liegen VOR dem Ausleihstart → der letzte ist der startnächste (sonst Puffer-Warnung);
     // Einführung/Rückgabe: der erste ist der früheste passende.
     for (const name of ['pickup_slot', 'einf_slot', 'return_slot']) {

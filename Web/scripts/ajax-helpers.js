@@ -266,11 +266,17 @@ function ClearAsyncErrors(element) {
 }
 
 function HtmlDecode(encoded) {
-  return $('<textarea/>').html(encoded).val();
+  // Setting innerHTML on a textarea parses the value as RCDATA, so entities
+  // are decoded but no elements are created. jQuery's .html() is not safe
+  // here: strings containing <script, <style or <link are parsed into real
+  // elements, which can run event handlers such as onerror.
+  var textarea = document.createElement('textarea');
+  textarea.innerHTML = encoded ?? '';
+  return textarea.value;
 }
 
 function ajaxPagination(element, callback) {
-  element.find('a.page').on('click', function (e) {
+  element.find('a[data-page][data-page-size]').on('click', function (e) {
     e.preventDefault();
     var a = $(e.target);
     callback(a.data('page'), a.data('page-size'));

@@ -10,7 +10,7 @@
                     <label for="userFilter" class="fw-bold">{translate key=User}</label>
                     <div class="position-relative">
                         <input id="userFilter" type="text" class="form-control form-control-sm"
-                            value="{$UserNameFilter}" placeholder="{translate key=User}" />
+                            value="{$UserNameFilter|escape:'html':'UTF-8':false}" placeholder="{translate key=User}" />
                         <span class="searchclear bi bi-x-circle-fill" ref="userFilter,userId"></span>
                         <input id="userId" type="hidden" {formname key=USER_ID} value="{$UserIdFilter}" />
                     </div>
@@ -113,7 +113,6 @@
     {csrf_token}
 
     {include file="javascript-includes.tpl" Select2=true Clear=true DataTable=true}
-    {vendor_js src="jquery-cookie/1.3.1/js/jquery.cookie.js"}
     {jsfile src="ajax-helpers.js"}
     {jsfile src="autocomplete.js"}
     {jsfile src="reservationPopup.js"}

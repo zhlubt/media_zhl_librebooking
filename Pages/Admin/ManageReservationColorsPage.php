@@ -8,7 +8,7 @@ require_once(ROOT_DIR . 'lib/Application/Attributes/namespace.php');
 interface IManageReservationColorsPage extends IActionPage
 {
     /**
-     * @param Attribute[] $attributes
+     * @param LBAttribute[] $attributes
      */
     public function SetAttributes($attributes);
 
@@ -23,14 +23,11 @@ interface IManageReservationColorsPage extends IActionPage
     public function GetAttributes();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetColor();
 
-    /**
-     * @return int
-     */
-    public function GetRuleId();
+    public function GetRuleId(): ?int;
 }
 
 class ManageReservationColorsPresenter extends ActionPresenter
@@ -140,16 +137,13 @@ class ManageReservationColorsPage extends ActionPage implements IManageReservati
         return AttributeFormParser::GetAttributes($this->GetForm(FormKeys::ATTRIBUTE_PREFIX));
     }
 
-    /**
-     * @return string
-     */
-    public function GetColor()
+    public function GetColor(): ?string
     {
-        return $this->GetForm(FormKeys::RESERVATION_COLOR);
+        return $this->GetFormString(key: FormKeys::RESERVATION_COLOR);
     }
 
-    public function GetRuleId()
+    public function GetRuleId(): ?int
     {
-        return $this->GetForm(FormKeys::RESERVATION_COLOR_RULE_ID);
+        return $this->GetFormInt(key: FormKeys::RESERVATION_COLOR_RULE_ID);
     }
 }

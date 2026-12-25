@@ -6,7 +6,7 @@ require_once(ROOT_DIR . 'Presenters/Admin/ManageEmailTemplatesPresenter.php');
 interface IManageEmailTemplatesPage extends IActionPage
 {
     /**
-     * @return string
+     * @return string|null
      */
     public function GetLanguage();
 
@@ -21,7 +21,7 @@ interface IManageEmailTemplatesPage extends IActionPage
     public function SetSelectedLanguage($languageCode);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTemplateName();
 
@@ -31,7 +31,7 @@ interface IManageEmailTemplatesPage extends IActionPage
     public function BindTemplate($templateContents);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetTemplateContents();
 
@@ -41,11 +41,11 @@ interface IManageEmailTemplatesPage extends IActionPage
     public function SetSaveResult($saveResult);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetUpdatedTemplateName();
 
-    public function GetUpdatedLanguage(): string;
+    public function GetUpdatedLanguage(): ?string;
 }
 
 class ManageEmailTemplatesPage extends ActionPage implements IManageEmailTemplatesPage
@@ -77,14 +77,14 @@ class ManageEmailTemplatesPage extends ActionPage implements IManageEmailTemplat
         $this->Display('Admin/Configuration/manage_email_templates.tpl');
     }
 
-    public function GetUpdatedLanguage(): string
+    public function GetUpdatedLanguage(): ?string
     {
-        return $this->GetForm(FormKeys::EMAIL_TEMPLATE_LANGUAGE);
+        return $this->GetFormString(key: FormKeys::EMAIL_TEMPLATE_LANGUAGE);
     }
 
-    public function GetLanguage()
+    public function GetLanguage(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::LANGUAGE);
+        return $this->GetQuerystringString(key: QueryStringKeys::LANGUAGE);
     }
 
     public function SetSelectedLanguage($languageCode)
@@ -97,14 +97,14 @@ class ManageEmailTemplatesPage extends ActionPage implements IManageEmailTemplat
         $this->Set('Templates', $templates);
     }
 
-    public function GetTemplateName()
+    public function GetTemplateName(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::EMAIL_TEMPLATE_NAME);
+        return $this->GetQuerystringString(key: QueryStringKeys::EMAIL_TEMPLATE_NAME);
     }
 
-    public function GetUpdatedTemplateName()
+    public function GetUpdatedTemplateName(): ?string
     {
-        return $this->GetForm(FormKeys::EMAIL_TEMPLATE_NAME);
+        return $this->GetFormString(key: FormKeys::EMAIL_TEMPLATE_NAME);
     }
 
     public function BindTemplate($templateContents)
@@ -112,9 +112,11 @@ class ManageEmailTemplatesPage extends ActionPage implements IManageEmailTemplat
         $this->SetJson($templateContents);
     }
 
-    public function GetTemplateContents()
+    public function GetTemplateContents(): ?string
     {
-        return $this->server->GetRawForm(FormKeys::EMAIL_CONTENTS);
+        $contents = $this->GetRawForm(var: FormKeys::EMAIL_CONTENTS);
+
+        return is_string($contents) ? $contents : null;
     }
 
     public function SetSaveResult($saveResult)

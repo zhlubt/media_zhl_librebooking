@@ -422,7 +422,7 @@ class Reservation
         $newInvitees = [];
 
         foreach ($this->_invitedGuests as $invitee) {
-            if ($invitee != $email) {
+            if ($invitee !== $email) {
                 $newInvitees[] = $invitee;
             }
         }
@@ -577,7 +577,7 @@ class Reservation
      */
     public function AcceptGuestInvitation($email)
     {
-        if (in_array($email, $this->_invitedGuests)) {
+        if (in_array(needle: $email, haystack: $this->_invitedGuests, strict: true)) {
             $this->addedParticipatingGuests[] = $email;
             $this->_participatingGuests[] = $email;
             $this->removedInvitedGuests[] = $email;
@@ -594,7 +594,7 @@ class Reservation
      */
     public function DeclineGuestInvitation($email)
     {
-        if (in_array($email, $this->_invitedGuests)) {
+        if (in_array(needle: $email, haystack: $this->_invitedGuests, strict: true)) {
             $this->removedInvitedGuests[] = $email;
             return true;
         }
@@ -719,15 +719,25 @@ class Reservation
 class ReferenceNumberGenerator
 {
     /**
+     * Number of random bytes in a generated reference number. Each byte is
+     * hex encoded, so the reference number is twice this many characters.
+     */
+    public const RANDOM_BYTE_LENGTH = 16;
+
+    /**
      * Just for testing
      * @var string|null
      */
     public static $__referenceNumber = null;
 
-    public static function Generate()
+    /**
+     * Reference numbers are the only handle needed to look up a reservation
+     * in several places, so they must be unguessable.
+     */
+    public static function Generate(): string
     {
         if (self::$__referenceNumber == null) {
-            return str_replace('.', '', uniqid('', true));
+            return bin2hex(random_bytes(length: self::RANDOM_BYTE_LENGTH));
         }
 
         return self::$__referenceNumber;

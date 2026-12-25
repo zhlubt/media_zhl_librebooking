@@ -24,12 +24,12 @@ function ResourceDisplay(opts) {
   }
 
   function activateResourceDisplay(resourceId) {
-    $('#waitModal').modal('show');
+    setDialogVisible('#wait-modal', true);
     ajaxPost(elements.activateResourceDisplayForm, null, null, function (data) {
       if (data.location) {
         window.location = data.location;
       } else {
-        $('#waitModal').modal('hide');
+        setDialogVisible('#wait-modal', false);
       }
     });
   }
@@ -67,14 +67,20 @@ function ResourceDisplay(opts) {
       elements.reservationForm.submit();
     });
 
-    elements.placeholder.on('click', '#reservePopup', function (e) {
-      pauseRefresh();
-    });
+    const modalContainer = elements.placeholder[0];
 
-    elements.placeholder.on('click', '#reserveCancel', function (e) {
-      resumeRefresh();
-      refreshResource();
-    });
+    if (modalContainer) {
+      modalContainer.addEventListener('show.bs.modal', function (e) {
+        if (!e.target.matches('#reservation-box')) return;
+        pauseRefresh();
+      });
+
+      modalContainer.addEventListener('hidden.bs.modal', function (e) {
+        if (!e.target.matches('#reservation-box')) return;
+        resumeRefresh();
+        refreshResource();
+      });
+    }
 
     elements.placeholder.on('submit', '#formReserve', function (e) {
       e.preventDefault();
@@ -89,9 +95,7 @@ function ResourceDisplay(opts) {
         var validationErrors = $('#validationErrors');
         if (data.success) {
           validationErrors.find('ul').empty().addClass('d-none');
-          resumeRefresh();
-          refreshResource();
-          $('#reservation-box').modal('hide');
+          setDialogVisible('#reservation-box', false);
         } else {
           var errors = data.errors ? data.errors : data.Messages;
           validationErrors
@@ -221,11 +225,11 @@ function ResourceDisplay(opts) {
   };
 
   function showWait() {
-    $('#wait-modal').modal('show');
+    setDialogVisible('#wait-modal', true);
   }
 
   function hideWait() {
-    $('#wait-modal').modal('hide');
+    setDialogVisible('#wait-modal', false);
   }
 
   elements.loginButton.click(function (e) {

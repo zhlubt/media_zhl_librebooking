@@ -18,9 +18,7 @@ class ReservationCreatedEmailAdmin extends EmailMessage
 
     private string $timezone;
 
-    private IUserRepository $userRepository;
-
-    public function __construct(UserDto $adminDto, User $reservationOwner, ReservationSeries $reservationSeries, BookableResource $primaryResource, IAttributeRepository $attributeRepository, IUserRepository $userRepository)
+    public function __construct(UserDto $adminDto, User $reservationOwner, ReservationSeries $reservationSeries, BookableResource $primaryResource, IAttributeRepository $attributeRepository)
     {
         parent::__construct($adminDto->Language());
 
@@ -31,7 +29,6 @@ class ReservationCreatedEmailAdmin extends EmailMessage
         $this->attributeRepository = $attributeRepository;
         $adminTimezone = $adminDto->Timezone();
         $this->timezone = !empty($adminTimezone) ? $adminTimezone : Configuration::Instance()->GetDefaultTimezone();
-        $this->userRepository = $userRepository;
     }
 
     /**
@@ -77,11 +74,10 @@ class ReservationCreatedEmailAdmin extends EmailMessage
         $context = new ReservationEmailTemplateContext(
             reservationSeries: $this->reservationSeries,
             reservationOwner: $this->reservationOwner,
-            primaryResource: $this->resource,
             attributeRepository: $this->attributeRepository
         );
 
-        $this->Set('UserName', $this->reservationOwner->FullName());
+        $this->Set('UserName', self::EscapeHtml($this->reservationOwner->FullName()));
 
         $currentInstance = $this->reservationSeries->CurrentInstance();
 
@@ -92,8 +88,8 @@ class ReservationCreatedEmailAdmin extends EmailMessage
         if ($resourceImage != null) {
             $this->Set('ResourceImage', $resourceImage);
         }
-        $this->Set('Title', $this->reservationSeries->Title());
-        $this->Set('Description', $this->reservationSeries->Description());
+        $this->Set('Title', self::EscapeHtml($this->reservationSeries->Title()));
+        $this->Set('Description', self::EscapeHtml($this->reservationSeries->Description()));
 
         $repeatVariables = $context->GetRecurrenceInstances($this->timezone);
         $this->Set('RepeatDates', $repeatVariables['RepeatDates']);
@@ -109,7 +105,7 @@ class ReservationCreatedEmailAdmin extends EmailMessage
 
         $createdBy = $context->CreatedBy();
         if ($createdBy != null) {
-            $this->Set('CreatedBy', $createdBy);
+            $this->Set('CreatedBy', self::EscapeHtml($createdBy));
         }
 
         $this->Set('ReferenceNumber', $this->reservationSeries->CurrentInstance()->ReferenceNumber());

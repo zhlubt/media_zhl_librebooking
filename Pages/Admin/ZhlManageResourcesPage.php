@@ -21,20 +21,20 @@ require_once(ROOT_DIR . 'Pages/Admin/ManageResourcesPage.php');
 class ZhlManageResourcesPage extends ManageResourcesPage
 {
     /** Einzel-Gerät anlegen/ändern: autoassign immer an. */
-    public function GetAutoAssign()
+    public function GetAutoAssign(): bool
     {
         return true;
     }
 
     /** Bulk-Edit: autoassign immer an (1 = „Ja"; ChangingDropDown-Sentinel für „unverändert" ist -1). */
-    public function GetBulkAutoAssign()
+    public function GetBulkAutoAssign(): ?int
     {
         return 1;
     }
 
     /** „Alle bestehenden Berechtigungen entfernen" wird nie angewendet (würde Geräte verstecken). */
-    public function GetAutoAssignClear()
+    public function GetAutoAssignClear(): ?string
     {
-        return false;
+        return null;
     }
 }

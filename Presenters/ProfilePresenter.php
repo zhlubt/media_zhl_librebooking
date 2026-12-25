@@ -20,10 +20,7 @@ class ProfilePresenter extends ActionPresenter
      */
     private $page;
 
-    /**
-     * @var UserRepository
-     */
-    private $userRepository;
+    private IUserRepository $userRepository;
 
     /**
      * @var IAttributeService
@@ -148,6 +145,9 @@ class ProfilePresenter extends ActionPresenter
     }
 
     /**
+     * Admin only attributes are not on the profile form, so any that are
+     * submitted are dropped.
+     *
      * @return array|AttributeValue[]
      */
     private function GetAttributeValues()
@@ -156,7 +156,10 @@ class ProfilePresenter extends ActionPresenter
         foreach ($this->page->GetAttributes() as $attribute) {
             $attributes[] = new AttributeValue($attribute->Id, $attribute->Value);
         }
-        return $attributes;
+        return $this->attributeService->RemoveAdminOnlyValues(
+            category: CustomAttributeCategory::USER,
+            attributeValues: $attributes,
+        );
     }
 
     private function PopulateTimezones()

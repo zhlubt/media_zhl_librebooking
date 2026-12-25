@@ -359,6 +359,7 @@ class en_us extends Language
         $strings['TurnOnSubscription'] = 'Show to public (RSS, iCalendar, Tablet, Monitor)';
         $strings['SubscribeToCalendar'] = 'Subscribe to this Calendar';
         $strings['UrlCopiedToClipboard'] = 'URL copied to clipboard';
+        $strings['CopyUrlToClipboard'] = 'Copy URL to clipboard';
         $strings['SubscriptionsAreDisabled'] = 'The administrator has disabled calendar subscriptions';
         $strings['NoResourceAdministratorLabel'] = '(No Resource Administrator)';
         $strings['WhoCanManageThisResource'] = 'Who Can Manage This Resource?';
@@ -506,6 +507,9 @@ class en_us extends Language
         $strings['AddReservationColorRule'] = 'Add Reservation Color Rule';
         $strings['LimitAttributeScope'] = 'Collect In Specific Cases';
         $strings['CollectFor'] = 'Collect For';
+        $strings['AdminOnlyHelp'] = 'Only administrators can see and edit this attribute value';
+        $strings['PrivateHelp'] = 'This attribute value is only visible to the user who owns the reservation and administrators';
+        $strings['LimitAttributeScopeHelp'] = 'Only collect this attribute for the selected users, resources or resource types';
         $strings['SignIn'] = 'Sign In';
         $strings['SignInWith'] = 'Sign in with';
         $strings['AllParticipants'] = 'All Participants';
@@ -649,7 +653,9 @@ class en_us extends Language
         $strings['StripePublishableKey'] = 'Publishable key';
         $strings['StripeSecretKey'] = 'Secret key';
         $strings['CreditsUpdated'] = 'Credit cost has been updated';
+        $strings['CreditsNotUpdated'] = 'Credit cost was not updated. Check the values and try again.';
         $strings['GatewaysUpdated'] = 'Payment gateways have been updated';
+        $strings['GatewaysNotUpdated'] = 'Payment gateways were not updated. Check the values and try again.';
         $strings['PurchaseSummary'] = 'Purchase Summary';
         $strings['EachCreditCosts'] = 'Each credit costs';
         $strings['Checkout'] = 'Checkout';
@@ -871,6 +877,7 @@ class en_us extends Language
         $strings['CustomAttributeInvalid'] = 'The value provided for %s is invalid.';
         $strings['AttachmentLoadingError'] = 'Sorry, there was a problem loading the requested file.';
         $strings['InvalidAttachmentExtension'] = 'You can only upload files of type: %s';
+        $strings['AttachmentUploadFailed'] = 'The file %s could not be uploaded. The maximum upload size is %s MB.';
         $strings['InvalidStartSlot'] = 'The start date and time requested is not valid.';
         $strings['InvalidEndSlot'] = 'The end date and time requested is not valid.';
         $strings['MaxParticipantsError'] = '%s can only support %s participants.';
@@ -888,6 +895,7 @@ class en_us extends Language
         $strings['AccessoryMinQuantityErrorMessage'] = 'You must book at least %s of accessory %s';
         $strings['AccessoryMaxQuantityErrorMessage'] = 'You cannot book more than %s of accessory %s';
         $strings['AccessoryResourceAssociationErrorMessage'] = 'Accessory \'%s\' cannot be booked with the requested resources';
+        $strings['AccessoryNotFoundErrorMessage'] = 'One or more of the selected accessories no longer exist. Please update the accessories and try again.';
         $strings['NoResources'] = 'You have not added any resources.';
         $strings['ParticipationNotAllowed'] = 'You are not allowed to join this reservation.';
         $strings['ReservationCannotBeCheckedInTo'] = 'This reservation cannot be checked in to.';
@@ -906,6 +914,7 @@ class en_us extends Language
         $strings['InvalidNumberOfResourcesError'] = 'The maximum number of resources that can be reserved in a single reservation is %s';
         $strings['ScheduleTotalReservationsError'] = 'This schedule only allows %s resources to be reserved concurrently. This reservation would violate that limit on the following dates:';
         $strings['SelfRegistrationDisabled'] = 'Unregistered user and self-registration is disabled. Please contact an administrator to create your account.';
+        $strings['ExternalLoginNotStarted'] = 'The login could not be completed because it was not started in this browser or has expired. Please try again.';
         // End Errors
 
         // Page Titles

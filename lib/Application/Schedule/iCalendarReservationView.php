@@ -9,7 +9,14 @@ class iCalendarReservationView
     public $Description;
     public $Organizer;
     public $OrganizerEmail;
-    public $RecurRule;
+    public ?string $OrganizerSentBy = null;
+    /** Set only for emails: the recipient, as the only attendee */
+    public ?string $AttendeeName = null;
+    public ?string $AttendeeEmail = null;
+    /** @var array<string, string> ROLE and PARTSTAT of the attendee */
+    public array $AttendeeParams = [];
+    /** Set only for emails: a CANCEL that removes the attendee while the reservation goes on */
+    public bool $UninvitesAttendee = false;
     public $ReferenceNumber;
     public $Summary;
     public $ReservationUrl;
@@ -20,10 +27,7 @@ class iCalendarReservationView
     public $IsPending;
     public $ExtraIcalLines;
 
-    /**
-     * @var ExportFactory
-     */
-    private $ExportFactory;
+    private IExportFactory $ExportFactory;
 
     /**
      * @var ReservationItemView
@@ -60,12 +64,6 @@ class iCalendarReservationView
         $this->ExportFactory = PluginManager::Instance()->LoadExport();
 
         $privateNotice = 'Private';
-        $privateEmail = Configuration::Instance()->GetKey(ConfigKeys::EMAIL_DEFAULT_FROM_ADDRESS);
-        static $missingPrivateOrganizerEmailLogged = false;
-        if (!$canViewUser && $privateEmail === '' && !$missingPrivateOrganizerEmailLogged) {
-            Log::Error('ICS private organizer email is not configured. Set the email.default.from.address setting.');
-            $missingPrivateOrganizerEmailLogged = true;
-        }
 
         $this->Classification = method_exists($this->ExportFactory, 'GetIcalendarClassification') ? $this->ExportFactory->GetIcalendarClassification($res) : 'PUBLIC';
         if ($res->DateCreated) {
@@ -76,12 +74,28 @@ class iCalendarReservationView
 
         $this->DateEnd = $res->EndDate;
         $this->DateStart = $res->StartDate;
-        $this->Summary = $canViewDetails ? $factory->Format($res, $summaryFormat) : $privateNotice;
+        // The summary format can name the owner and the owner's contact
+        // details, which the organizer line below hides from this user.
+        $this->Summary = $canViewDetails
+            ? $factory->Format(reservation: $res, format: $summaryFormat, hideUser: !$canViewUser)
+            : $privateNotice;
         $this->Description = $canViewDetails ? ($res->Description ?? '') : $privateNotice;
-        $fullName = new FullName($res->OwnerFirstName, $res->OwnerLastName);
-        $this->Organizer = $canViewUser ? $fullName->__toString() : $privateNotice;
-        $this->OrganizerEmail = $canViewUser ? $res->OwnerEmailAddress : $privateEmail;
-        $this->RecurRule = $this->CreateRecurRule($res);
+
+        $defaultFromAddress = Configuration::Instance()->GetKey(configDef: ConfigKeys::EMAIL_DEFAULT_FROM_ADDRESS);
+        if ($canViewUser) {
+            $ownerName = new FullName(firstName: $res->OwnerFirstName, lastName: $res->OwnerLastName);
+            $this->Organizer = $ownerName->__toString();
+            $this->OrganizerEmail = $res->OwnerEmailAddress;
+            $this->OrganizerSentBy = $defaultFromAddress;
+        } else {
+            $this->Organizer = $privateNotice;
+            $this->OrganizerEmail = $defaultFromAddress;
+            static $missingPrivateOrganizerEmailLogged = false;
+            if ($defaultFromAddress === '' && !$missingPrivateOrganizerEmailLogged) {
+                Log::Error('ICS private organizer email is not configured. Set the email.default.from.address setting.');
+                $missingPrivateOrganizerEmailLogged = true;
+            }
+        }
         $this->ReferenceNumber = $res->ReferenceNumber;
         $this->ReservationUrl = sprintf(
             '%s/%s?%s=%s',
@@ -97,53 +111,6 @@ class iCalendarReservationView
         $this->LastModified = empty($res->ModifiedDate) || $res->ModifiedDate->ToString() == '' ? $this->DateCreated : $res->ModifiedDate;
         $this->IsPending = $res->RequiresApproval;
 
-        if ($canViewUser && $res->OwnerId == $currentUser->UserId) {
-            $this->OrganizerEmail = str_replace('@', '-noreply@', $res->OwnerEmailAddress);
-        }
-
         $this->ExtraIcalLines = method_exists($this->ExportFactory, 'GetIcalendarExtraLines') ? $this->ExportFactory->GetIcalendarExtraLines($res) : null;
-    }
-
-    /**
-     * @param ReservationItemView $res
-     * @return null|string
-     */
-    private function CreateRecurRule($res)
-    {
-        if (is_a($res, 'ReservationItemView')) {
-            // don't populate the recurrence rule when a list of reservation is being exported
-            return null;
-        }
-        ### !!!  THIS DOES NOT WORK BECAUSE EXCEPTIONS TO RECURRENCE RULES ARE NOT PROPERLY HANDLED !!!
-        ### see bug report http://php.brickhost.com/forums/index.php?topic=11450.0
-
-        if (empty($res->RepeatType) || $res->RepeatType == RepeatType::None) {
-            return null;
-        }
-
-        $freqMapping = [RepeatType::Daily => 'DAILY', RepeatType::Weekly => 'WEEKLY', RepeatType::Monthly => 'MONTHLY', RepeatType::Yearly => 'YEARLY'];
-        $freq = $freqMapping[$res->RepeatType];
-        $interval = $res->RepeatInterval;
-        $format = Resources::GetInstance()->GetDateFormat('ical');
-        $end = $res->RepeatTerminationDate->SetTime($res->EndDate->GetTime())->Format($format);
-        $rrule = sprintf('FREQ=%s;INTERVAL=%s;UNTIL=%s', $freq, $interval, $end);
-
-        if ($res->RepeatType == RepeatType::Monthly) {
-            if ($res->RepeatMonthlyType == RepeatMonthlyType::DayOfMonth) {
-                $rrule .= ';BYMONTHDAY=' . $res->StartDate->Day();
-            }
-        }
-
-        if (!empty($res->RepeatWeekdays)) {
-            $dayMapping = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-            $days = '';
-            foreach ($res->RepeatWeekdays as $weekDay) {
-                $days .= ($dayMapping[$weekDay] . ',');
-            }
-            $days = substr($days, 0, -1);
-            $rrule .= (';BYDAY=' . $days);
-        }
-
-        return $rrule;
     }
 }

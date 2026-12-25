@@ -54,14 +54,14 @@ class ReservationSlot implements IReservationSlot
      * @param SchedulePeriod $end
      * @param Date $displayDate
      * @param int $periodSpan
-     * @param IReservedItemView $reservation
+     * @param ReservationItemView $reservation
      */
     public function __construct(
         SchedulePeriod $begin,
         SchedulePeriod $end,
         Date $displayDate,
         $periodSpan,
-        IReservedItemView $reservation
+        ReservationItemView $reservation
     ) {
         $this->_reservation = $reservation;
         $this->_begin = $begin->BeginDate();
@@ -126,9 +126,8 @@ class ReservationSlot implements IReservationSlot
 
     /**
      * @param SlotLabelFactory|null $factory
-     * @return string
      */
-    public function Label($factory = null)
+    public function Label($factory = null): string
     {
         if (empty($factory)) {
             return SlotLabelFactory::Create($this->_reservation);
@@ -161,12 +160,12 @@ class ReservationSlot implements IReservationSlot
         return $this->_reservation->RequiresCheckin();
     }
 
-    public function AutoReleaseMinutes()
+    public function AutoReleaseMinutes(): int
     {
         return empty($this->_reservation->AutoReleaseMinutes) ? 0 : $this->_reservation->AutoReleaseMinutes;
     }
 
-    public function AutoReleaseMinutesRemaining()
+    public function AutoReleaseMinutesRemaining(): int
     {
         $min = $this->AutoReleaseMinutes();
         if (empty($min)) {
@@ -187,14 +186,14 @@ class ReservationSlot implements IReservationSlot
         return $this->_reservation->ReferenceNumber;
     }
 
-    public function IsOwnedBy(UserSession $user)
+    public function IsOwnedBy(UserSession $userSession)
     {
-        return $this->_reservation->UserId == $user->UserId;
+        return $this->_reservation->UserId == $userSession->UserId;
     }
 
-    public function IsParticipating(UserSession $session)
+    public function IsParticipating(UserSession $userSession)
     {
-        return $this->_reservation->IsUserParticipating($session->UserId) || $this->_reservation->IsUserInvited($session->UserId);
+        return $this->_reservation->IsUserParticipating($userSession->UserId) || $this->_reservation->IsUserInvited($userSession->UserId);
     }
 
     public function __toString()
@@ -219,12 +218,12 @@ class ReservationSlot implements IReservationSlot
         return !empty($color);
     }
 
-    public function Color()
+    public function Color(): ?string
     {
         return $this->_reservation->GetColor();
     }
 
-    public function TextColor()
+    public function TextColor(): string
     {
         return $this->_reservation->GetTextColor();
     }

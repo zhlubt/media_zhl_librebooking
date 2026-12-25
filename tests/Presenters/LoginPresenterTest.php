@@ -7,8 +7,17 @@ require_once(ROOT_DIR . 'lib/Application/Authentication/namespace.php');
 require_once(ROOT_DIR . 'Pages/LoginPage.php');
 require_once(ROOT_DIR . 'lib/Common/namespace.php');
 
+use LibreBooking\Application\Authentication\OAuthLoginState;
+
 class LoginPresenterTest extends TestBase
 {
+    /**
+     * Resume URL with more than one query parameter. FakeLoginPage, like the
+     * real LoginPage, returns it HTML-escaped (& becomes &amp;), so this
+     * exercises the decoding along every redirect path.
+     */
+    private const MULTI_PARAM_RESUME_URL = '/Web/reservation.php?rn=123&sd=2026-01-01';
+
     /**
      * @var FakeWebAuthentication
      */
@@ -58,6 +67,51 @@ class LoginPresenterTest extends TestBase
         parent::teardown();
     }
 
+    private function enableMicrosoftLogin(): void
+    {
+        $this->fakeConfig->SetKey(configDef: ConfigKeys::AUTHENTICATION_MICROSOFT_LOGIN_ENABLED, value: 'true');
+        $this->fakeConfig->SetKey(configDef: ConfigKeys::AUTHENTICATION_MICROSOFT_TENANT_ID, value: 'tenant');
+        $this->fakeConfig->SetKey(configDef: ConfigKeys::AUTHENTICATION_MICROSOFT_CLIENT_ID, value: 'client');
+        $this->fakeConfig->SetKey(configDef: ConfigKeys::AUTHENTICATION_MICROSOFT_REDIRECT_URI, value: 'https://booked.example/Web/microsoft-auth.php');
+    }
+
+    private function enableGoogleLogin(): void
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_GOOGLE_LOGIN_ENABLED, 'true');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_GOOGLE_CLIENT_ID, 'client');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_GOOGLE_CLIENT_SECRET, 'secret');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_GOOGLE_REDIRECT_URI, 'https://booked.example/Web/google-auth.php');
+    }
+
+    private function enableKeycloakLogin(): void
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_LOGIN_ENABLED, 'true');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_URL, 'https://keycloak.example');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_REALM, 'realm');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_CLIENT_ID, 'client');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_REDIRECT_URI, '/Web/keycloak-auth.php');
+    }
+
+    private function enableOauth2Login(): void
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_OAUTH2_LOGIN_ENABLED, 'true');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_OAUTH2_URL_AUTHORIZE, 'https://oauth2.example/authorize');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_OAUTH2_CLIENT_ID, 'client');
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_OAUTH2_REDIRECT_URI, '/Web/oauth2-auth.php');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getQueryParams(string $url): array
+    {
+        $query = parse_url(url: $url, component: PHP_URL_QUERY);
+        $this->assertIsString($query);
+        parse_str(string: $query, result: $params);
+
+        return $params;
+    }
+
     public function testLoginCallsAuthValidate()
     {
         $this->presenter->Login();
@@ -101,6 +155,16 @@ class LoginPresenterTest extends TestBase
         $this->assertEquals($redirect, $this->page->_LastRedirect);
     }
 
+    public function testRedirectsToRequestedPageWithMultipleQueryParams()
+    {
+        $this->page->_ResumeUrl = self::MULTI_PARAM_RESUME_URL;
+
+        $this->auth->_ValidateResult = true;
+        $this->presenter->Login();
+
+        $this->assertEquals(self::MULTI_PARAM_RESUME_URL, $this->page->_LastRedirect);
+    }
+
     public function testRedirectsToSameOriginAbsoluteRequestedPage()
     {
         $redirect = 'https://booked.example/Web/someurl/something.php';
@@ -142,35 +206,115 @@ class LoginPresenterTest extends TestBase
         $this->assertEquals(Pages::UrlFromId(Pages::DEFAULT_HOMEPAGE_ID), $this->page->_LastRedirect);
     }
 
-    public function testMicrosoftUrlIncludesResumeUrlAsState()
+    public function testMicrosoftLoginStartsWithStateAndPkceOfANewPendingLogin()
     {
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_LOGIN_ENABLED, 'true');
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_TENANT_ID, 'tenant');
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_CLIENT_ID, 'client');
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_REDIRECT_URI, 'https://booked.example/Web/external-auth.php');
-
-        $this->page->_ResumeUrl = '/Web/reservation.php?rn=123';
+        $this->enableMicrosoftLogin();
+        $this->page->_ResumeUrl = self::MULTI_PARAM_RESUME_URL;
+        $this->page->_OAuthProvider = 'microsoft';
 
         $this->presenter->PageLoad();
 
-        $this->assertStringContainsString(
-            'state=' . rawurlencode('/Web/reservation.php?rn=123'),
-            $this->page->_MicrosoftUrl
-        );
+        $this->assertPendingLogin(provider: 'microsoft', url: $this->page->_IdentityProviderRedirect);
     }
 
-    public function testMicrosoftUrlOmitsStateWhenNoResumeUrl()
+    public function testGoogleLoginStartsWithStateAndPkceOfANewPendingLogin()
     {
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_LOGIN_ENABLED, 'true');
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_TENANT_ID, 'tenant');
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_CLIENT_ID, 'client');
-        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_MICROSOFT_REDIRECT_URI, 'https://booked.example/Web/external-auth.php');
-
-        $this->page->_ResumeUrl = '';
+        $this->enableGoogleLogin();
+        $this->page->_ResumeUrl = self::MULTI_PARAM_RESUME_URL;
+        $this->page->_OAuthProvider = 'google';
 
         $this->presenter->PageLoad();
 
-        $this->assertStringNotContainsString('state=', $this->page->_MicrosoftUrl);
+        $this->assertPendingLogin(provider: 'google', url: $this->page->_IdentityProviderRedirect);
+    }
+
+    public function testKeycloakLoginStartsWithStateAndPkceOfANewPendingLogin()
+    {
+        $this->enableKeycloakLogin();
+        $this->page->_ResumeUrl = self::MULTI_PARAM_RESUME_URL;
+        $this->page->_OAuthProvider = 'keycloak';
+
+        $this->presenter->PageLoad();
+
+        $this->assertPendingLogin(provider: 'keycloak', url: $this->page->_IdentityProviderRedirect);
+    }
+
+    public function testOauth2LoginStartsWithStateAndPkceOfANewPendingLogin()
+    {
+        $this->enableOauth2Login();
+        $this->page->_ResumeUrl = self::MULTI_PARAM_RESUME_URL;
+        $this->page->_OAuthProvider = 'oauth2';
+
+        $this->presenter->PageLoad();
+
+        $this->assertPendingLogin(provider: 'oauth2', url: $this->page->_IdentityProviderRedirect);
+    }
+
+
+    public function testOAuthStateDoesNotCarryTheResumeUrl()
+    {
+        $this->enableKeycloakLogin();
+        $this->page->_ResumeUrl = '';
+        $this->page->_OAuthProvider = 'keycloak';
+
+        $this->presenter->PageLoad();
+
+        $params = $this->getQueryParams(url: $this->page->_IdentityProviderRedirect);
+        $login = (new OAuthLoginState(server: $this->fakeServer))->Complete(provider: 'keycloak', state: $params['state']);
+        $this->assertNotNull($login);
+        $this->assertNull($login['resumeUrl']);
+    }
+
+    public function testLoginButtonsLinkToTheStartOfTheLoginWithTheResumeUrl()
+    {
+        $this->enableKeycloakLogin();
+        $this->page->_ResumeUrl = self::MULTI_PARAM_RESUME_URL;
+
+        $this->presenter->PageLoad();
+
+        $this->assertSame('index.php?oauth=keycloak&redirect=' . rawurlencode(string: self::MULTI_PARAM_RESUME_URL), $this->page->_KeycloakUrl);
+        $this->assertNull($this->page->_IdentityProviderRedirect);
+    }
+
+    public function testViewingTheLoginPageStartsNoLogin()
+    {
+        $this->enableGoogleLogin();
+        $this->enableKeycloakLogin();
+
+        $this->presenter->PageLoad();
+
+        $this->assertNull($this->fakeServer->GetSession(name: 'oauth_login'));
+    }
+
+    public function testStartOfAProviderThatIsNotEnabledShowsTheLoginPage()
+    {
+        $this->page->_OAuthProvider = 'keycloak';
+
+        $this->presenter->PageLoad();
+
+        $this->assertNull($this->page->_IdentityProviderRedirect);
+        $this->assertNull($this->fakeServer->GetSession(name: 'oauth_login'));
+    }
+
+    /**
+     * Asserts that the URL's state completes the pending login, which returns the
+     * resume URL as the page gave it, and that the PKCE challenge fits its verifier.
+     */
+    private function assertPendingLogin(string $provider, ?string $url): void
+    {
+        $this->assertIsString($url);
+        $params = $this->getQueryParams(url: $url);
+        $this->assertSame('S256', $params['code_challenge_method']);
+
+        $login = (new OAuthLoginState(server: $this->fakeServer))->Complete(provider: $provider, state: $params['state']);
+
+        $this->assertNotNull($login, 'the URL state must match the pending login');
+        $this->assertSame(htmlspecialchars(string: self::MULTI_PARAM_RESUME_URL), $login['resumeUrl']);
+        $expectedChallenge = rtrim(
+            string: strtr(string: base64_encode(string: hash(algo: 'sha256', data: $login['verifier'], binary: true)), from: '+/', to: '-_'),
+            characters: '='
+        );
+        $this->assertSame($expectedChallenge, $params['code_challenge']);
     }
 
     public function testMicrosoftUrlNotSetWhenMicrosoftLoginDisabled()
@@ -181,6 +325,36 @@ class LoginPresenterTest extends TestBase
         $this->presenter->PageLoad();
 
         $this->assertNull($this->page->_MicrosoftUrl);
+    }
+
+    public function testGoogleUrlNotSetWhenGoogleLoginDisabled()
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_GOOGLE_LOGIN_ENABLED, 'false');
+        $this->page->_ResumeUrl = '/Web/reservation.php?rn=123';
+
+        $this->presenter->PageLoad();
+
+        $this->assertNull($this->page->_GoogleUrl);
+    }
+
+    public function testKeycloakUrlNotSetWhenKeycloakLoginDisabled()
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_KEYCLOAK_LOGIN_ENABLED, 'false');
+        $this->page->_ResumeUrl = '/Web/reservation.php?rn=123';
+
+        $this->presenter->PageLoad();
+
+        $this->assertNull($this->page->_KeycloakUrl);
+    }
+
+    public function testOauth2UrlNotSetWhenOauth2LoginDisabled()
+    {
+        $this->fakeConfig->SetKey(ConfigKeys::AUTHENTICATION_OAUTH2_LOGIN_ENABLED, 'false');
+        $this->page->_ResumeUrl = '/Web/reservation.php?rn=123';
+
+        $this->presenter->PageLoad();
+
+        $this->assertNull($this->page->_Oauth2Url);
     }
 
     public function testPageLoadSetsVariablesCorrectly()
@@ -324,6 +498,11 @@ class FakeLoginPage extends FakePageBase implements ILoginPage
     public $_UseLogonName = false;
     public $_ResumeUrl = '';
     public $_MicrosoftUrl;
+    public ?string $_OAuthProvider = null;
+    public ?string $_IdentityProviderRedirect = null;
+    public $_GoogleUrl;
+    public $_KeycloakUrl;
+    public $_Oauth2Url;
     public $_ShowLoginError = false;
     public $_LoginErrorMessage = null;
     public $_requestedLanguage;
@@ -335,28 +514,41 @@ class FakeLoginPage extends FakePageBase implements ILoginPage
     public $_ShowScheduleLink = false;
     public $_Announcements;
 
-    public function SetGoogleUrl($URL)
+    public function GetOAuthProvider(): ?string
+    {
+        return $this->_OAuthProvider;
+    }
+
+    public function RedirectToIdentityProvider(string $url): void
+    {
+        $this->_IdentityProviderRedirect = $url;
+    }
+
+    public function SetGoogleUrl($googleUrl)
+    {
+        $this->_GoogleUrl = $googleUrl;
+    }
+
+    public function SetMicrosoftUrl($microsoftUrl)
+    {
+        $this->_MicrosoftUrl = $microsoftUrl;
+    }
+
+    public function SetFacebookUrl($facebookUrl)
     {
     }
 
-    public function SetMicrosoftUrl($URL)
+    public function SetKeycloakUrl($keycloakUrl)
     {
-        $this->_MicrosoftUrl = $URL;
+        $this->_KeycloakUrl = $keycloakUrl;
     }
 
-    public function SetFacebookUrl($URL)
+    public function SetOauth2Url($oauth2Url)
     {
+        $this->_Oauth2Url = $oauth2Url;
     }
 
-    public function SetKeycloakUrl($URL)
-    {
-    }
-
-    public function SetOauth2Url($URL)
-    {
-    }
-
-    public function SetOauth2Name($Name)
+    public function SetOauth2Name($oauth2Name)
     {
     }
 
@@ -415,9 +607,18 @@ class FakeLoginPage extends FakePageBase implements ILoginPage
         $this->_ResumeUrl = $value;
     }
 
+    /**
+     * Mirrors LoginPage::GetResumeUrl(), which reads the value through
+     * Server::GetForm()/GetQuerystring() and so returns it trimmed and
+     * HTML-escaped. Tests set the raw URL in _ResumeUrl.
+     */
     public function GetResumeUrl()
     {
-        return $this->_ResumeUrl;
+        if ($this->_ResumeUrl === null || $this->_ResumeUrl === '') {
+            return '';
+        }
+
+        return htmlspecialchars(trim($this->_ResumeUrl));
     }
 
     public function SetShowLoginError()

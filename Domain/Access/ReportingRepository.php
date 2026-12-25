@@ -13,9 +13,9 @@ interface IReportingRepository
     public function GetCustomReport(ReportCommandBuilder $commandBuilder);
 
     /**
-     * @param SavedReport $savedReport
+     * @param SavedReport $report
      */
-    public function SaveCustomReport(SavedReport $savedReport);
+    public function SaveCustomReport(SavedReport $report);
 
     /**
      * @param int $userId
@@ -26,9 +26,8 @@ interface IReportingRepository
     /**
      * @param int $reportId
      * @param int $userId
-     * @return SavedReport
      */
-    public function LoadSavedReportForUser($reportId, $userId);
+    public function LoadSavedReportForUser($reportId, $userId): ?SavedReport;
 
     /**
      * @param int $reportId
@@ -49,7 +48,9 @@ class ReportingRepository implements IReportingRepository
         $reader = ServiceLocator::GetDatabase()->Query($query);
         $rows = [];
         while ($row = $reader->GetRow()) {
-            $row[ColumnNames::DURATION_HOURS] = round($row[ColumnNames::DURATION_ALIAS] / 3600, 2);
+            if (array_key_exists(ColumnNames::DURATION_ALIAS, $row)) {
+                $row[ColumnNames::DURATION_HOURS] = round($row[ColumnNames::DURATION_ALIAS] / 3600, 2);
+            }
             $rows[] = $row;
         }
         $reader->Free();
@@ -88,9 +89,8 @@ class ReportingRepository implements IReportingRepository
     /**
      * @param int $reportId
      * @param int $userId
-     * @return SavedReport
      */
-    public function LoadSavedReportForUser($reportId, $userId)
+    public function LoadSavedReportForUser($reportId, $userId): ?SavedReport
     {
         $reader = ServiceLocator::GetDatabase()->Query(new GetSavedReportForUserCommand($reportId, $userId));
 

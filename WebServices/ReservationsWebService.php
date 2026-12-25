@@ -27,12 +27,20 @@ class ReservationsWebService
      */
     private $attributeService;
 
+    private IReservationAuthorization $reservationAuthorization;
+
+    private ?IResourceRepository $resourceRepository;
+
     public function __construct(
         IRestServer $server,
         IReservationViewRepository $reservationViewRepository,
         IPrivacyFilter $privacyFilter,
-        IAttributeService $attributeService
+        IAttributeService $attributeService,
+        IReservationAuthorization $reservationAuthorization,
+        ?IResourceRepository $resourceRepository = null
     ) {
+        $this->reservationAuthorization = $reservationAuthorization;
+        $this->resourceRepository = $resourceRepository;
         $this->server = $server;
         $this->reservationViewRepository = $reservationViewRepository;
         $this->attributeService = $attributeService;
@@ -71,8 +79,7 @@ class ReservationsWebService
         if ($userSession->IsAdmin) {
             $reservations = $allReservations;
         } else {
-            $resourceRepository = new ResourceRepository();
-            $allowedResourceIds = $resourceRepository->GetUserResourceIdList();
+            $allowedResourceIds = $this->GetResourceRepository()->GetUserResourceIdList(userSession: $userSession);
             $reservations = [];
             foreach ($allReservations as $reservation) {
                 if (in_array($reservation->ResourceId, $allowedResourceIds)) {
@@ -97,24 +104,55 @@ class ReservationsWebService
 
         $reservation = $this->reservationViewRepository->GetReservationForEditing($referenceNumber);
 
+        if (!empty($reservation->ReferenceNumber) && !$this->CanViewReservation($reservation)) {
+            // Respond as if the reservation does not exist so reference
+            // numbers cannot be probed.
+            Log::Debug('GetReservation denied. $referenceNumber=%s', $referenceNumber);
+            $this->server->WriteResponse(RestResponse::NotFound(), RestResponse::NOT_FOUND_CODE);
+            return;
+        }
+
         if (!empty($reservation->ReferenceNumber)) {
-            $attributes = $this->attributeService->GetByCategory(CustomAttributeCategory::RESERVATION);
-            $response = new ReservationResponse($this->server, $reservation, $this->privacyFilter, $attributes);
+            // The attributes this user may see on this reservation, by the
+            // same rules as the web pages: private and admin only attributes
+            // are checked against the stored owner.
+            $attributes = $this->attributeService->GetReservationAttributes(
+                userSession: $this->server->GetSession(),
+                reservationView: $reservation,
+                requestedUserId: $reservation->OwnerId
+            );
+            $response = new ReservationResponse(
+                server: $this->server,
+                reservation: $reservation,
+                privacyFilter: $this->privacyFilter,
+                reservationAuthorization: $this->reservationAuthorization,
+                attributes: $attributes,
+            );
             $this->server->WriteResponse($response);
         } else {
             $this->server->WriteResponse($response = RestResponse::NotFound(), RestResponse::NOT_FOUND_CODE);
         }
     }
 
-    /**
-     * @param int|null $userId
-     * @param int|null $resourceId
-     * @param int|null $scheduleId
-     * @return bool
-     */
-    private function FilterProvided($userId, $resourceId, $scheduleId)
+    private function GetResourceRepository(): IResourceRepository
     {
-        return !empty($userId) || !empty($resourceId) || !empty($scheduleId);
+        if ($this->resourceRepository === null) {
+            $this->resourceRepository = new ResourceRepository();
+        }
+        return $this->resourceRepository;
+    }
+
+    /**
+     * The same rule as the web pages: see ReservationVisibility.
+     */
+    private function CanViewReservation(ReservationView $reservation): bool
+    {
+        $visibility = new ReservationVisibility(
+            reservationAuthorization: $this->reservationAuthorization,
+            resourceRepository: $this->GetResourceRepository()
+        );
+
+        return $visibility->CanView(reservation: $reservation, user: $this->server->GetSession());
     }
 
     /**

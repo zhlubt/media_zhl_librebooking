@@ -20,7 +20,7 @@ function AttributeManagement(opts) {
 
     addDialog: $('#addAttributeDialog'),
     editDialog: $('#editAttributeDialog'),
-    deleteDialog: $('#deleteDialog'),
+    deleteDialog: document.getElementById('deleteDialog'),
     deleteAttributeLabel: $('#deleteAttributeLabel'),
 
     addForm: $('#addAttributeForm'),
@@ -59,10 +59,6 @@ function AttributeManagement(opts) {
       $(this).closest('form').submit();
     });
 
-    $('.cancel').click(function () {
-      $(this).closest('.dialog').dialog('close');
-    });
-
     RefreshAttributeList();
 
     elements.attributeCategory.change(function () {
@@ -95,7 +91,7 @@ function AttributeManagement(opts) {
       elements.appliesTo.text(options.allText);
       elements.secondaryPrompt.text(options.allText);
       elements.appliesToId.val('');
-      elements.addDialog.modal('show');
+      setDialogVisible(elements.addDialog, true);
     });
 
     elements.attributeType.on('change', function () {
@@ -182,14 +178,13 @@ function AttributeManagement(opts) {
   function handleEntitiesSelected(element) {
     element.empty();
     var entities = selectedEntityChoices.find(':checked');
-    // element.append(entities);
+
     if (entities.length > 0) {
       var text = _.map(entities, function (e) {
         return $(e).attr('data-text');
       }).join(', ');
 
       element.text(text);
-      // elements.secondaryPrompt.text(text);
 
       updateEntityCallback(
         _.map(entities, function (e) {
@@ -229,18 +224,18 @@ function AttributeManagement(opts) {
 
   var addAttributeHandler = function () {
     elements.addForm.resetForm();
-    elements.addDialog.modal('hide');
+    setDialogVisible(elements.addDialog, false);
     RefreshAttributeList();
   };
 
   var editAttributeHandler = function () {
     elements.form.resetForm();
-    elements.editDialog.modal('hide');
+    setDialogVisible(elements.editDialog, false);
     RefreshAttributeList();
   };
 
   var deleteAttributeHandler = function () {
-    elements.deleteDialog.modal('hide');
+    setDialogVisible(elements.deleteDialog, false);
     RefreshAttributeList();
   };
 
@@ -318,7 +313,7 @@ function AttributeManagement(opts) {
 
     setActiveId(selectedAttribute.id);
 
-    elements.editDialog.modal('show');
+    setDialogVisible(elements.editDialog, true);
   };
 
   var showDeleteDialog = function (selectedAttributeId) {
@@ -328,7 +323,7 @@ function AttributeManagement(opts) {
     elements.deleteAttributeLabel.text(HtmlDecode(selectedAttribute?.label ?? ''));
 
     setActiveId(selectedAttributeId);
-    elements.deleteDialog.modal('show');
+    setDialogVisible(elements.deleteDialog, true);
   };
 
   var defaultSubmitCallback = function (form) {
@@ -350,16 +345,17 @@ function AttributeManagement(opts) {
       $('.secondaryEntities, .attributeSecondary').addClass('d-none');
       $('.secondaryEntities').removeClass('d-none');
       $('.attributeIsPrivate').show();
+      $('.attributeAdminOnlyHelp').show();
     } else {
       $('.attributeUnique').show();
-      //$('.attributeAdminOnly').hide();
       $('.secondaryEntities, .attributeSecondary').addClass('d-none');
       $('.attributeIsPrivate').hide();
+      // "Admin only" is only enforced for reservation attributes so far
+      $('.attributeAdminOnlyHelp').hide();
     }
   };
 
   var showEntities = function (element, categoryId, selectedIds, formName) {
-    //var selectedIds = [];
     elements.appliesToId.find('input:checkbox').removeAttr('checked');
 
     selectedEntityChoices.empty();

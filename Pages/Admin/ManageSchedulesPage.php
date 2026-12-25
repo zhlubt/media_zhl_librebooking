@@ -7,33 +7,24 @@ require_once(ROOT_DIR . 'Domain/Access/ScheduleRepository.php');
 
 interface IUpdateSchedulePage
 {
-    /**
-     * @return int
-     */
-    public function GetScheduleId();
+    public function GetScheduleId(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetScheduleName();
 
-    /**
-     * @return string
-     */
-    public function GetStartDay();
+    public function GetStartDay(): ?int;
+
+    public function GetDaysVisible(): ?int;
 
     /**
-     * @return string
-     */
-    public function GetDaysVisible();
-
-    /**
-     * @return string
+     * @return string|null
      */
     public function GetReservableSlots();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetBlockedSlots();
 
@@ -48,7 +39,7 @@ interface IUpdateSchedulePage
     public function GetDailyBlockedSlots();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetLayoutTimezone();
 
@@ -57,20 +48,19 @@ interface IUpdateSchedulePage
      */
     public function GetUsingSingleLayout();
 
-    /**
-     * @return int
-     */
-    public function GetSourceScheduleId();
+    public function GetSourceScheduleId(): ?int;
+
+    public function GetTargetScheduleId(): ?int;
 
     /**
-     * @return int
-     */
-    public function GetTargetScheduleId();
-
-    /**
-     * @return string
+     * @return string|null
      */
     public function GetValue();
+
+    /**
+     * @return int|null the submitted value as an integer, or null when it is not one
+     */
+    public function GetIntValue(): ?int;
 
     /**
      * @return int
@@ -109,10 +99,7 @@ interface IManageSchedulesPage extends IUpdateSchedulePage, IActionPage, IPageab
 
     public function SetTimezones($timezoneValues, $timezoneOutput);
 
-    /**
-     * @return int
-     */
-    public function GetAdminGroupId();
+    public function GetAdminGroupId(): ?int;
 
     /**
      * @return int[]
@@ -135,34 +122,22 @@ interface IManageSchedulesPage extends IUpdateSchedulePage, IActionPage, IPageab
     public function GetPeakAllYear();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetPeakBeginTime();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetPeakEndTime();
 
-    /**
-     * @return int
-     */
-    public function GetPeakBeginDay();
+    public function GetPeakBeginDay(): ?int;
 
-    /**
-     * @return int
-     */
-    public function GetPeakBeginMonth();
+    public function GetPeakBeginMonth(): ?int;
 
-    /**
-     * @return int
-     */
-    public function GetPeakEndDay();
+    public function GetPeakEndDay(): ?int;
 
-    /**
-     * @return int
-     */
-    public function GetPeakEndDMonth();
+    public function GetPeakEndDMonth(): ?int;
 
     public function DisplayPeakTimes(IScheduleLayout $layout);
 
@@ -172,9 +147,9 @@ interface IManageSchedulesPage extends IUpdateSchedulePage, IActionPage, IPageab
     public function GetDeletePeakTimes();
 
     /**
-     * @param BookableResource[] $resources
+     * @param array<int, BookableResource[]> $resources resources grouped by schedule ID
      */
-    public function BindResources($resources);
+    public function BindResources(array $resources): void;
 
     /**
      * @return bool
@@ -182,12 +157,12 @@ interface IManageSchedulesPage extends IUpdateSchedulePage, IActionPage, IPageab
     public function GetAvailableAllYear();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetAvailabilityBegin();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetAvailabilityEnd();
 
@@ -197,18 +172,15 @@ interface IManageSchedulesPage extends IUpdateSchedulePage, IActionPage, IPageab
      */
     public function DisplayAvailability($schedule, $timezone);
 
-    /**
-     * @return int
-     */
-    public function GetLayoutType();
+    public function GetLayoutType(): ?int;
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetLayoutStart();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetLayoutEnd();
 
@@ -218,34 +190,31 @@ interface IManageSchedulesPage extends IUpdateSchedulePage, IActionPage, IPageab
     public function BindEvents($events);
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetSlotStart();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetSlotEnd();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetCustomLayoutStartRange();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetCustomLayoutEndRange();
 
     /**
-     * @return string
+     * @return string|null
      */
     public function GetSlotId();
 
-    /**
-     * @return int
-     */
-    public function GetDefaultStyle();
+    public function GetDefaultStyle(): ?int;
 }
 
 class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
@@ -323,39 +292,39 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         $this->Set('SourceSchedules', $sourceSchedules);
     }
 
-    public function GetScheduleId()
+    public function GetScheduleId(): ?int
     {
-        $id = $this->GetQuerystring(QueryStringKeys::SCHEDULE_ID);
+        $id = $this->GetQuerystringInt(key: QueryStringKeys::SCHEDULE_ID);
         if (empty($id)) {
-            $id = $this->GetForm(FormKeys::PK);
+            $id = $this->GetFormInt(key: FormKeys::PK);
         }
 
         return $id;
     }
 
-    public function GetScheduleName()
+    public function GetScheduleName(): ?string
     {
-        return $this->server->GetForm(FormKeys::SCHEDULE_NAME);
+        return $this->GetFormString(key: FormKeys::SCHEDULE_NAME);
     }
 
-    public function GetStartDay()
+    public function GetStartDay(): ?int
     {
-        return $this->server->GetForm(FormKeys::SCHEDULE_WEEKDAY_START);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_WEEKDAY_START);
     }
 
-    public function GetDaysVisible()
+    public function GetDaysVisible(): ?int
     {
-        return $this->server->GetForm(FormKeys::SCHEDULE_DAYS_VISIBLE);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_DAYS_VISIBLE);
     }
 
-    public function GetReservableSlots()
+    public function GetReservableSlots(): ?string
     {
-        return $this->server->GetForm(FormKeys::SLOTS_RESERVABLE);
+        return $this->GetFormString(key: FormKeys::SLOTS_RESERVABLE);
     }
 
-    public function GetBlockedSlots()
+    public function GetBlockedSlots(): ?string
     {
-        return $this->server->GetForm(FormKeys::SLOTS_BLOCKED);
+        return $this->GetFormString(key: FormKeys::SLOTS_BLOCKED);
     }
 
     public function GetDailyReservableSlots()
@@ -383,19 +352,19 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         return !empty($singleLayout);
     }
 
-    public function GetLayoutTimezone()
+    public function GetLayoutTimezone(): ?string
     {
-        return $this->server->GetForm(FormKeys::TIMEZONE);
+        return $this->GetFormString(key: FormKeys::TIMEZONE);
     }
 
-    public function GetSourceScheduleId()
+    public function GetSourceScheduleId(): ?int
     {
-        return $this->server->GetForm(FormKeys::SCHEDULE_ID);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_ID);
     }
 
-    public function GetTargetScheduleId()
+    public function GetTargetScheduleId(): ?int
     {
-        return $this->server->GetForm(FormKeys::SCHEDULE_ID);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_ID);
     }
 
     public function ProcessDataRequest($dataRequest)
@@ -416,12 +385,9 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         $this->Set('GroupLookup', $groupLookup);
     }
 
-    /**
-     * @return int
-     */
-    public function GetAdminGroupId()
+    public function GetAdminGroupId(): ?int
     {
-        return $this->server->GetForm(FormKeys::SCHEDULE_ADMIN_GROUP_ID);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_ADMIN_GROUP_ID);
     }
 
     /**
@@ -454,9 +420,14 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         $this->pageablePage->BindPageInfo($pageInfo);
     }
 
-    public function GetValue()
+    public function GetValue(): ?string
     {
-        return $this->GetForm(FormKeys::VALUE);
+        return $this->GetFormString(key: FormKeys::VALUE);
+    }
+
+    public function GetIntValue(): ?int
+    {
+        return $this->GetFormInt(key: FormKeys::VALUE);
     }
 
     public function GetPeakWeekdays()
@@ -519,34 +490,34 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         return !empty($allYear);
     }
 
-    public function GetPeakBeginTime()
+    public function GetPeakBeginTime(): ?string
     {
-        return $this->GetForm(FormKeys::PEAK_BEGIN_TIME);
+        return $this->GetFormString(key: FormKeys::PEAK_BEGIN_TIME);
     }
 
-    public function GetPeakEndTime()
+    public function GetPeakEndTime(): ?string
     {
-        return $this->GetForm(FormKeys::PEAK_END_TIME);
+        return $this->GetFormString(key: FormKeys::PEAK_END_TIME);
     }
 
-    public function GetPeakBeginDay()
+    public function GetPeakBeginDay(): ?int
     {
-        return $this->GetForm(FormKeys::PEAK_BEGIN_DAY);
+        return $this->GetFormInt(key: FormKeys::PEAK_BEGIN_DAY);
     }
 
-    public function GetPeakBeginMonth()
+    public function GetPeakBeginMonth(): ?int
     {
-        return $this->GetForm(FormKeys::PEAK_BEGIN_MONTH);
+        return $this->GetFormInt(key: FormKeys::PEAK_BEGIN_MONTH);
     }
 
-    public function GetPeakEndDay()
+    public function GetPeakEndDay(): ?int
     {
-        return $this->GetForm(FormKeys::PEAK_END_DAY);
+        return $this->GetFormInt(key: FormKeys::PEAK_END_DAY);
     }
 
-    public function GetPeakEndDMonth()
+    public function GetPeakEndDMonth(): ?int
     {
-        return $this->GetForm(FormKeys::PEAK_END_MONTH);
+        return $this->GetFormInt(key: FormKeys::PEAK_END_MONTH);
     }
 
     public function GetDeletePeakTimes()
@@ -555,7 +526,7 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         return $delete == '1';
     }
 
-    public function BindResources($resources)
+    public function BindResources(array $resources): void
     {
         $this->Set('Resources', $resources);
     }
@@ -565,14 +536,14 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         return $this->GetCheckbox(FormKeys::AVAILABLE_ALL_YEAR);
     }
 
-    public function GetAvailabilityBegin()
+    public function GetAvailabilityBegin(): ?string
     {
-        return $this->GetForm(FormKeys::AVAILABLE_BEGIN_DATE);
+        return $this->GetFormString(key: FormKeys::AVAILABLE_BEGIN_DATE);
     }
 
-    public function GetAvailabilityEnd()
+    public function GetAvailabilityEnd(): ?string
     {
-        return $this->GetForm(FormKeys::AVAILABLE_END_DATE);
+        return $this->GetFormString(key: FormKeys::AVAILABLE_END_DATE);
     }
 
     public function DisplayAvailability($schedule, $timezone)
@@ -582,29 +553,29 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         $this->Display('Admin/Schedules/manage_availability.tpl');
     }
 
-    public function GetLayoutType()
+    public function GetLayoutType(): ?int
     {
-        return $this->GetForm(FormKeys::LAYOUT_TYPE);
+        return $this->GetFormInt(key: FormKeys::LAYOUT_TYPE);
     }
 
-    public function GetLayoutStart()
+    public function GetLayoutStart(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::START_DATE);
+        return $this->GetQuerystringString(key: QueryStringKeys::START_DATE);
     }
 
-    public function GetLayoutEnd()
+    public function GetLayoutEnd(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::END_DATE);
+        return $this->GetQuerystringString(key: QueryStringKeys::END_DATE);
     }
 
-    public function GetSlotStart()
+    public function GetSlotStart(): ?string
     {
-        return $this->GetForm(FormKeys::BEGIN_DATE);
+        return $this->GetFormString(key: FormKeys::BEGIN_DATE);
     }
 
-    public function GetSlotEnd()
+    public function GetSlotEnd(): ?string
     {
-        return $this->GetForm(FormKeys::END_DATE);
+        return $this->GetFormString(key: FormKeys::END_DATE);
     }
 
     public function BindEvents($events)
@@ -612,24 +583,24 @@ class ManageSchedulesPage extends ActionPage implements IManageSchedulesPage
         $this->SetJson($events);
     }
 
-    public function GetCustomLayoutStartRange()
+    public function GetCustomLayoutStartRange(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::START);
+        return $this->GetQuerystringString(key: QueryStringKeys::START);
     }
 
-    public function GetCustomLayoutEndRange()
+    public function GetCustomLayoutEndRange(): ?string
     {
-        return $this->GetQuerystring(QueryStringKeys::END);
+        return $this->GetQuerystringString(key: QueryStringKeys::END);
     }
 
-    public function GetSlotId()
+    public function GetSlotId(): ?string
     {
-        return $this->GetForm(FormKeys::LAYOUT_PERIOD_ID);
+        return $this->GetFormString(key: FormKeys::LAYOUT_PERIOD_ID);
     }
 
-    public function GetDefaultStyle()
+    public function GetDefaultStyle(): ?int
     {
-        return $this->GetForm(FormKeys::SCHEDULE_DEFAULT_STYLE);
+        return $this->GetFormInt(key: FormKeys::SCHEDULE_DEFAULT_STYLE);
     }
 
     public function GetMaximumConcurrentReservations()

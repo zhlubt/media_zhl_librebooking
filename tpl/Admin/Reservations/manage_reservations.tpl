@@ -73,7 +73,7 @@
 							<label for="userFilter" class="fw-bold">{translate key=User}</label>
 							<div class="position-relative">
 								<input id="userFilter" type="text" class="form-control form-control-sm"
-									value="{$UserNameFilter}" placeholder="{translate key=User}" />
+									value="{$UserNameFilter|escape:'html':'UTF-8':false}" placeholder="{translate key=User}" />
 								<input id="userId" type="hidden" value="{$UserIdFilter}" />
 								<span class="searchclear bi bi-x-circle-fill" ref="userFilter,userId"></span>
 							</div>
@@ -223,7 +223,7 @@
 								data-refnum="{$reservation->ReferenceNumber}">
 								<td class="id d-none">{$reservationId}</td>
 								<td class="user">
-									{fullname first=$reservation->FirstName|unescape:'html' last=$reservation->LastName|unescape:'html' ignorePrivacy=true}
+									{fullname first=$reservation->FirstName|default:''|unescape:'html' last=$reservation->LastName|default:''|unescape:'html' ignorePrivacy=true}
 								</td>
 								<td class="resource">{$reservation->ResourceName}
 									{if $reservation->ResourceStatusId == ResourceStatus::AVAILABLE}
@@ -238,9 +238,9 @@
 									{*{/if}*}
 								</td>
 								<td><span
-										class="reservationTitle">{if !empty($reservation->Title)}{$reservation->Title|escape:'html'}{else}{translate key='NoTitleLabel'}{/if}</span>
+										class="reservationTitle">{if !empty($reservation->Title)}{$reservation->Title|escape:'html':'UTF-8':false}{else}{translate key='NoTitleLabel'}{/if}</span>
 								</td>
-								<td class="description">{$reservation->Description|escape:'html'}</td>
+								<td class="description">{$reservation->Description|escape:'html':'UTF-8':false}</td>
 								<td class="date">
 									{formatdate date=$reservation->StartDate timezone=$Timezone key=short_reservation_date}
 								</td>
@@ -315,7 +315,7 @@
 						{/foreach}
 					</tbody>
 				</table>
-
+				{pagination pageInfo=$PageInfo}
 			</div>
 		</div>
 	</div>
@@ -582,24 +582,6 @@
 	{vendor_js src="dropzone/1.0.0/js/dropzone.js"}
 
 	<script type="text/javascript">
-		/*function hidePopoversWhenClickAway() {
-			$('body').on('click', function(e) {
-				$('[rel="popover"]').each(function() {
-					if (!$(this).is(e.target) && $(this).has(e.target).length === 0 && $('.popover').has(e
-							.target).length === 0) {
-						$(this).popover('hide');
-					}
-				});
-			});
-		}*/
-
-		function setUpPopovers() {
-			var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-			var tooltipList = tooltipTriggerList.map(function(tooltipTriggerEl) {
-				return new bootstrap.Tooltip(tooltipTriggerEl);
-			});
-		}
-
 		function setUpEditables() {
 			$.fn.editable.defaults.mode = 'popup';
 			$.fn.editable.defaults.toggle = 'manual';
@@ -617,9 +599,6 @@
 		}
 
 		$(document).ready(function() {
-
-			setUpPopovers();
-			//hidePopoversWhenClickAway();
 			setUpEditables();
 			dropzone($("#termsOfServiceUpload"));
 
