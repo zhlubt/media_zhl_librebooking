@@ -14,7 +14,19 @@ RewriteRule (^|/)\.(?!well-known/) - [F]
 RewriteRule ^(vendor|node_modules|tpl_c|var)(/|$) - [F]
 RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json)$ - [F]
 
+# Behind a proxy that terminates TLS, Apache sees plain http and would name
+# http:// in its own redirects. The proxy passes the scheme of the original
+# request in X-Forwarded-Proto, so the two https rules below keep it.
+# A directory under /Web requested without the trailing slash (e.g. /Web):
+RewriteCond %{HTTP:X-Forwarded-Proto} =https
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^(Web|Web/.*[^/])$ https://%{HTTP_HOST}/$1/ [R=301,L]
+
 # Redirect requests that are not already under /Web to /Web.
+RewriteCond %{HTTP:X-Forwarded-Proto} =https
+RewriteCond %{REQUEST_URI} !^/Web(/|$)
+RewriteRule ^(.*)$ https://%{HTTP_HOST}/Web/$1 [R=301,L]
+
 RewriteCond %{REQUEST_URI} !^/Web(/|$)
 RewriteRule ^(.*)$ /Web/$1 [R=301,L]
 
