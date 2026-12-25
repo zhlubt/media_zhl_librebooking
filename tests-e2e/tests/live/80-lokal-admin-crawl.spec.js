@@ -77,7 +77,8 @@ test.describe('lokal: verwaltungs-rundgang', () => {
     const out = path.resolve(__dirname, '../../results');
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'lokal-admin-crawl.json'), JSON.stringify({ base: BASE, pages: rows.length, queueRest: queue.length, rows }, null, 1));
-    const hard = rows.filter((r) => r.status >= 500 || r.bad.length || /Ausnahme/.test(r.note));
+    // Verknüpfungen, die einen Download auslösen (CSV, Importvorlagen), sind kein Fehler.
+    const hard = rows.filter((r) => r.status >= 500 || r.bad.length || (/Ausnahme/.test(r.note) && !/Download is starting/.test(r.note)));
     const notFound = rows.filter((r) => r.status === 404);
     testInfo.annotations.push({ type: 'seiten', description: String(rows.length) });
     testInfo.annotations.push({ type: '404', description: notFound.map((r) => r.url).join(' | ').slice(0, 900) });
