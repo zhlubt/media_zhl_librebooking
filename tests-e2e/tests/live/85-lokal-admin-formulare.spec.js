@@ -12,7 +12,7 @@ const PAGES = ['zhl-bundles-admin.php', 'zhl-certificates-admin.php', 'zhl-typei
   'zhl-mahnungen-admin.php', 'zhl-dauer-ausnahme-admin.php', 'zhl-termin-anfrage-admin.php', 'zhl-einfuehrung-report-admin.php', 'zhl-handover-admin.php',
   'zhl-uebergabe-admin.php', 'zhl-medienmanager.php', 'zhl-medienmanager-ausleihen.php', 'zhl-geraet-admin.php?rid=70', 'zhl-account.php', 'zhl-tafel.php'];
 const BAD = [/Insecure request/i, /Fatal error/i, /Uncaught /, /\bWarning:/, /SQLSTATE/, /Stack trace/, /Unknown column/, /Call to undefined/, /TypeError/, /ArgumentCountError/];
-const DANGER = /l(ö|oe)sch|delete|entfern|storn|remove|revoke|entzieh|ablehn|reject|abschalt|disable|neu erzeug|regen|zur(ü|ue)cksetz|reset|mahn.*send|senden|versend|logout|abmeld/i;
+const DANGER = /l(ö|oe)sch|delete|entfern|storn|remove|revoke|entzieh|ablehn|reject|abschalt|disable|toggle|umschalt|sichtbar|ausblend|einblend|neu erzeug|regen|zur(ü|ue)cksetz|reset|mahn.*send|senden|versend|logout|abmeld/i;
 
 test.describe('lokal: verwaltungsformulare', () => {
   test.skip(!IS_LOCAL, 'nur gegen die lokale Nachbildung');
